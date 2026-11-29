@@ -112,6 +112,9 @@ type Snapshot struct {
 	Boxes         []Box       `json:"boxes"`
 	Members       []Member    `json:"members"`
 	Warnings      []string    `json:"warnings"`
+	// WeekStart is the day the team's week begins (0 = Sunday … 6 = Saturday):
+	// the dock holds the week's finished boxes; the week board starts on it.
+	WeekStart int `json:"weekStart"`
 }
 
 // Change says what happened to a box between two snapshots.

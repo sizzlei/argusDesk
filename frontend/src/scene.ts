@@ -99,6 +99,7 @@ export class Scene {
   private clock = 0; // ms since the scene started, for idle motion
   truck: { g: Graphics; x: number; y: number } | null = null;
   private truckRun = -1; // ms into the truck's round trip; -1 = parked
+  private truckWait = 0; // ms until the truck, loaded, drives off
   people: { g: Graphics; x: number; y: number; phase: number; slow?: boolean; walk?: { fx: number; fy: number; t: number; tag: Container | null } }[] = [];
   // I go where I look: my avatar stands on the floor I open, and walks to the
   // room of a box I pick. Only on this screen: teammates see me where my work is.
@@ -851,7 +852,7 @@ export class Scene {
     const weekBoard = (gx: number, gy: number, bias: number) => {
       const days = weekDeploys({ ...snap, boxes: snap.boxes.filter((b) => b.space === space.id) });
       const counts = days.map((d) => d.slots.filter((x) => !x.done).length);
-      const wb = prop(gx, gy, (g) => whiteboard(g, gx, gy, counts, days.findIndex((d) => d.today)), bias);
+      const wb = prop(gx, gy, (g) => whiteboard(g, gx, gy, counts, days.findIndex((d) => d.today), days.map((d) => d.weekend)), bias);
       wb.eventMode = 'static';
       wb.cursor = 'pointer';
       wb.on('pointertap', () => this.hooks.onWeek?.());
@@ -1198,7 +1199,7 @@ export class Scene {
 
     // Boxes that left the building: finished ones are loaded on the truck,
     // which then drives off; returned and cancelled ones fly away.
-    let loaded = false;
+    const outs: { s: Sprite; who: string }[] = [];
     const latest = new Map(boxes.map((b) => [b.key, b]));
     this.sprites.forEach((s, key) => {
       if (alive.has(key) || s.leaving) return;
@@ -1217,17 +1218,26 @@ export class Scene {
         s.ty = this.truck.y - 30;
         // whoever held it carries it out to the truck on their head; nobody: it hops there
         const who = s.box.assigneeId && !resting.has(s.box.assigneeId) ? s.box.assigneeId : '';
-        if (who) this.carryOut(s, who);
-        else this.hop(s, 620, 60);
-        loaded = true;
+        outs.push({ s, who });
       }
     });
-    if (loaded && this.truckRun < 0) this.truckRun = 0;
+    // The week's boxes leave the dock one by one; the truck goes when the last is on board.
     const parked = this.truck as { x: number; y: number } | null; // set while the rooms were drawn
-    if (loaded && parked) {
-      // a small cheer as the box lands on the truck
-      const at = { x: this.world.x + parked.x * this.world.scale.x, y: this.world.y + (parked.y - 30) * this.world.scale.y };
-      setTimeout(() => this.burst(at.x, at.y, 16), 600);
+    if (outs.length) {
+      const gap = Math.min(1300, 24000 / outs.length);
+      outs.forEach(({ s, who }, i) => {
+        s.wait = 1 + i * gap;
+        s.go = () => {
+          if (who) this.carryOut(s, who);
+          else this.hop(s, 620, 60);
+          // a small cheer as the box lands on the truck
+          if (parked) {
+            const at = { x: this.world.x + parked.x * this.world.scale.x, y: this.world.y + (parked.y - 30) * this.world.scale.y };
+            setTimeout(() => this.burst(at.x, at.y, 10), who ? 1700 : 600);
+          }
+        };
+      });
+      this.truckWait = 1 + (outs.length - 1) * gap + (outs.some((o) => o.who) ? 1900 : 800);
     }
     if (this.selected && !alive.has(this.selected)) this.mark('');
 
@@ -1661,6 +1671,12 @@ export class Scene {
         }
         return;
       }
+      if (s.leaving && s.wait) {
+        // in line at the dock: it stays where it is until its turn
+        s.wait = Math.max(0, s.wait - ms);
+        if (!s.wait) s.go?.();
+        return;
+      }
       if (s.leaving) {
         s.gone += ms;
         if (s.exit === 'fly') {
@@ -1763,6 +1779,10 @@ export class Scene {
     // the truck: waits for its load, drives off, comes back empty
     if (this.truck) {
       const g = this.truck.g;
+      if (this.truckWait > 0) {
+        this.truckWait = Math.max(0, this.truckWait - ms);
+        if (!this.truckWait && this.truckRun < 0) this.truckRun = 0;
+      }
       if (this.truckRun < 0) {
         g.position.set(0, Math.sin(T * 11) * 0.35); // engine idling
         g.alpha = 1;

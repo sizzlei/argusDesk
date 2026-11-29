@@ -136,14 +136,10 @@ func (e *Engine) prepare(ctx context.Context) error {
 	return nil
 }
 
-// DockDays is how many days a finished ticket stays on the dock, counting the
-// day it was finished: one finished on Monday leaves the next Monday.
-const DockDays = 7
-
 // JQL is the query for a space: its configured request types that are open,
-// plus the ones finished in the last week: they stay on the dock for DockDays
-// days, then leave on the truck.
-func JQL(sp *config.Space) string {
+// plus the ones finished since the team's week began (week, now): those stay
+// on the dock and leave on the truck when the next week starts.
+func JQL(sp *config.Space, week time.Weekday, now time.Time) string {
 	if sp.JQL != "" {
 		return sp.JQL
 	}
@@ -156,7 +152,12 @@ func JQL(sp *config.Space) string {
 	if len(names) > 0 {
 		q += " AND issuetype in (" + strings.Join(names, ", ") + ")"
 	}
-	return q + fmt.Sprintf(" AND (statusCategory != Done OR statusCategoryChangedDate >= startOfDay(-%d)) ORDER BY created ASC", DockDays-1)
+	return q + fmt.Sprintf(" AND (statusCategory != Done OR statusCategoryChangedDate >= startOfDay(-%d)) ORDER BY created ASC", SinceWeekStart(week, now))
+}
+
+// SinceWeekStart is how many days ago the week that holds now began (0 on its first day).
+func SinceWeekStart(week time.Weekday, now time.Time) int {
+	return (int(now.Weekday()) - int(week) + 7) % 7
 }
 
 // ApprovalJQL finds the tickets of the configured projects that wait for the
@@ -192,7 +193,7 @@ func (e *Engine) Refresh(ctx context.Context) (*model.Snapshot, []model.Change, 
 	unread := map[string]time.Time{} // tickets whose history could not be read this time
 	for si := range e.cfg.Spaces {
 		sp := &e.cfg.Spaces[si]
-		issues, err := e.src.Search(ctx, JQL(sp), fields)
+		issues, err := e.src.Search(ctx, JQL(sp, e.cfg.WeekStartDay(), e.now().In(e.cfg.Location())), fields)
 		if err != nil {
 			return nil, nil, err
 		}

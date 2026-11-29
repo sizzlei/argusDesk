@@ -92,3 +92,23 @@ func TestVacationKinds(t *testing.T) {
 		t.Error("an unknown kind was found")
 	}
 }
+
+func TestWeekStart(t *testing.T) {
+	c, err := Load("../../config/example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.WeekStartDay() != time.Monday {
+		t.Errorf("default %v", c.WeekStartDay())
+	}
+	for in, want := range map[string]time.Weekday{"sunday": time.Sunday, "Wednesday": time.Wednesday, "월": time.Monday, "금요일": time.Friday} {
+		c.WeekStart = in
+		if err := c.check(); err != nil || c.WeekStartDay() != want {
+			t.Errorf("%q: %v %v", in, c.WeekStartDay(), err)
+		}
+	}
+	c.WeekStart = "someday"
+	if err := c.check(); err == nil || !strings.Contains(err.Error(), "week_start") {
+		t.Errorf("an unknown day: %v", err)
+	}
+}

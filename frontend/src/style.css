@@ -4734,7 +4734,7 @@ button.deploy-btn .n {
 
 .wk-days {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, 0.7fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr)); /* the week starts on the team's day: the weekend is anywhere */
   gap: 8px;
 }
 

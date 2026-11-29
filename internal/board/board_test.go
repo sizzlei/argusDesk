@@ -240,14 +240,14 @@ func TestEngineRefresh(t *testing.T) {
 
 func TestJQL(t *testing.T) {
 	sp := example(t).Space("requests")
-	q := JQL(sp)
-	for _, want := range []string{`project = "REQ"`, `"[REQ] 기타"`, "statusCategory != Done", "startOfDay(-6)"} {
+	q := JQL(sp, time.Monday, time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)) // a Thursday: the week began three days ago
+	for _, want := range []string{`project = "REQ"`, `"[REQ] 기타"`, "statusCategory != Done", "startOfDay(-3)"} {
 		if !strings.Contains(q, want) {
 			t.Errorf("jql lacks %q: %s", want, q)
 		}
 	}
 	sp.JQL = "filter = 1"
-	if JQL(sp) != "filter = 1" {
+	if JQL(sp, time.Monday, time.Now()) != "filter = 1" {
 		t.Error("a jql in the file replaces the generated one")
 	}
 }
@@ -402,5 +402,14 @@ func TestDeployDate(t *testing.T) {
 		FieldID: map[string]string{"작업 완료 요청일시": "customfield_1"}, Me: "u1", BrowseURL: func(k string) string { return k }, Now: now})
 	if len(b.Boxes) != 1 || b.Boxes[0].Deploy != "2026-11-30T18:00:00.000+0900" {
 		t.Fatalf("deploy = %+v", b.Boxes)
+	}
+}
+
+func TestSinceWeekStart(t *testing.T) {
+	thu := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC) // Thursday
+	for week, want := range map[time.Weekday]int{time.Monday: 3, time.Thursday: 0, time.Friday: 6, time.Sunday: 4} {
+		if got := SinceWeekStart(week, thu); got != want {
+			t.Errorf("week from %v: %d, want %d", week, got, want)
+		}
 	}
 }

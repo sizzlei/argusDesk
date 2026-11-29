@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Box, Snapshot } from './types';
-import { monday, weekDeploys } from './week';
+import { weekStart, weekDeploys } from './week';
 
 const box = (key: string, zone: string, deploy: string, extra: Partial<Box> = {}) => ({ key, zone, space: 'dt', deploy, summary: key, mine: false, ...extra }) as Box;
 const snap = (boxes: Box[]) =>
@@ -12,9 +12,14 @@ const snap = (boxes: Box[]) =>
 describe('week board', () => {
   const now = new Date(2026, 10, 27, 9); // Friday 27 November 2026
 
-  it('starts the week on Monday', () => {
-    expect(monday(now).getDate()).toBe(23);
-    expect(monday(now, 1).getDate()).toBe(30);
+  it('starts the week on Monday, or on the team\'s day', () => {
+    expect(weekStart(now).getDate()).toBe(23);
+    expect(weekStart(now, 1).getDate()).toBe(30);
+    expect(weekStart(now, 0, 0).getDate()).toBe(22); // Sunday
+    expect(weekStart(now, 0, 5).getDate()).toBe(27); // Friday: today
+    const days = weekDeploys({ ...snap([]), weekStart: 3 } as Snapshot, 0, now);
+    expect(days.map((d) => d.label.slice(0, 1)).join('')).toBe('수목금토일월화');
+    expect(days.filter((d) => d.weekend).map((d) => d.label.slice(0, 1))).toEqual(['토', '일']);
   });
 
   it('puts deployments on their days, by hour, whole-day ones last', () => {

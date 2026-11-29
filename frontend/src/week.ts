@@ -1,5 +1,6 @@
-// The week's production deployments: the whiteboard in the work room, and the
-// board it opens. A week runs Monday to Sunday; done ones stay on it, ticked.
+// The week's production deployments: the whiteboard in the server room, and the
+// board it opens. A week starts on the team's day (week_start, Monday unless
+// set) and runs seven days; done ones stay on it, ticked.
 
 import { dayOf, deployWhen } from './deploy';
 import type { Box, Snapshot } from './types';
@@ -17,26 +18,27 @@ export interface Day {
   date: string; // "2026-11-30"
   label: string; // "월 11/30"
   today: boolean;
+  weekend: boolean; // Saturday or Sunday
   slots: Slot[];
 }
 
-const NAMES = ['월', '화', '수', '목', '금', '토', '일'];
+const NAMES = ['일', '월', '화', '수', '목', '금', '토']; // by Date.getDay()
 
-/** Monday of the week `offset` weeks from the one holding `now`. */
-export function monday(now: Date, offset = 0): Date {
+/** The first day of the week `offset` weeks from the one holding `now`; a week begins on `start` (0 = Sunday … 6 = Saturday). */
+export function weekStart(now: Date, offset = 0, start = 1): Date {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + offset * 7);
+  d.setDate(d.getDate() - ((d.getDay() - start + 7) % 7) + offset * 7);
   return d;
 }
 
 /** The week's deployments, day by day; in a day, by hour (whole-day ones last). */
 export function weekDeploys(snap: Snapshot | null, offset = 0, now = new Date(), mine = false): Day[] {
-  const start = monday(now, offset);
+  const start = weekStart(now, offset, snap?.weekStart ?? 1);
   const kind = (b: Box) => snap?.spaces.find((s) => s.id === b.space)?.zones.find((z) => z.id === b.zone)?.kind;
-  const days: Day[] = NAMES.map((n, i) => {
+  const days: Day[] = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(start);
     d.setDate(start.getDate() + i);
-    return { date: dayOf(d), label: `${n} ${d.getMonth() + 1}/${d.getDate()}`, today: dayOf(d) === dayOf(now), slots: [] };
+    return { date: dayOf(d), label: `${NAMES[d.getDay()]} ${d.getMonth() + 1}/${d.getDate()}`, today: dayOf(d) === dayOf(now), weekend: d.getDay() === 0 || d.getDay() === 6, slots: [] };
   });
   for (const box of snap?.boxes ?? []) {
     if (mine && !box.mine) continue;
@@ -116,10 +118,10 @@ export function renderWeek(
     h(
       'div',
       { class: 'wk-days' },
-      ...days.map((d, i) =>
+      ...days.map((d) =>
         h(
           'section',
-          { class: `wk-day${d.today ? ' today' : ''}${i >= 5 ? ' weekend' : ''}` },
+          { class: `wk-day${d.today ? ' today' : ''}${d.weekend ? ' weekend' : ''}` },
           h(
             'h4',
             {},

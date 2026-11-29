@@ -134,6 +134,8 @@ export interface Presence {
 }
 
 export interface Snapshot {
+  /** The day the team's week begins (0 = Sunday … 6 = Saturday; Monday when not given). */
+  weekStart?: number;
   name: string;
   configVersion: string;
   fetchedAt: string;

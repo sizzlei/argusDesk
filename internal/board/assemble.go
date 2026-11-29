@@ -38,6 +38,7 @@ func Assemble(in Input) *model.Snapshot {
 		Boxes:         []model.Box{},
 		Members:       []model.Member{},
 		Warnings:      []string{},
+		WeekStart:     int(cfg.WeekStartDay()),
 	}
 	warned := map[string]bool{}
 	warn := func(format string, a ...any) {

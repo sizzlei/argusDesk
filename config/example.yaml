@@ -10,6 +10,7 @@ site: example.atlassian.net
 timezone: Asia/Seoul # 날짜만 있는 필드를 읽는 시간대
 poll_seconds: 60
 urgent: [Highest, High] # 긴급 상자로 볼 우선순위 (경광등, 먼저 알림)
+week_start: monday # 한 주가 시작하는 요일 (출고 도크가 비는 날, 주간 배포 일정판의 첫 칸). monday … sunday 또는 월 … 일
 
 spaces:
   - id: requests

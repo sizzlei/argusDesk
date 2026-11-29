@@ -23,7 +23,7 @@ const (
 	KindWait     = "wait"     // waiting on someone outside the team
 	KindWork     = "work"     // the team acts here
 	KindDesk     = "desk"     // the team acts here; boxes sit on assignee desks
-	KindDone     = "done"     // finished in the last week (board.DockDays)
+	KindDone     = "done"     // finished this week (week_start)
 	KindReturned = "returned" // rejected or cancelled
 	KindSiding   = "siding"   // waiting on another team: a spur off the conveyor, not a room
 	KindUnsorted = "unsorted" // statuses the file does not mention
@@ -47,12 +47,17 @@ type Config struct {
 	PollSeconds int    `yaml:"poll_seconds"`
 	// Urgent lists the Jira priorities whose boxes arrive with a beacon and are
 	// told first (default: Highest, High).
-	Urgent   []string `yaml:"urgent"`
-	Spaces   []Space  `yaml:"spaces"`
-	Game     Game     `yaml:"game"`
-	Vacation Vacation `yaml:"vacation"`
+	Urgent []string `yaml:"urgent"`
+	// WeekStart is the day the team's week begins: finished boxes stay on the
+	// dock for the week and leave on the truck when the next one starts; the
+	// week's deployment board starts on it too. "monday" (default) … "sunday", or 월 … 일.
+	WeekStart string   `yaml:"week_start"`
+	Spaces    []Space  `yaml:"spaces"`
+	Game      Game     `yaml:"game"`
+	Vacation  Vacation `yaml:"vacation"`
 
-	loc *time.Location
+	loc  *time.Location
+	week time.Weekday
 }
 
 // Vacation sets the kinds of holiday a teammate can register beyond the
@@ -199,6 +204,21 @@ func (c *Config) IsUrgent(priority string) bool {
 	return false
 }
 
+// WeekStartDay is the day the team's week begins (Monday unless set).
+func (c *Config) WeekStartDay() time.Weekday {
+	if strings.TrimSpace(c.WeekStart) == "" {
+		return time.Monday // also for a Config made in code, never checked
+	}
+	return c.week
+}
+
+// weekDays names the days a week can start on.
+var weekDays = map[string]time.Weekday{
+	"sunday": time.Sunday, "monday": time.Monday, "tuesday": time.Tuesday, "wednesday": time.Wednesday,
+	"thursday": time.Thursday, "friday": time.Friday, "saturday": time.Saturday,
+	"일": time.Sunday, "월": time.Monday, "화": time.Tuesday, "수": time.Wednesday, "목": time.Thursday, "금": time.Friday, "토": time.Saturday,
+}
+
 // Location is the time zone date-only fields are read in.
 func (c *Config) Location() *time.Location {
 	if c.loc == nil {
@@ -314,6 +334,14 @@ func (c *Config) check() error {
 	}
 	if c.Timezone == "" {
 		c.Timezone = "Asia/Seoul"
+	}
+	c.week = time.Monday
+	if w := strings.ToLower(strings.TrimSpace(c.WeekStart)); w != "" {
+		day, ok := weekDays[strings.TrimSuffix(w, "요일")]
+		if !ok {
+			bad("week_start: 알 수 없는 요일 %q (monday … sunday, 또는 월 … 일)", c.WeekStart)
+		}
+		c.week = day
 	}
 	loc, err := time.LoadLocation(c.Timezone)
 	if err != nil {

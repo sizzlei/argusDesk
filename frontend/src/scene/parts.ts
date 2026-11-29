@@ -19,6 +19,8 @@ export interface Sprite {
   legs: Leg[];
   exit: '' | 'truck' | 'fly'; // how a leaving box goes
   gone: number; // ms since it started leaving
+  wait?: number; // ms it still stands in line before it goes (boxes leave the dock one by one)
+  go?: () => void; // what it does when its turn comes
   squash: number; // ms left of the landing squash
   phase: number; // offsets idle motion so boxes do not move in step
   held?: { x: number; y: number }; // being dragged: where the pointer holds it, in world space
