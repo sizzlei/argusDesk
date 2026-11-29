@@ -4925,3 +4925,23 @@ button.deploy-btn .n {
     animation: none;
   }
 }
+
+/* the tour card's foot: the dots on their own line, the buttons below them, never squeezed */
+.tour-foot {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+
+.tour-dots {
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  margin-right: 0;
+}
+
+.tour-foot button {
+  white-space: nowrap;
+}
+
+.tour-foot .tour-skip {
+  margin-right: auto;
+}

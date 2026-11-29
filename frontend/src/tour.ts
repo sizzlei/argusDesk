@@ -191,12 +191,12 @@ export function startTour(host: TourHost, done: () => void = () => {}, full = fa
   const dots = h('span', { class: 'tour-dots', 'aria-hidden': 'true' });
   const back = h('button', { type: 'button' }, '이전');
   const next = h('button', { type: 'button', class: 'primary' }, '다음');
-  const skip = h('button', { type: 'button', class: 'link' }, '건너뛰기');
+  const skip = h('button', { type: 'button', class: 'link tour-skip' }, '건너뛰기');
   const card = h('div', { class: 'tour-card', role: 'dialog', 'aria-live': 'polite', 'aria-label': '둘러보기' }, guide(), h('div', { class: 'tour-say' }, title, text), h('div', { class: 'tour-foot' }, dots, skip, back, next));
   const root = h('div', { class: 'tour' }, hole, card);
 
   const target = (): Rect | null => {
-    const s = list[at].at;
+    const s = list[at]?.at;
     if (!s) return null;
     if (typeof s !== 'string') return host.rect(s.room);
     const el = document.querySelector<HTMLElement>(s);
@@ -207,6 +207,8 @@ export function startTour(host: TourHost, done: () => void = () => {}, full = fa
 
   /** Puts the light on the target and the card beside it. Called on a timer: the screen underneath redraws itself. */
   const place = () => {
+    // a late call, after the tour ended (the re-placing timers of the last step)
+    if (!running || !list[at]) return;
     const r = target();
     const W = window.innerWidth;
     const H = window.innerHeight;
@@ -287,7 +289,7 @@ export function startTour(host: TourHost, done: () => void = () => {}, full = fa
   window.addEventListener('keydown', keys, true);
   window.addEventListener('resize', place);
   const timer = window.setInterval(() => {
-    if (list[at].until?.()) return go(1);
+    if (list[at]?.until?.()) return go(1);
     place();
   }, 300);
 
