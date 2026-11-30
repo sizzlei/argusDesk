@@ -631,15 +631,35 @@ function renderActions(w: Win, snap: Snapshot, backend: Backend) {
 /** One code block being written: line numbers, the code, its language and a remove button. */
 function codeEditor(c: Snippet, off: boolean, changed: () => void, remove: () => void) {
   const nums = h('div', { class: 'code-lines', 'aria-hidden': 'true' });
-  const area = h('textarea', { class: 'code-edit', spellcheck: 'false', wrap: 'off', 'aria-label': '코드', placeholder: '코드를 붙여넣거나 입력하세요', disabled: off });
+  const area = h('textarea', { class: 'code-edit', spellcheck: 'false', 'aria-label': '코드', placeholder: '코드를 붙여넣거나 입력하세요', disabled: off });
   area.value = c.code;
+  // Long lines wrap: each number is as tall as its line, measured in a copy
+  // of the text area's width that nobody sees.
+  const measure = h('div', { class: 'code-measure', 'aria-hidden': 'true' });
   const lines = () => {
-    const n = Math.max(1, area.value.split('\n').length);
-    if (nums.childElementCount !== n) nums.replaceChildren(...Array.from({ length: n }, (_, i) => h('span', {}, String(i + 1))));
+    const text = area.value.split('\n');
+    if (nums.childElementCount !== text.length) nums.replaceChildren(...text.map((_, i) => h('span', {}, String(i + 1))));
+    const cs = getComputedStyle(area);
+    const inner = area.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if (inner > 0) {
+      measure.style.width = `${inner}px`;
+      measure.replaceChildren(...text.map((l) => h('div', {}, l || ' ')));
+      document.body.append(measure);
+      const rows = [...measure.children].map((d) => (d as HTMLElement).offsetHeight);
+      measure.remove();
+      [...nums.children].forEach((n, i) => ((n as HTMLElement).style.height = `${rows[i] ?? 20}px`));
+    }
     area.style.height = '0';
     area.style.height = `${Math.min(area.scrollHeight, 260)}px`;
     nums.scrollTop = area.scrollTop;
   };
+  // the window is resized: the lines wrap anew
+  let wide = 0;
+  new ResizeObserver(() => {
+    if (area.clientWidth === wide) return; // its own height changing is not a reason
+    wide = area.clientWidth;
+    lines();
+  }).observe(area);
   area.addEventListener('input', () => {
     c.code = area.value;
     lines();

@@ -523,6 +523,8 @@ button.close {
 
 .comments {
   display: grid;
+  /* a long line in one comment does not make the column wider than the window */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -530,6 +532,7 @@ button.close {
 }
 
 .comments li {
+  min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -5056,4 +5059,45 @@ button.deploy-btn .n {
 .tw-foot .code-edits {
   max-height: 40vh;
   overflow: auto;
+}
+
+/* Comments wrap long lines, code included: a comment is read in a narrow
+   column, and a reply is short. (The ticket's own body keeps the 줄바꿈 choice.) */
+.comments .rich {
+  overflow-wrap: anywhere;
+}
+
+.comments .code pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comments .code-tools > button.wrap {
+  display: none;
+}
+
+/* the code being written wraps too; its line numbers stand by each line's start */
+.tw .comment-box textarea.code-edit,
+.tw-foot .comment-box textarea.code-edit,
+.tw-foot .comment-box textarea.code-edit:focus,
+.tw-foot .comment-box textarea.code-edit:not(:placeholder-shown) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: hidden;
+}
+
+.code-lines span {
+  min-height: 20px;
+}
+
+.code-measure {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 20px;
+  tab-size: 2;
 }
