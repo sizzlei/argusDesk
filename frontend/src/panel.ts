@@ -13,7 +13,10 @@ const details = new Map<string, { updated: string; detail?: TicketDetail; error?
 const actions = new Map<string, { updated: string; actions?: TicketActions; error?: string }>();
 // A comment being written survives a window's redraws, and its closing.
 // With it, the people picked with "@" while writing.
-const drafts = new Map<string, { text: string; isPublic: boolean; who: Who[] }>();
+type Snippet = { lang: string; code: string };
+const drafts = new Map<string, { text: string; isPublic: boolean; who: Who[]; codes?: Snippet[] }>();
+/** Languages a code block can be marked with; Jira colours these. */
+const LANGS: [string, string][] = [['sql', 'SQL'], ['', '일반 텍스트'], ['json', 'JSON'], ['yaml', 'YAML'], ['bash', 'Shell'], ['python', 'Python'], ['go', 'Go'], ['javascript', 'JavaScript'], ['java', 'Java'], ['xml', 'XML']];
 
 /** One open ticket window. Several can be open at once. */
 interface Win {
@@ -64,7 +67,8 @@ function paintViewers(w: Win) {
 let top = 20; // z-index of the window in front
 const MAX_WINDOWS = 6;
 
-const typing = (w: Win) => !!w.text && document.activeElement === w.text;
+// The comment or one of its code blocks is being written in.
+const typing = (w: Win) => !!w.commentBox && document.activeElement instanceof HTMLTextAreaElement && w.commentBox.contains(document.activeElement);
 function flush(w: Win) {
   // Later, so a click on a button next to the box lands before the redraw.
   setTimeout(() => {
@@ -502,9 +506,14 @@ function renderActions(w: Win, snap: Snapshot, backend: Backend) {
   const desk = a?.serviceDesk ?? true;
   // A comment goes to the requester unless it is switched to an internal note.
   const draft = drafts.get(b.key) ?? { text: '', isPublic: true, who: [] };
+  const codes: Snippet[] = (draft.codes ?? []).map((c) => ({ ...c }));
   const old = w.text;
   const focused = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;
-  const text = h('textarea', { class: 'comment-text', rows: '2', placeholder: '댓글 쓰기 · @으로 멘션 · ```로 코드 블록', 'aria-label': `${b.key} 댓글`, disabled: off });
+  // which code block had the cursor, so a redraw puts it back
+  const oldEdits = w.commentBox ? [...w.commentBox.querySelectorAll<HTMLTextAreaElement>('textarea.code-edit')] : [];
+  const editAt = oldEdits.findIndex((e) => e === document.activeElement);
+  const editSel = editAt >= 0 ? [oldEdits[editAt].selectionStart, oldEdits[editAt].selectionEnd] : null;
+  const text = h('textarea', { class: 'comment-text', rows: '2', placeholder: '댓글 쓰기 · @으로 멘션 · ``` 입력 후 Enter로 코드 블록', 'aria-label': `${b.key} 댓글`, disabled: off });
   w.text = text;
   text.value = draft.text;
   const send = h('button', { class: 'primary' });
@@ -513,10 +522,15 @@ function renderActions(w: Win, snap: Snapshot, backend: Backend) {
     h('option', { value: 'internal' }, '내부 메모 (팀만 봄)'),
   );
   audience.value = draft.isPublic ? 'public' : 'internal';
+  // What is sent: the text, then each code block as a ``` fence (the server turns those into Jira code).
+  const composed = () =>
+    [text.value.trimEnd(), ...codes.filter((c) => c.code.trim()).map((c) => '```' + c.lang + '\n' + c.code.replace(/\s+$/, '') + '\n```')]
+      .filter(Boolean)
+      .join('\n\n');
   const mode = () => (!desk ? 'plain' : audience.value === 'public' ? 'public' : 'internal');
   const keep = () => {
-    drafts.set(b.key, { text: text.value, isPublic: audience.value === 'public', who: draft.who });
-    send.disabled = w.busy || !a || !text.value.trim(); // not before Jira said what kind of ticket this is
+    drafts.set(b.key, { text: text.value, isPublic: audience.value === 'public', who: draft.who, codes: codes.map((c) => ({ ...c })) });
+    send.disabled = w.busy || !a || !composed().trim(); // not before Jira said what kind of ticket this is
     // While it is on its way the button says so: nothing else is shown for a comment that went well.
     if (w.commenting) send.replaceChildren(h('i', { class: 'spin', 'aria-hidden': 'true' }), '등록하는 중');
     else send.textContent = { plain: '댓글 등록', public: '요청자에게 답변', internal: '내부 메모 남기기' }[mode()];
@@ -526,7 +540,7 @@ function renderActions(w: Win, snap: Snapshot, backend: Backend) {
   text.addEventListener('blur', () => flush(w));
   audience.addEventListener('change', keep);
   send.addEventListener('click', async () => {
-    const body = text.value.trim();
+    const body = composed().trim();
     const how = mode();
     if (!body || w.busy) return;
     // No question before and no notice after: the button says where it goes,
@@ -562,41 +576,97 @@ function renderActions(w: Win, snap: Snapshot, backend: Backend) {
         : null,
   );
   // Writing a comment happens where the comments are read: at the top of that list.
-  // A code block around what is selected (or an empty one at the cursor), as ``` fences.
-  const code = h('button', { type: 'button', class: 'code-btn', title: '코드 블록 넣기 (선택한 글을 감쌉니다)', disabled: off }, '</> 코드');
-  code.addEventListener('mousedown', (e) => e.preventDefault()); // the text area keeps its cursor and selection
+  // Code is written in its own block under the text, like an attachment: numbered
+  // lines, a language, its own remove button. What was selected moves into it.
+  const blocks = h('div', { class: 'code-edits' });
+  const addCode = (code = '', lang = 'sql') => {
+    codes.push({ lang, code });
+    paintCodes(codes.length - 1);
+    keep();
+  };
+  const paintCodes = (focusAt = -1) => {
+    blocks.replaceChildren(...codes.map((c, i) => codeEditor(c, !!off, keep, () => {
+      codes.splice(i, 1);
+      paintCodes();
+      keep();
+      text.focus();
+    })));
+    if (focusAt >= 0) blocks.querySelectorAll<HTMLTextAreaElement>('textarea.code-edit')[focusAt]?.focus();
+  };
+  paintCodes();
+  const code = h('button', { type: 'button', class: 'code-btn', title: '코드 블록 추가 (선택한 글은 블록으로 옮깁니다)', disabled: off }, '</> 코드 블록');
+  code.addEventListener('mousedown', (e) => e.preventDefault()); // the text area keeps its selection
   code.addEventListener('click', () => {
-    const [a, b] = [text.selectionStart, text.selectionEnd];
-    const v = text.value;
-    const before = a > 0 && v[a - 1] !== '\n' ? '\n' : '';
-    const inner = v.slice(a, b);
-    // with nothing selected an empty line is left between the fences, for the cursor
-    const body = inner ? inner.replace(/\n?$/, '\n') : '\n';
-    const block = `${before}\`\`\`\n${body}\`\`\`\n`;
-    text.value = v.slice(0, a) + block + v.slice(b);
-    const at = a + before.length + 4 + (inner ? body.length + 4 : 0);
-    text.focus();
-    text.setSelectionRange(at, at);
-    keep();
+    const [from, to] = [text.selectionStart, text.selectionEnd];
+    const picked = document.activeElement === text ? text.value.slice(from, to) : '';
+    if (picked) text.value = text.value.slice(0, from) + text.value.slice(to);
+    addCode(picked);
   });
-  // Tab inside a code block indents instead of leaving the box.
+  // ``` and Enter on a line of its own opens a block too, for those used to fences.
   text.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab' || e.shiftKey || e.isComposing) return;
-    const fences = (text.value.slice(0, text.selectionStart).match(/^\s*```/gm) ?? []).length;
-    if (fences % 2 === 0) return;
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    const at = text.selectionStart;
+    const start = text.value.lastIndexOf('\n', at - 1) + 1;
+    const m = /^\s*```\s*([\w+#-]*)\s*$/.exec(text.value.slice(start, at));
+    if (!m || text.selectionEnd !== at) return;
     e.preventDefault();
-    const [a, b] = [text.selectionStart, text.selectionEnd];
-    text.value = text.value.slice(0, a) + '  ' + text.value.slice(b);
-    text.setSelectionRange(a + 2, a + 2);
-    keep();
+    text.value = (text.value.slice(0, start) + text.value.slice(at)).replace(/\n$/, '');
+    const lang = m[1] ? m[1].toLowerCase() : 'sql';
+    addCode('', lang);
   });
-  w.commentBox = h('div', { class: 'comment-box' }, text, h('div', { class: 'act-row' }, code, desk ? audience : null, send));
+  w.commentBox = h('div', { class: 'comment-box' }, text, blocks, h('div', { class: 'act-row' }, code, desk ? audience : null, send));
+  blocks.addEventListener('focusout', () => flush(w));
   mentions(text, w.commentBox, draft.who, (q) => backend.findPeople(q), keep);
   w.el.querySelector('.comment-slot')?.replaceChildren(w.commentBox);
   if (focused) {
     text.focus();
     text.setSelectionRange(focused[0], focused[1]);
+  } else if (editSel) {
+    const e = blocks.querySelectorAll<HTMLTextAreaElement>('textarea.code-edit')[editAt];
+    e?.focus();
+    e?.setSelectionRange(editSel[0], editSel[1]);
   }
+}
+
+/** One code block being written: line numbers, the code, its language and a remove button. */
+function codeEditor(c: Snippet, off: boolean, changed: () => void, remove: () => void) {
+  const nums = h('div', { class: 'code-lines', 'aria-hidden': 'true' });
+  const area = h('textarea', { class: 'code-edit', spellcheck: 'false', wrap: 'off', 'aria-label': '코드', placeholder: '코드를 붙여넣거나 입력하세요', disabled: off });
+  area.value = c.code;
+  const lines = () => {
+    const n = Math.max(1, area.value.split('\n').length);
+    if (nums.childElementCount !== n) nums.replaceChildren(...Array.from({ length: n }, (_, i) => h('span', {}, String(i + 1))));
+    area.style.height = '0';
+    area.style.height = `${Math.min(area.scrollHeight, 260)}px`;
+    nums.scrollTop = area.scrollTop;
+  };
+  area.addEventListener('input', () => {
+    c.code = area.value;
+    lines();
+    changed();
+  });
+  area.addEventListener('scroll', () => (nums.scrollTop = area.scrollTop));
+  // Tab indents inside the code instead of leaving it.
+  area.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || e.isComposing) return;
+    e.preventDefault();
+    const [a, b] = [area.selectionStart, area.selectionEnd];
+    area.value = area.value.slice(0, a) + '  ' + area.value.slice(b);
+    area.setSelectionRange(a + 2, a + 2);
+    area.dispatchEvent(new Event('input'));
+  });
+  const lang = h('select', { 'aria-label': '코드 언어', disabled: off }, ...LANGS.map(([v, name]) => h('option', { value: v }, name)));
+  if (!LANGS.some(([v]) => v === c.lang)) lang.append(h('option', { value: c.lang }, c.lang));
+  lang.value = c.lang;
+  lang.addEventListener('change', () => {
+    c.lang = lang.value;
+    changed();
+  });
+  const drop = h('button', { type: 'button', class: 'code-drop', 'aria-label': '코드 블록 빼기', title: '코드 블록 빼기', disabled: off }, '×');
+  drop.addEventListener('click', remove);
+  const box = h('div', { class: 'code-edit-box' }, h('div', { class: 'code-edit-head' }, h('span', { class: 'code-edit-name' }, '</> 코드'), lang, drop), h('div', { class: 'code-edit-body' }, nums, area));
+  requestAnimationFrame(lines);
+  return box;
 }
 
 /** Does a form answer read as SQL or a script rather than prose? */

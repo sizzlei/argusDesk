@@ -653,11 +653,12 @@ export function mockBackend(): Backend {
       const b = find(key);
       // the prototype draws ``` fences as code, as Jira would
       const body = document.createElement('div');
-      text.split(/^```\w*\n?/m).forEach((part, i) => {
+      text.split(/^```.*$/m).forEach((part, i) => {
         const el = document.createElement(i % 2 ? 'pre' : 'p');
-        el.textContent = part.replace(/\n?```\s*$/, '');
+        el.textContent = i % 2 ? part.replace(/^\n|\n$/g, '') : part.trim();
         if (el.textContent) body.append(el);
       });
+      console.info('comment', JSON.stringify(text));
       for (const p of mentioned) body.innerHTML = body.innerHTML.split(`@${p.name}`).join(`<a class="user-hover" href="#">@${p.name}</a>`);
       written.set(key, [...(written.get(key) ?? []), { author: '김하늘', created: new Date(now).toISOString(), bodyHtml: body.outerHTML, internal: mode === 'internal' }]);
       b.updated = new Date(now + ++stamp).toISOString();
