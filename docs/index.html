@@ -84,6 +84,10 @@ figure img{border-radius:12px;border:1px solid #dfe4ee;background:#fff;cursor:zo
 figure.flat img{box-shadow:none}
 figure.tall img{max-height:680px;width:auto;margin:0 auto}
 td code{word-break:break-all}
+.req{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:8px}
+.req .card{padding:20px 20px 16px;position:relative}
+.req .card p{font-size:15px;color:var(--sub);margin:0}
+.req .ri{width:26px;height:26px;border-radius:8px;background:var(--brand-soft);color:var(--brand-ink);font-weight:800;display:flex;align-items:center;justify-content:center;font-size:13px;margin-bottom:10px}
 figcaption{font-size:13px;color:var(--mute);margin-top:8px;text-align:center}
 .mini{display:flex;gap:18px;align-items:flex-start}
 .mini img{width:44px;flex:none;border-radius:10px}
@@ -122,6 +126,7 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
   nav.toc{display:none}
   .hero .in{grid-template-columns:1fr;padding-top:40px}
   .feat{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .req{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:760px){
   .g2,.g3,.split,.split.rev{grid-template-columns:1fr}
@@ -132,6 +137,7 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
   table{display:block;overflow-x:auto}
   .mini{flex-direction:column}
   .feat{grid-template-columns:1fr}
+  .req{grid-template-columns:1fr}
   pre{white-space:pre-wrap}
 }
 </style>
@@ -142,6 +148,8 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
   <a class="logo" href="#"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 56 19v26L32 58 8 45V19z" fill="#d9a066"/><path d="M32 6 56 19 32 32 8 19z" fill="#ecc08e"/><path d="M32 32v26" stroke="#b57d45" stroke-width="3"/><path d="M20 13l24 13" stroke="#3b5bdb" stroke-width="5"/></svg>Argus Desk</a>
   <span class="ver">v1.0.22</span>
   <span class="sp"></span>
+  <a class="btn" href="./#require">시작 조건</a>
+  <a class="btn" href="settings.html">설정 가이드</a>
   <a class="btn" href="https://github.com/sizzlei/argusDesk">GitHub</a>
   <a class="btn pri" href="https://github.com/sizzlei/argusDesk/releases/latest">내려받기</a>
 </div></div>
@@ -153,7 +161,7 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
     <p class="lead">티켓은 상자, 상태는 방, 담당자는 책상이 됩니다. 팀이 지금 무엇을 들고 있는지, 어디서 막혀 있는지 한 화면에서 봅니다. macOS와 Windows에서 동작합니다.</p>
     <div class="cta">
       <a class="btn pri" href="https://github.com/sizzlei/argusDesk/releases/latest">최신 버전 내려받기</a>
-      <a class="btn" href="#start">시작하기</a>
+      <a class="btn" href="#require">시작 조건</a>
       <a class="btn" href="#new">새로 생긴 기능</a>
     </div>
     <div class="map">
@@ -170,6 +178,7 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
 <div class="wrap">
 <nav class="toc" aria-label="목차">
   <b>목차</b>
+  <a href="#require"><span class="n">!</span>시작 조건</a>
   <a href="#new"><span class="n">★</span>새로 생긴 기능</a>
   <a href="#start"><span class="n">1</span>시작하기</a>
   <a href="#screen"><span class="n">2</span>화면 구성</a>
@@ -182,9 +191,24 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
   <a href="#ops"><span class="n">9</span>운영자 메모</a>
   <a href="#trouble"><span class="n">10</span>문제 해결</a>
   <a href="#keys"><span class="n">11</span>단축키와 기타</a>
+  <a href="settings.html"><span class="n">⚙</span>설정 가이드 ↗</a>
 </nav>
 
 <main>
+
+<section class="sec" id="require">
+  <header><span class="num" style="background:var(--red)">!</span><h2>시작 조건</h2></header>
+  <p class="intro">Argus Desk는 혼자 동작하는 앱이 아닙니다. <b>Argus 서버를 쓰는 팀</b>이 <b>Jira 서비스데스크로 업무를 받을 때</b> 쓰는 도구입니다. 아래가 모두 갖춰져야 시작 화면을 넘어갑니다.</p>
+  <div class="req">
+    <div class="card"><div class="ri">1</div><h3>Argus 서버</h3><p>팀이 Argus(argus-server)를 운영하고, 관리 화면에서 <b>ArgusDesk 연동</b>이 켜져 있어야 합니다. 로그인, 팀 설정 배포, Jira 토큰 보관, 휴가, 공지, 팀원 위치를 Argus가 맡습니다.</p></div>
+    <div class="card"><div class="ri">2</div><h3>Argus 관리자 계정</h3><p>Argus Desk에는 <b>Argus 관리자</b>만 로그인할 수 있습니다. 관리자가 아니면 “ArgusDesk는 서버 관리자만 쓸 수 있습니다”가 나옵니다.</p></div>
+    <div class="card"><div class="ri">3</div><h3>Jira 서비스데스크</h3><p>팀 업무가 <b>Jira Cloud의 서비스데스크(Jira Service Management) 프로젝트</b>로 들어와야 합니다. 프로젝트가 층, 상태가 방이 되고, 승인은 서비스데스크 승인 기능을 그대로 씁니다.</p></div>
+    <div class="card"><div class="ri">4</div><h3>각자의 Jira 권한</h3><p>Argus의 <b>나의 ArgusDesk</b>에 본인 Atlassian API 토큰을 등록합니다. 앱은 그 권한으로 Jira를 직접 읽고 쓰므로, 본인 Jira 계정에 해당 프로젝트를 볼 권한이 있어야 합니다.</p></div>
+    <div class="card"><div class="ri">5</div><h3>팀 설정 배포</h3><p>운영자가 층·구역·상태·유형을 적은 <b>설정 YAML</b>을 Argus에 올려 두어야 합니다. 쓰는 법은 <a href="settings.html">설정 가이드</a>에 있습니다.</p></div>
+    <div class="card"><div class="ri">6</div><h3>macOS 또는 Windows</h3><p>macOS(유니버설)와 Windows(x64)용 파일을 <a href="https://github.com/sizzlei/argusDesk/releases/latest">Releases</a>에서 받습니다. Jira는 Cloud(<code>atlassian.net</code>) 기준입니다.</p></div>
+  </div>
+  <div class="note info"><b>환경이 없어도 화면은 볼 수 있습니다</b> 저장소를 받아 <code>cd frontend &amp;&amp; npm install &amp;&amp; npm run dev:mock</code>으로 가짜 데이터 센터를 띄울 수 있습니다. 이 페이지의 화면도 모두 그렇게 찍었습니다.</div>
+</section>
 
 <section class="sec" id="new">
   <header><span class="num">★</span><h2>새로 생긴 기능 <span class="tag new">1.0.15 – 1.0.22</span></h2></header>
@@ -542,7 +566,8 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
 
 <section class="sec" id="ops">
   <header><span class="num">9</span><h2>운영자 메모 <span class="tag op">운영자</span></h2></header>
-  <p class="intro">설정은 YAML로 쓰고 Argus 관리 화면에 올려 배포합니다. 항목 전체는 <a href="https://github.com/sizzlei/argusDesk/blob/main/docs/%EC%84%A4%EC%A0%95-%EA%B0%80%EC%9D%B4%EB%93%9C.md">설정 가이드</a>, 형식은 <a href="https://github.com/sizzlei/argusDesk/blob/main/config/example.yaml"><code>config/example.yaml</code></a>을 보세요. 실제 설정 파일은 저장소에 올리지 않습니다.</p>
+  <div class="note info" style="margin-top:0"><b>처음 들이는 팀이라면</b> <a href="settings.html#prep">운영자 준비 순서</a>부터 보세요.</div>
+  <p class="intro">설정은 YAML로 쓰고 Argus 관리 화면에 올려 배포합니다. 항목 전체와 층·유형을 추가하는 순서는 <a href="settings.html">설정 가이드</a>, 형식은 <a href="https://github.com/sizzlei/argusDesk/blob/main/config/example.yaml"><code>config/example.yaml</code></a>을 보세요. 실제 설정 파일은 저장소에 올리지 않습니다.</p>
   <table>
     <tr><th style="width:230px">키</th><th>하는 일</th></tr>
     <tr><td><code>deploy_field</code></td><td>운영 배포 일시 필드. 있어야 오늘 배포, 주간 배포 일정판, 서버실 화이트보드가 나타납니다</td></tr>
