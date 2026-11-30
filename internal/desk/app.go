@@ -1,10 +1,11 @@
-package main
+package desk
 
 import (
 	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	argusdesk "github.com/sizzlei/argusDesk"
 	"os"
 	"path/filepath"
 	"sort"
@@ -35,7 +36,8 @@ const (
 )
 
 // App is the service bound to the screen: every exported method can be
-// called from the frontend as "main.App.<Method>".
+// called from the frontend as
+// "github.com/sizzlei/argusDesk/internal/desk.App.<Method>".
 type App struct {
 	app *application.App
 
@@ -124,7 +126,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 	a.kick = make(chan struct{}, 1)
 	go a.watchWeather(ctx)
 	a.prefs, _ = secret.LoadPrefs()
-	a.note("시작: 버전 %s", Version)
+	a.note("시작: 버전 %s", argusdesk.Version)
 	if a.prefs.Server == "" {
 		a.note("기억해 둔 Argus 없음: 첫 화면에서 주소를 묻습니다")
 		return nil // nothing to pick up: the first page asks for the server
@@ -168,7 +170,7 @@ func (a *App) State() *AppState {
 
 func (a *App) stateLocked() *AppState {
 	s := &AppState{
-		Version:       Version,
+		Version:       argusdesk.Version,
 		ConfigError:   a.cfgError,
 		UsingLastGood: a.cfgFallback,
 		Site:          a.prefs.Site,
@@ -896,9 +898,9 @@ func (a *App) CheckUpdate() (*UpdateInfo, error) {
 	a.mu.Unlock()
 	// A release whose files are not attached yet (CI still building after the
 	// tag was pushed) is not offered: it would fail to download. A later check offers it.
-	available := update.Newer(r.Version, Version) && (!update.Supported() || r.AssetURL != "")
+	available := update.Newer(r.Version, argusdesk.Version) && (!update.Supported() || r.AssetURL != "")
 	return &UpdateInfo{
-		Current:   Version,
+		Current:   argusdesk.Version,
 		Available: available,
 		Supported: update.Supported() && r.AssetURL != "",
 		Release:   r,
@@ -924,16 +926,16 @@ func (a *App) ReleaseNotes(tag string) (*update.Release, error) {
 func (a *App) NotesToShow() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.prefs.NotesShownFor == Version {
+	if a.prefs.NotesShownFor == argusdesk.Version {
 		return ""
 	}
 	first := a.prefs.NotesShownFor == "" // a fresh install has nothing to announce
-	a.prefs.NotesShownFor = Version
+	a.prefs.NotesShownFor = argusdesk.Version
 	_ = secret.SavePrefs(a.prefs)
 	if first {
 		return ""
 	}
-	return "v" + Version
+	return "v" + argusdesk.Version
 }
 
 // InstallUpdate downloads the release with the given tag and puts it in place
@@ -988,4 +990,11 @@ func (a *App) RestartApp() error {
 	}
 	a.app.Quit()
 	return nil
+}
+
+// Start ties the service to the running app and its window, and puts the
+// app in the menu bar (or the notification area). Call it once, before Run.
+func (a *App) Start(app *application.App, win *application.WebviewWindow) {
+	a.app = app
+	a.tray = startTray(app, win, a)
 }

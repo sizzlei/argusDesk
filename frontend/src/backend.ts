@@ -1,5 +1,5 @@
 // One door to the Go backend. Bound methods are called by name
-// ("main.App.<Method>"), so nothing depends on generated bindings.
+// ("github.com/sizzlei/argusDesk/internal/desk.App.<Method>"), so nothing depends on generated bindings.
 //
 // In mock mode (npm run dev:mock) the same interface is served by mock.ts
 // with made-up data, so the screen runs in a plain browser.
@@ -80,9 +80,15 @@ export interface Backend {
   onUpdateProgress(cb: (done: number, total: number) => void): void;
 }
 
+/**
+ * The Go service the screen calls. Wails names a method by the package path
+ * of its type, its type and itself (internal/desk, App).
+ */
+const SERVICE = 'github.com/sizzlei/argusDesk/internal/desk.App';
+
 async function real(): Promise<Backend> {
   const { Call, Events, Browser, Clipboard } = await import('@wailsio/runtime');
-  const call = <T>(method: string, ...args: unknown[]) => Call.ByName(`main.App.${method}`, ...args) as Promise<T>;
+  const call = <T>(method: string, ...args: unknown[]) => Call.ByName(`${SERVICE}.${method}`, ...args) as Promise<T>;
   return {
     mock: false,
     state: () => call('State'),

@@ -3,6 +3,8 @@ version: '3'
 vars:
   APP_NAME: "ArgusDesk"
   BIN_DIR: "bin"
+  # the package the app is built from (the program starts in cmd/argusdesk/client.go)
+  MAIN_PKG: "./cmd/argusdesk"
   PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "npm"}}'
   VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
   # Target OS for build/package/run. Defaults to the host OS, and is overridden

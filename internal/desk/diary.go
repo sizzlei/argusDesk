@@ -1,7 +1,8 @@
-package main
+package desk
 
 import (
 	"fmt"
+	argusdesk "github.com/sizzlei/argusDesk"
 	"runtime"
 	"strings"
 	"sync"
@@ -50,7 +51,7 @@ func (a *App) Diagnostics() string {
 		return "아니오"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "ArgusDesk %s · %s/%s · %s\n", Version, runtime.GOOS, runtime.GOARCH, time.Now().Format("2006-01-02 15:04:05 -0700"))
+	fmt.Fprintf(&b, "ArgusDesk %s · %s/%s · %s\n", argusdesk.Version, runtime.GOOS, runtime.GOARCH, time.Now().Format("2006-01-02 15:04:05 -0700"))
 	fmt.Fprintf(&b, "Argus: %s\n", orDash(s.Server))
 	fmt.Fprintf(&b, "설정 받음: %s (버전 %s) · Jira 로그인: %s · Jira: %s\n", yes(s.ConfigLoaded), orDash(s.ConfigVersion), yes(s.SignedIn), orDash(s.Site))
 	fmt.Fprintf(&b, "Argus가 더 필요로 하는 것: %s · Argus 문제: %s\n", orDash(s.ServerNeeds), orDash(s.ServerProblem))

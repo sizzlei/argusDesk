@@ -1,8 +1,8 @@
-package main
+package desk
 
 import (
-	_ "embed"
 	"fmt"
+	argusdesk "github.com/sizzlei/argusDesk"
 	"runtime"
 	"strings"
 	"sync"
@@ -16,13 +16,8 @@ import (
 )
 
 // The tray icon: a black box that macOS tints for the menu bar, and the app's
-// own box on Windows.
-//
-//go:embed build/tray-mac.png
-var trayMac []byte
-
-//go:embed build/tray.png
-var trayIcon []byte
+// own box on Windows (both built in, see the repository's embed.go).
+var trayMac, trayIcon = argusdesk.TrayMac, argusdesk.Tray
 
 // evTray asks the screen to open something: "notices", "brief".
 const evTray = "tray:open"

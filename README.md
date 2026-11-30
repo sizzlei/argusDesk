@@ -43,11 +43,18 @@ ARGUSDESK_TOKEN=<API 토큰> go run ./cmd/argusdesk-dump -config <설정 파일>
 ## 구조
 
 ```
-main.go, app.go      Wails 앱과 화면에 노출하는 함수
+cmd/
+  argusdesk/client.go  시작 파일: Wails 앱과 창, 트레이를 만든다
+  argusdesk-dump/      화면 없이 배치를 글자로 확인하는 도구
+embed.go, version.go   앱에 넣는 화면(frontend/dist)과 아이콘, 버전
 internal/
+  desk/      화면이 부르는 기능 (App: 로그인, 갱신, 처리, 휴가, 리포트, 트레이, 알림, 위치, 날씨)
+  argus/     Argus 서버 API
   jira/      Jira REST 호출
   board/     티켓을 구역에 배치하고 변경을 찾는다
   stale/     묵은 상자 판정
+  game/      경험치, 피로도, 휴가 계산
+  gcal/      팀 캘린더
   config/    설정 파일 읽기와 검사
   secret/    토큰 보관, 개인 설정
   update/    자동 업데이트
@@ -57,6 +64,9 @@ frontend/src/
   panel.ts   티켓 패널
   mock.ts    프로토타입용 가짜 데이터
 ```
+
+빌드는 `wails3 build`(또는 `wails3 task darwin:package`)가 `./cmd/argusdesk`를 빌드합니다. 화면은 Go 함수를
+`github.com/sizzlei/argusDesk/internal/desk.App.<함수>` 이름으로 부릅니다(`frontend/src/backend.ts`).
 
 ## 저장소에 넣지 않는 것
 

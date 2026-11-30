@@ -215,7 +215,10 @@ func browser(t *testing.T) func(string) error {
 		go func() {
 			res, err := http.Get(u)
 			if err != nil {
-				t.Errorf("browser: %v", err)
+				// The app may close its listener as soon as the code is in,
+				// before the page is fully answered. Had the code not come
+				// through, the sign-in itself fails, and the test with it.
+				t.Logf("browser: %v", err)
 				return
 			}
 			res.Body.Close()

@@ -1,9 +1,9 @@
-// argusDesk shows a Jira service desk as a small fulfilment centre: tickets
-// are boxes, statuses are zones.
+// ArgusDesk shows a Jira service desk as a small fulfilment centre: tickets
+// are boxes, statuses are zones. This is where the program starts: it makes
+// the window and hands the work to internal/desk.
 package main
 
 import (
-	"embed"
 	"log"
 	"net/http"
 	"strings"
@@ -12,19 +12,10 @@ import (
 	_ "time/tzdata"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	argusdesk "github.com/sizzlei/argusDesk"
+	"github.com/sizzlei/argusDesk/internal/desk"
 )
-
-// The built frontend (frontend/dist) is embedded into the binary.
-//
-//go:embed all:frontend/dist
-var assets embed.FS
-
-// The icon of the app. The bundle carries it too, but the operating system
-// keeps icons it has seen: set from here, the Dock and the window show the
-// current one whatever is cached.
-//
-//go:embed build/appicon.png
-var appIcon []byte
 
 // fresh keeps the page itself out of the webview's cache. The scripts and
 // styles carry a hash of their content in their names and may be kept, but
@@ -40,23 +31,24 @@ func fresh(next http.Handler) http.Handler {
 }
 
 func main() {
-	svc := &App{}
+	svc := &desk.App{}
 	app := application.New(application.Options{
 		Name:        "ArgusDesk",
 		Description: "Jira 서비스데스크를 상자와 구역으로 보여주는 데스크톱 앱",
-		Icon:        appIcon,
+		Icon:        argusdesk.AppIcon,
 		Services: []application.Service{
+			// The screen calls its methods by name:
+			// "github.com/sizzlei/argusDesk/internal/desk.App.<Method>".
 			application.NewService(svc),
 		},
 		Assets: application.AssetOptions{
-			Handler: fresh(application.AssetFileServerFS(assets)),
+			Handler: fresh(application.AssetFileServerFS(argusdesk.Assets)),
 		},
 		Mac: application.MacOptions{
 			// The window is only hidden when closed: the app stays in the menu bar.
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
 	})
-	svc.app = app
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "ArgusDesk",
@@ -67,8 +59,7 @@ func main() {
 		BackgroundColour: application.NewRGB(237, 240, 244),
 		URL:              "/",
 	})
-
-	svc.tray = startTray(app, win, svc)
+	svc.Start(app, win)
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

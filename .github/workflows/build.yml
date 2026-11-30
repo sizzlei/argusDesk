@@ -61,9 +61,6 @@ jobs:
       - name: Install Wails CLI
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
 
-      - name: Go tests
-        run: go test ./internal/...
-
       # tsc runs as part of the build, so type errors fail here.
       - name: Frontend build
         working-directory: frontend
@@ -71,6 +68,10 @@ jobs:
           npm ci
           npm test
           npm run build
+
+      # after the frontend: internal/desk builds in frontend/dist (embed.go)
+      - name: Go tests
+        run: go test ./internal/...
 
       - name: Build
         run: wails3 task ${{ matrix.task }}
