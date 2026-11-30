@@ -7,18 +7,19 @@ import { ZW, ROW_GAP, grid, PAD, WALL_H, iso } from './grid';
 import { shortName } from './palette';
 import { floorPoly, tree, hedge, purifier, bench, bed, lamp } from './props';
 import { drawBuilding } from './building';
+import { GONE } from './parts';
 
 /** The lodge in the basement: teammates on holiday sleep here. */
 export function drawLodge(s: Scene) {
-  s.ground.removeChildren().forEach((c) => c.destroy({ children: true }));
-  s.signs.removeChildren().forEach((c) => c.destroy({ children: true }));
-  s.things.children.filter((c) => c.label === 'prop').forEach((c) => c.destroy({ children: true }));
+  s.ground.removeChildren().forEach((c) => c.destroy(GONE));
+  s.signs.removeChildren().forEach((c) => c.destroy(GONE));
+  s.things.children.filter((c) => c.label === 'prop').forEach((c) => c.destroy(GONE));
   s.truck = null;
   s.people = [];
   s.belts = [];
   s.belt = null;
   s.lamps = [];
-  s.lampLayer.removeChildren().forEach((c) => c.destroy());
+  s.lampLayer.removeChildren().forEach((c) => c.destroy(GONE));
   const here = s.away.filter((a) => a.active);
   const beds = Math.max(4, here.length);
   const width = Math.max(ZW, 1.2 + beds * 1.7);

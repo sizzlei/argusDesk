@@ -17,7 +17,7 @@ import { TW, TH, ZW, ZH, COL_GAP, ROW_GAP, ATRIUM_GAP, grid, COLS, PAD, WALL_H, 
 import { INK, QUIET, ACCENT, FLOOR, AGE, shade, ageStep, shortAge, shortName } from './scene/palette';
 import { hatch, label, block, BOX, BOX_H, drawBox, floorPoly, tree, hedge, purifier, cooler, bench, sofa, dbTank, Lamp, rack, chiller, desk, person, truck, decorate, furnish, packing, dustMonster, whiteboard } from './scene/props';
 import { LANE_LEN, LANE_TOP, lanePitch, pallet, palletCols, slots } from './scene/layout';
-import { Sprite, Leg, BeltTile, Belt, BELT_SPEED, BELT_UP, CALM, easeInOut, SQUASH } from './scene/parts';
+import { Sprite, Leg, BeltTile, Belt, BELT_SPEED, BELT_UP, CALM, easeInOut, SQUASH, GONE } from './scene/parts';
 import { drawBuilding, beltTile } from './scene/building';
 import { drawLodge } from './scene/lodge';
 
@@ -239,9 +239,9 @@ export class Scene {
     }
     this.space = index;
     this.myRoom = null; // a new floor: I stand where my work on it is, or at its first room
-    this.sprites.forEach((s) => s.root.destroy({ children: true }));
+    this.sprites.forEach((s) => s.root.destroy(GONE));
     this.sprites.clear();
-    this.acts.forEach((a) => a.g.destroy({ children: true }));
+    this.acts.forEach((a) => a.g.destroy(GONE));
     this.acts = [];
     if (this.snap) this.update(this.snap, []);
   }
@@ -298,7 +298,7 @@ export class Scene {
   setWeather(w: Weather) {
     if (w === this.weather) return;
     this.weather = w;
-    this.sky.removeChildren().forEach((c) => c.destroy());
+    this.sky.removeChildren().forEach((c) => c.destroy(GONE));
     this.flakes = [];
     this.veil = null;
     if (w === 'clear') return;
@@ -708,7 +708,7 @@ export class Scene {
 
   /** Plays a short show: `step` draws it from 0 to 1, then it is gone. */
   private show(g: Container, life: number, step: (t: number, g: Container) => void, host: Container = this.shows) {
-    if (CALM) return void g.destroy({ children: true });
+    if (CALM) return void g.destroy(GONE);
     host.addChild(g);
     step(0, g);
     this.acts.push({ g, ms: 0, life, step });
@@ -838,9 +838,9 @@ export class Scene {
     if (changes.some((c) => (c.kind === 'added' || c.kind === 'urgent') && boxes.some((b) => b.key === c.key && b.urgent))) this.alarm();
     const now = Date.parse(snap.fetchedAt);
 
-    this.ground.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.signs.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.things.children.filter((c) => c.label === 'prop').forEach((c) => c.destroy({ children: true }));
+    this.ground.removeChildren().forEach((c) => c.destroy(GONE));
+    this.signs.removeChildren().forEach((c) => c.destroy(GONE));
+    this.things.children.filter((c) => c.label === 'prop').forEach((c) => c.destroy(GONE));
 
     const rows = Math.ceil(rooms.length / COLS);
     // where the week's whiteboard stands: only on a floor whose tickets carry a deployment date
@@ -1191,7 +1191,7 @@ export class Scene {
       this.lamps.forEach((l, i) => (l.colour = leds[i % leds.length]));
     }
     // lamps blink on their own layer, above everything in the rooms: each drawn once, then only tinted
-    this.lampLayer.removeChildren().forEach((c) => c.destroy());
+    this.lampLayer.removeChildren().forEach((c) => c.destroy(GONE));
     for (const l of this.lamps) {
       l.g = new Graphics().rect(l.x - 1.3, l.y - 1.3, 2.6, 2.6).fill(0xffffff);
       this.lampLayer.addChild(l.g);
@@ -1454,7 +1454,7 @@ export class Scene {
     sp.body.y = chosen ? -8 : sp.hover ? -4 : 0;
     sp.num.text = b.key.split('-').pop() ?? b.key;
 
-    sp.badge?.destroy({ children: true });
+    sp.badge?.destroy(GONE);
     sp.badge = null;
     // Old boxes say how old: the colour gives the step, the badge the time.
     // A box that waits for my approval says so, before anything else.
@@ -1482,7 +1482,7 @@ export class Scene {
       sp.beacon = makeBeacon();
       sp.body.addChild(sp.beacon);
     } else if (!b.urgent && sp.beacon) {
-      sp.beacon.destroy({ children: true });
+      sp.beacon.destroy(GONE);
       sp.beacon = undefined;
     }
     if (sp.beacon) this.turnBeacon(sp, this.clock / 1000);
@@ -1617,7 +1617,7 @@ export class Scene {
       const a = this.acts[i];
       a.ms += ms;
       if (a.g.destroyed || a.ms >= a.life) {
-        if (!a.g.destroyed) a.g.destroy({ children: true });
+        if (!a.g.destroyed) a.g.destroy(GONE);
         this.acts.splice(i, 1);
       } else a.step(a.ms / a.life, a.g);
     }
@@ -1692,7 +1692,7 @@ export class Scene {
           if (s.exit !== 'truck') r.y -= ms / 20;
         }
         if (r.alpha <= 0) {
-          r.destroy({ children: true });
+          r.destroy(GONE);
           this.sprites.delete(key);
         }
         return;

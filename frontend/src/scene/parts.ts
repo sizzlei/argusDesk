@@ -65,3 +65,11 @@ export const BELT_UP = 7; // the belt's surface above the floor, on screen
 export const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 export const SQUASH = 260;
+
+/**
+ * How a drawn thing is thrown away. Pixi keeps a Graphics' shapes (and the
+ * GPU's copy of them) when destroy is given options without `context`, and a
+ * Text's style without `style`: every redraw of the floor left them behind.
+ * Nothing here shares a context or a style, so both go with their owner.
+ */
+export const GONE = { children: true, context: true, style: true } as const;
