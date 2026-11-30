@@ -62,6 +62,7 @@ func fakeGitHub(t *testing.T, limited bool, payload []byte) *httptest.Server {
 			})
 		case r.URL.Path == "/"+Repo+"/releases.atom":
 			w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom">
+<entry><title>v0.9.3</title><link rel="alternate" type="text/html" href="https://github.com/` + Repo + `/releases/tag/v0.9.3"/><content type="html">building</content></entry>
 <entry><title>v0.9.2</title><updated>2026-10-31T00:00:00Z</updated>
 <link rel="alternate" type="text/html" href="https://github.com/` + Repo + `/releases/tag/v0.9.2"/>
 <content type="html">&lt;h2&gt;수정&lt;/h2&gt;</content></entry>
@@ -135,7 +136,10 @@ func TestLatestAndDownload(t *testing.T) {
 
 func TestFeedFallbackWhenRateLimited(t *testing.T) {
 	fakeGitHub(t, true, []byte("zip"))
-	r, err := Latest(context.Background())
+	if _, err := Latest(context.Background()); err != nil { // through the fallback, on this host
+		t.Fatal(err)
+	}
+	r, err := fromFeedFor(context.Background(), "", "windows", "amd64")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,11 +153,23 @@ func TestFeedFallbackWhenRateLimited(t *testing.T) {
 	if _, err := ByTag(context.Background(), "v9.9.9"); err == nil {
 		t.Fatal("missing tag found")
 	}
-	// Asset URL and checksum for this host (only on platforms with releases).
-	if Supported() {
-		if !strings.HasSuffix(r.AssetURL, "/releases/download/v0.9.2/"+r.AssetName) || !strings.HasPrefix(r.Digest, "sha256:") {
-			t.Fatalf("asset from feed = %+v", r)
-		}
+	// asset URL and checksum, as for Windows
+	if !strings.HasSuffix(r.AssetURL, "/releases/download/v0.9.2/"+r.AssetName) || !strings.HasPrefix(r.Digest, "sha256:") {
+		t.Fatalf("asset from feed = %+v", r)
+	}
+}
+
+// A tag pushed minutes ago is in the feed before CI has attached its files:
+// it is not offered until they are there (it would fail with HTTP 404).
+func TestFeedSkipsReleaseStillBuilding(t *testing.T) {
+	fakeGitHub(t, true, []byte("zip"))
+	r, err := fromFeedFor(context.Background(), "", "windows", "amd64")
+	if err != nil || r.Tag != "v0.9.2" || r.Digest == "" {
+		t.Fatalf("latest ready = %+v, %v", r, err)
+	}
+	// asked for by name (its notes), it is still found
+	if r, err := fromFeedFor(context.Background(), "v0.9.3", "windows", "amd64"); err != nil || r.NotesHTML != "building" {
+		t.Fatalf("by tag = %+v, %v", r, err)
 	}
 }
 

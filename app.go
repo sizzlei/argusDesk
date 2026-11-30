@@ -1042,9 +1042,12 @@ func (a *App) CheckUpdate() (*UpdateInfo, error) {
 	a.prefs.LastUpdateCheck = time.Now().UnixMilli()
 	_ = secret.SavePrefs(a.prefs)
 	a.mu.Unlock()
+	// A release whose files are not attached yet (CI still building after the
+	// tag was pushed) is not offered: it would fail to download. A later check offers it.
+	available := update.Newer(r.Version, Version) && (!update.Supported() || r.AssetURL != "")
 	return &UpdateInfo{
 		Current:   Version,
-		Available: update.Newer(r.Version, Version),
+		Available: available,
 		Supported: update.Supported() && r.AssetURL != "",
 		Release:   r,
 	}, nil

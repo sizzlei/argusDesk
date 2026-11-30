@@ -25,7 +25,16 @@ type atomFeed struct {
 // fromFeed reads the release from github.com/<repo>/releases.atom (newest
 // first; tag "" = latest). Asset URLs follow the fixed download pattern and
 // the checksum comes from the "<asset>.sha256" file CI publishes next to it.
+//
+// The feed lists a tag as soon as it is pushed, minutes before CI has built
+// and attached its files. For the latest, an entry whose checksum is not
+// there yet is passed over: the newest release that can be downloaded is
+// offered, and the new one on a later check (no "HTTP 404" in between).
 func fromFeed(ctx context.Context, tag string) (*Release, error) {
+	return fromFeedFor(ctx, tag, runtime.GOOS, runtime.GOARCH)
+}
+
+func fromFeedFor(ctx context.Context, tag, goos, goarch string) (*Release, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, WebBase+"/"+Repo+"/releases.atom", nil)
 	if err != nil {
 		return nil, err
@@ -61,10 +70,13 @@ func fromFeed(ctx context.Context, tag string) (*Release, error) {
 			URL:       href,
 			Published: e.Updated,
 		}
-		if name := AssetName(runtime.GOOS, runtime.GOARCH); name != "" {
+		if name := AssetName(goos, goarch); name != "" {
 			r.AssetName = name
 			r.AssetURL = WebBase + "/" + Repo + "/releases/download/" + t + "/" + name
 			r.Digest = checksum(ctx, r.AssetURL+".sha256")
+			if r.Digest == "" && tag == "" {
+				continue // still being built: the one before it is the latest for now
+			}
 		}
 		return r, nil
 	}
