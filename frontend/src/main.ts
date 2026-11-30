@@ -24,7 +24,7 @@ import { deployPopupDue, deploysToday } from './deploy';
 import { WEATHER_NAME, setWeatherOn, weatherAt, weatherOn } from './weather';
 import { openAvatarPicker, openVacation, cancelVacation } from './vacation';
 import { startTour, tourRunning, tourSeen } from './tour';
-import { chooseAction, confirmAction, errText, openDiagnostics, toast } from './ui';
+import { chooseAction, confirmAction, errText, openDiagnostics, setNativeCopy, toast } from './ui';
 import { openWaybill } from './waybill';
 import { type Filter, applyFilter, loadFilter, saveFilter, unassigned } from './view';
 
@@ -43,6 +43,7 @@ window.addEventListener('unhandledrejection', (e) => tell(e.reason));
 
 async function boot() {
   const backend = await connect();
+  if (backend.copy) setNativeCopy(backend.copy);
   let state: AppState = await backend.state();
   let snap: Snapshot | null = null;
   let space = 0;

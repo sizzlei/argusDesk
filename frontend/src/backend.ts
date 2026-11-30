@@ -52,6 +52,8 @@ export interface Backend {
   saveAttachment(id: string): Promise<string>;
   revealFile(path: string): Promise<void>;
   openUrl(url: string): void;
+  /** Puts text on the system clipboard; absent where the web view's own is used. */
+  copy?(text: string): Promise<unknown>;
   onBoard(cb: (ev: BoardEvent) => void): void;
   onError(cb: (err: BoardError) => void): void;
   // the season's experience, levels and badges
@@ -73,7 +75,7 @@ export interface Backend {
 }
 
 async function real(): Promise<Backend> {
-  const { Call, Events, Browser } = await import('@wailsio/runtime');
+  const { Call, Events, Browser, Clipboard } = await import('@wailsio/runtime');
   const call = <T>(method: string, ...args: unknown[]) => Call.ByName(`main.App.${method}`, ...args) as Promise<T>;
   return {
     mock: false,
@@ -112,6 +114,7 @@ async function real(): Promise<Backend> {
     revealFile: (path) => call('RevealFile', path),
     // Only web pages are handed to the system: never a file or another app's link.
     // https only, except a server on this computer (development)
+    copy: (text) => Clipboard.SetText(text),
     openUrl: (url) => void (/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(url) && Browser.OpenURL(url)),
     onBoard: (cb) => void Events.On('board:snapshot', (ev: { data: BoardEvent }) => cb(ev.data)),
     onError: (cb) => void Events.On('board:error', (ev: { data: BoardError }) => cb(ev.data)),

@@ -99,9 +99,10 @@ function rich(html: string, backend: Backend) {
   box.append(sanitize(html));
   // Code blocks get a frame and a copy button.
   box.querySelectorAll<HTMLElement>('pre').forEach((pre) => {
-    const frame = codeBlock(document.createElement('pre'));
-    pre.replaceWith(frame);
-    frame.querySelector('pre')!.replaceWith(pre);
+    // The button must read the real block, not a placeholder swapped out later.
+    const spot = document.createComment('');
+    pre.replaceWith(spot);
+    spot.replaceWith(codeBlock(pre));
   });
   box.querySelectorAll<HTMLElement>('a[data-href]').forEach((a) => {
     a.setAttribute('role', 'link');

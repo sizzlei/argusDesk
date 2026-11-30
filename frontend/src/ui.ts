@@ -115,7 +115,20 @@ export function fill(el: Element, ...children: Child[]) {
 }
 
 /** Puts text on the clipboard; falls back to a hidden text area where the clipboard API is refused. */
+let nativeCopy: ((text: string) => Promise<unknown>) | null = null;
+/** The app's own clipboard; the web view's is not dependable in a desktop window. */
+export function setNativeCopy(fn: (text: string) => Promise<unknown>) {
+  nativeCopy = fn;
+}
 export async function copyText(text: string) {
+  if (nativeCopy) {
+    try {
+      await nativeCopy(text);
+      return true;
+    } catch {
+      // fall through to the web view
+    }
+  }
   try {
     await navigator.clipboard.writeText(text);
     return true;
@@ -172,7 +185,7 @@ export function codeBlock(pre: HTMLElement) {
       // not kept
     }
   });
-  return h('div', { class: 'code' }, h('span', { class: 'code-tools' }, wrap, copyButton(() => pre.textContent ?? '')), pre);
+  return h('div', { class: 'code' }, h('span', { class: 'code-tools' }, wrap, copyButton(() => pre.innerText || pre.textContent || '')), pre);
 }
 
 /** Asks before something is changed in Jira. Resolves true when confirmed. */
