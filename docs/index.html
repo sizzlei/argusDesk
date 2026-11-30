@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Argus Desk 사용 가이드</title>
+<meta name="description" content="Jira 서비스데스크를 작은 풀필먼트 센터로 보여 주는 데스크톱 앱, Argus Desk의 사용 가이드입니다.">
+<meta property="og:title" content="Argus Desk 사용 가이드">
+<meta property="og:description" content="Jira 서비스데스크를 작은 풀필먼트 센터로 보여 주는 데스크톱 앱">
+<meta property="og:image" content="img/center.webp">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6 56 19v26L32 58 8 45V19z' fill='%23d9a066'/%3E%3Cpath d='M32 6 56 19 32 32 8 19z' fill='%23ecc08e'/%3E%3Cpath d='M32 32v26' stroke='%23b57d45' stroke-width='3'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#f6f7fb; --card:#fff; --ink:#1c2233; --sub:#5a6378; --mute:#8a93a6; --line:#e3e7ef;
+  --brand:#3b5bdb; --brand-2:#5c7cfa; --brand-soft:#edf2ff; --brand-ink:#2b3fa0;
+  --red:#e03131; --red-soft:#fff0f0; --amber:#f08c00; --amber-soft:#fff6e5; --green:#2f9e44; --green-soft:#ebfbee;
+  --radius:14px; --shadow:0 1px 2px rgba(20,30,60,.05),0 6px 24px rgba(20,30,60,.07);
+  --font:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:84px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 var(--font);-webkit-font-smoothing:antialiased;word-break:keep-all}
+img{max-width:100%;display:block}
+a{color:var(--brand);text-decoration:none}
+a:hover{text-decoration:underline}
+code,kbd{font-family:var(--mono);font-size:.86em}
+code{background:#eef1f7;border-radius:5px;padding:.1em .4em;color:#3a4256}
+kbd{display:inline-block;min-width:1.7em;text-align:center;padding:.05em .45em;border:1px solid #cfd5e2;border-bottom-width:2px;border-radius:6px;background:#fff;color:var(--ink)}
+/* top bar */
+.top{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.86);backdrop-filter:saturate(1.6) blur(12px);border-bottom:1px solid var(--line)}
+.top .in{max-width:1280px;margin:0 auto;display:flex;align-items:center;gap:14px;height:60px;padding:0 24px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
+.logo svg{width:28px;height:28px}
+.ver{font-size:12px;font-weight:700;color:var(--brand-ink);background:var(--brand-soft);border-radius:99px;padding:2px 10px}
+.top .sp{flex:1}
+.top a.btn{font-size:14px}
+.btn{display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:9px 16px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.btn:hover{text-decoration:none;border-color:#c5cde0}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.pri:hover{background:var(--brand-ink)}
+/* hero */
+.hero{background:radial-gradient(1200px 500px at 70% -10%,#dfe7ff 0,transparent 60%),linear-gradient(180deg,#fff 0,var(--bg) 100%);border-bottom:1px solid var(--line)}
+.hero .in{max-width:1280px;margin:0 auto;padding:64px 24px 56px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:center}
+.eyebrow{font-size:13px;font-weight:800;letter-spacing:.08em;color:var(--brand);text-transform:uppercase}
+.hero h1{font-size:44px;line-height:1.2;letter-spacing:-.03em;margin:10px 0 18px}
+.hero p.lead{font-size:18px;color:var(--sub);margin:0 0 26px}
+.hero .cta{display:flex;gap:10px;flex-wrap:wrap}
+.shot{border-radius:16px;overflow:hidden;box-shadow:0 2px 4px rgba(20,30,60,.06),0 24px 60px rgba(30,45,90,.18);border:1px solid #dfe4ee;background:#fff}
+.shot .bar{height:28px;display:flex;align-items:center;gap:6px;padding:0 12px;background:#f1f3f8;border-bottom:1px solid #e3e7ef}
+.shot .bar i{width:10px;height:10px;border-radius:50%;background:#ff6159}.shot .bar i:nth-child(2){background:#ffbd2e}.shot .bar i:nth-child(3){background:#28c941}
+.map{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:30px}
+.map div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.map b{display:block;font-size:12px;color:var(--mute);font-weight:700}
+.map span{font-weight:800;font-size:15px}
+/* layout */
+.wrap{max-width:1280px;margin:0 auto;padding:40px 24px 80px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px}
+nav.toc{position:sticky;top:84px;align-self:start;max-height:calc(100vh - 100px);overflow:auto;font-size:14px}
+nav.toc b{display:block;font-size:12px;letter-spacing:.06em;color:var(--mute);margin:0 0 8px 10px}
+nav.toc a{display:block;color:var(--sub);padding:6px 10px;border-radius:8px;border-left:2px solid transparent}
+nav.toc a:hover{background:#eceff6;text-decoration:none;color:var(--ink)}
+nav.toc a.on{color:var(--brand-ink);background:var(--brand-soft);font-weight:700}
+nav.toc a .n{display:inline-block;width:22px;color:var(--mute);font-weight:700}
+main section.sec{margin-bottom:72px}
+.sec>header{display:flex;align-items:baseline;gap:14px;margin-bottom:18px}
+.sec>header .num{font:800 14px/1 var(--font);color:#fff;background:var(--brand);border-radius:8px;padding:6px 9px}
+.sec>header h2{font-size:28px;letter-spacing:-.02em;margin:0}
+.sec>p.intro{color:var(--sub);font-size:17px;margin:-6px 0 24px;max-width:780px}
+h3{font-size:19px;letter-spacing:-.01em;margin:0 0 10px}
+h4{font-size:15px;margin:18px 0 6px}
+p{margin:0 0 12px}
+ul,ol{margin:0 0 12px;padding-left:20px}
+li{margin:3px 0}
+li::marker{color:#9aa4ba}
+/* cards & grids */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:24px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;align-items:start}
+.split.rev{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+.stack>*+*{margin-top:20px}
+figure{margin:0}
+figure img{border-radius:12px;border:1px solid #dfe4ee;background:#fff;cursor:zoom-in;box-shadow:0 1px 2px rgba(20,30,60,.05),0 10px 30px rgba(30,45,90,.10)}
+figure.flat img{box-shadow:none}
+figure.tall img{max-height:680px;width:auto;margin:0 auto}
+td code{word-break:break-all}
+figcaption{font-size:13px;color:var(--mute);margin-top:8px;text-align:center}
+.mini{display:flex;gap:18px;align-items:flex-start}
+.mini img{width:44px;flex:none;border-radius:10px}
+/* table */
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:15px;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:4px 0 12px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#f3f5fa;font-size:13px;color:var(--sub);font-weight:800}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:700;white-space:nowrap}
+.card td:first-child{white-space:normal;min-width:110px}
+/* callouts */
+.note{border-radius:12px;padding:12px 16px;margin:12px 0;font-size:15px;border:1px solid}
+.note.info{background:var(--brand-soft);border-color:#d3defe;color:#2c3a74}
+.note.warn{background:var(--amber-soft);border-color:#ffe1a8;color:#6b4300}
+.note.red{background:var(--red-soft);border-color:#ffd0d0;color:#7a1c1c}
+.note b:first-child{margin-right:4px}
+.tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.02em;border-radius:99px;padding:2px 8px;vertical-align:2px;margin-left:6px}
+.tag.new{background:#e6fcf5;color:#087f5b}
+.tag.op{background:#f3f0ff;color:#5f3dc4}
+/* feature list */
+.feat{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.feat a{display:block;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;color:var(--ink)}
+.feat a:hover{border-color:#b9c6f5;text-decoration:none;box-shadow:var(--shadow)}
+.feat b{display:block;font-size:15px;margin-bottom:2px}
+.feat span{font-size:13px;color:var(--sub);line-height:1.5;display:block}
+.feat small{font-size:11px;font-weight:800;color:var(--brand)}
+pre{background:#1f2433;color:#e6e9f2;border-radius:12px;padding:14px 16px;overflow:auto;font:13.5px/1.6 var(--mono);margin:8px 0 12px}
+footer{border-top:1px solid var(--line);background:#fff}
+footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);font-size:14px;display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+/* lightbox */
+#lb{position:fixed;inset:0;background:rgba(15,20,35,.82);display:none;align-items:center;justify-content:center;z-index:50;padding:28px;cursor:zoom-out}
+#lb.on{display:flex}
+#lb img{max-width:100%;max-height:100%;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+@media (max-width:1060px){
+  .wrap{grid-template-columns:1fr}
+  nav.toc{display:none}
+  .hero .in{grid-template-columns:1fr;padding-top:40px}
+  .feat{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:760px){
+  .g2,.g3,.split,.split.rev{grid-template-columns:1fr}
+  .map{grid-template-columns:repeat(2,1fr)}
+  .hero h1{font-size:34px}
+  td:first-child{white-space:normal}
+  .top .btn:not(.pri){display:none}
+  table{display:block;overflow-x:auto}
+  .mini{flex-direction:column}
+  .feat{grid-template-columns:1fr}
+  pre{white-space:pre-wrap}
+}
+</style>
+</head>
+<body>
+
+<div class="top"><div class="in">
+  <a class="logo" href="#"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 56 19v26L32 58 8 45V19z" fill="#d9a066"/><path d="M32 6 56 19 32 32 8 19z" fill="#ecc08e"/><path d="M32 32v26" stroke="#b57d45" stroke-width="3"/><path d="M20 13l24 13" stroke="#3b5bdb" stroke-width="5"/></svg>Argus Desk</a>
+  <span class="ver">v1.0.22</span>
+  <span class="sp"></span>
+  <a class="btn" href="https://github.com/sizzlei/argusDesk">GitHub</a>
+  <a class="btn pri" href="https://github.com/sizzlei/argusDesk/releases/latest">내려받기</a>
+</div></div>
+
+<header class="hero"><div class="in">
+  <div>
+    <div class="eyebrow">사용 가이드</div>
+    <h1>Jira 서비스데스크를<br>작은 풀필먼트 센터로</h1>
+    <p class="lead">티켓은 상자, 상태는 방, 담당자는 책상이 됩니다. 팀이 지금 무엇을 들고 있는지, 어디서 막혀 있는지 한 화면에서 봅니다. macOS와 Windows에서 동작합니다.</p>
+    <div class="cta">
+      <a class="btn pri" href="https://github.com/sizzlei/argusDesk/releases/latest">최신 버전 내려받기</a>
+      <a class="btn" href="#start">시작하기</a>
+      <a class="btn" href="#new">새로 생긴 기능</a>
+    </div>
+    <div class="map">
+      <div><b>Jira 프로젝트</b><span>층</span></div>
+      <div><b>상태</b><span>방(구역)</span></div>
+      <div><b>티켓</b><span>상자</span></div>
+      <div><b>담당자</b><span>책상·아바타</span></div>
+      <div><b>휴가</b><span>지하 숙소</span></div>
+    </div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/center.webp" alt="Argus Desk 센터 화면: 층, 방, 상자, 팀원 아바타" data-z></div>
+</div></header>
+
+<div class="wrap">
+<nav class="toc" aria-label="목차">
+  <b>목차</b>
+  <a href="#new"><span class="n">★</span>새로 생긴 기능</a>
+  <a href="#start"><span class="n">1</span>시작하기</a>
+  <a href="#screen"><span class="n">2</span>화면 구성</a>
+  <a href="#ticket"><span class="n">3</span>티켓 처리</a>
+  <a href="#deploy"><span class="n">4</span>배포 일정</a>
+  <a href="#notice"><span class="n">5</span>알림과 브리핑</a>
+  <a href="#team"><span class="n">6</span>팀과 함께</a>
+  <a href="#fun"><span class="n">7</span>센터가 자랍니다</a>
+  <a href="#me"><span class="n">8</span>내 상태와 설정</a>
+  <a href="#ops"><span class="n">9</span>운영자 메모</a>
+  <a href="#trouble"><span class="n">10</span>문제 해결</a>
+  <a href="#keys"><span class="n">11</span>단축키와 기타</a>
+</nav>
+
+<main>
+
+<section class="sec" id="new">
+  <header><span class="num">★</span><h2>새로 생긴 기능 <span class="tag new">1.0.15 – 1.0.22</span></h2></header>
+  <div class="feat">
+    <a href="#week"><small>배포</small><b>주간 배포 일정판</b><span>서버실 화이트보드에서 한 주 배포를 요일별로</span></a>
+    <a href="#samedb"><small>배포</small><b>같은 날 같은 DB 경고</b><span>같은 DB에 같은 날 배포하는 요청을 빨갛게</span></a>
+    <a href="#presence"><small>팀</small><b>팀원 위치</b><span>팀원이 보고 있는 층과 방에 아바타가 섭니다</span></a>
+    <a href="#watching"><small>팀</small><b>“○○ 님도 보는 중”</b><span>같은 티켓을 연 팀원을 티켓 창에서 표시</span></a>
+    <a href="#code"><small>티켓</small><b>댓글 코드 블록</b><span>첨부처럼 따로 쓰는 코드 칸, 줄 번호·언어 선택</span></a>
+    <a href="#grow"><small>재미</small><b>센터 도감과 앞마당</b><span>팀 레벨이 오를 때마다 센터에 새것이 생김</span></a>
+    <a href="#dock"><small>재미</small><b>한 주 쌓이는 출고 도크</b><span>주가 바뀌면 상자를 트럭에 차례로 싣습니다</span></a>
+    <a href="#weather"><small>화면</small><b>실제 날씨</b><span>서울의 지금 날씨를 센터 바깥에 그립니다</span></a>
+  </div>
+  <p style="margin-top:16px;color:var(--sub);font-size:14px">그 밖에 첫 실행 원형 진행률, 로그인 후 브라우저 탭 자동 닫힘, 댓글·코드 자동 줄바꿈, 복사 안정화, 메모리 누수 수정과 트레이에 있을 때 다시 그리지 않기 같은 개선이 들어갔습니다.</p>
+</section>
+
+<section class="sec" id="start">
+  <header><span class="num">1</span><h2>시작하기</h2></header>
+  <div class="split">
+    <div class="card">
+      <h3>설치와 첫 로그인</h3>
+      <ol>
+        <li><a href="https://github.com/sizzlei/argusDesk/releases/latest">GitHub Releases</a>에서 파일을 받아 압축을 풀고 실행합니다. macOS <code>ArgusDesk-macos-universal.zip</code>, Windows <code>ArgusDesk-windows-amd64.zip</code>.</li>
+        <li><b>Argus 주소</b>를 넣습니다. <code>https://</code>로 시작하는 주소를 호스트까지만 넣습니다.</li>
+        <li>브라우저에 Argus 로그인 화면이 열립니다. 3분 안에 마치면 앱으로 넘어가고, 완료 화면은 <b>3초 뒤 저절로 닫힙니다</b>. <span class="tag new">NEW</span></li>
+        <li>처음 한 번, Argus 상단 아바타 메뉴 › <b>나의 ArgusDesk</b>에서 Atlassian API 토큰을 등록하고 앱에서 “다시 확인”을 누릅니다.</li>
+        <li>1분짜리 <b>둘러보기</b>가 나옵니다. 다시 보려면 톱니바퀴 › 도움말.</li>
+      </ol>
+      <div class="note info"><b>탭이 안 닫히면</b> 로그인 화면에서 아이디·OTP를 직접 입력한 경우 브라우저가 창 닫기를 막을 수 있습니다. 이때는 “이 창을 닫고 Argus Desk로 돌아가세요”가 나오니 탭만 닫으면 됩니다.</div>
+    </div>
+    <div class="stack">
+      <div class="card mini" style="align-items:center">
+        <img src="img/loading.webp" alt="첫 실행 로딩 원형 진행률" style="width:180px;border:1px solid var(--line)" data-z>
+        <div><h3>첫 실행 로딩 <span class="tag new">NEW</span></h3><p style="margin:0">처음 Jira를 읽는 동안 원 가운데 퍼센트가 차오릅니다. 티켓별 조회를 6개씩 함께 해서 티켓이 많을수록 빨라졌습니다. 20초가 넘으면 “그래도 들어가기”가 나옵니다.</p></div>
+      </div>
+      <div class="card">
+        <h3>업데이트</h3>
+        <p>한 시간마다, 그리고 잠자기에서 깨어나거나 창으로 돌아올 때 새 버전을 확인합니다. 상단 바의 <b>업데이트 v…</b>를 누르면 설치하고 <b>다시 시작해 적용</b>으로 바뀝니다. 설치 파일이 아직 올라오지 않은 버전은 알리지 않습니다.</p>
+        <h3 style="margin-top:16px">로그인이 만료되면</h3>
+        <p style="margin:0">“로그인” 버튼이 달린 알림이 한 번 뜨고 상단 바에 <b>Argus 로그인</b>이 남습니다. 그동안은 마지막 설정으로 계속 동작합니다.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="screen">
+  <header><span class="num">2</span><h2>화면 구성</h2></header>
+  <p class="intro">위에는 상단 바, 왼쪽에는 <b>무엇을 볼지</b> 고르는 레일, 오른쪽에는 <b>나에게 오는 것</b>을 모은 레일, 아래에는 구역별 상자 수가 있습니다.</p>
+  <figure style="margin-bottom:24px" class="flat"><img src="img/hud.webp" alt="상단 바" data-z><figcaption>상단 바: 이름, 톱니바퀴(설정), 센터·내 레벨, 내 피로도, 팀원 아바타, 마지막 갱신 시각</figcaption></figure>
+  <div class="g3">
+    <div class="card mini"><img src="img/rail-left.webp" alt="왼쪽 레일" data-z>
+      <div><h3>왼쪽 레일</h3><ul>
+        <li>층 <code>2F</code> <code>1F</code> <code>B1</code>: 숫자는 열린 상자 수, 빨간 점은 묵은 상자</li>
+        <li>찾기</li>
+        <li>보기: 전체 / 내 작업 / 미배정</li>
+        <li>필터</li>
+        <li>오늘 배포: 트럭은 내 배포, “전체”는 팀 전체</li>
+        <li>주간 배포 일정판 (달력) <span class="tag new">NEW</span></li>
+        <li>송장 쓰기, 범례</li>
+      </ul></div></div>
+    <div class="card mini"><img src="img/rail-right.webp" alt="오른쪽 레일" data-z>
+      <div><h3>오른쪽 레일</h3><ul>
+        <li>알림</li><li>오늘의 퀘스트 (깃발)</li><li>기록 (트로피)</li><li>새로 고침</li><li>확대 / 비율 / 축소</li>
+      </ul><p style="font-size:14px;color:var(--sub);margin:0">아이콘에 마우스를 올리면 이름과 단축키가 나옵니다.</p></div></div>
+    <div class="card"><h3>아래 가운데</h3>
+      <p>구역별 상자 수. 붉은 숫자는 묵은 상자 수이고, 화살표로 접으면 전체 수만 남습니다.</p>
+      <figure class="flat"><img src="img/zones.webp" alt="구역별 상자 수" data-z></figure>
+      <h3 style="margin-top:18px">범례</h3>
+      <figure class="flat"><img src="img/legend.webp" alt="범례" data-z></figure>
+    </div>
+  </div>
+
+  <div class="split" style="margin-top:28px">
+    <div class="card">
+      <h3>층과 구역</h3>
+      <p>층마다 Jira 프로젝트가 하나씩 있고, 설정에 적힌 순서대로 1층, 2층이 됩니다.</p>
+      <table>
+        <tr><th>구역</th><th>뜻</th></tr>
+        <tr><td>대기 <code>wait</code></td><td>팀 밖의 누군가를 기다림 (접수, 요청 부서 승인)</td></tr>
+        <tr><td>처리 <code>work</code></td><td>팀이 봐야 하는 방 (검토실, 승인 데스크)</td></tr>
+        <tr><td>작업장 <code>desk</code></td><td>담당자 책상 위에 상자가 놓임</td></tr>
+        <tr><td>완료 <code>done</code></td><td>이번 주에 끝난 상자 (출고 도크)</td></tr>
+        <tr><td>반려·취소 <code>returned</code></td><td>되돌아간 상자</td></tr>
+        <tr><td>다른 팀 대기 <code>siding</code></td><td>컨베이어 옆 선로</td></tr>
+        <tr><td>미분류 선반</td><td>설정에 없는 상태. 운영자에게 알려 주세요</td></tr>
+      </table>
+      <h3 style="margin-top:18px">상자 색</h3>
+      <p style="margin:0">송장 띠 색은 <b>유형</b>, 상자 색은 그 구역의 기한에 비해 <b>얼마나 오래 머물렀는지</b>입니다. 여유 → 기준 절반 → 기준 초과 → 3배 → 10배 초과 순으로 붉어집니다. 일정이 정해지지 않은 유형은 “일정 미정”으로 표시되고 나이를 세지 않습니다.</p>
+    </div>
+    <div class="stack">
+      <figure><img src="img/floor2.webp" alt="2층" data-z><figcaption>2층. 층마다 구역 구성이 다릅니다 (<kbd>]</kbd> <kbd>[</kbd>로 이동)</figcaption></figure>
+      <figure><img src="img/lodge.webp" alt="지하 숙소" data-z><figcaption>지하 숙소. 휴가 중인 팀원이 쉽니다</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="ticket">
+  <header><span class="num">3</span><h2>티켓 처리</h2></header>
+  <p class="intro">상자를 누르면 티켓 창이 열립니다. 모든 처리는 <b>로그인한 본인의 Jira 권한으로</b> 이뤄지고, 처리 직후 화면을 다시 읽습니다.</p>
+  <div class="split rev">
+    <figure><img src="img/ticket.webp" alt="티켓 창" data-z><figcaption>티켓 창: 상태 줄, 왼쪽은 읽을 것, 오른쪽은 할 것, 아래는 댓글</figcaption></figure>
+    <div class="card">
+      <h3>티켓 창</h3>
+      <ul>
+        <li><b>상태 줄</b>: 상태, 구역, 묵음, 긴급, 요청자 답변, 배포 시각, 경로, 그리고 <b>같은 티켓을 보는 팀원</b>이 보입니다.</li>
+        <li><b>왼쪽 칸</b>은 읽을 것(정보, 대상 DB, 경로, 같은 DB의 열린 요청, 설명, 첨부), <b>오른쪽 칸</b>은 할 것(담당자·일정·승인·이동, 댓글).</li>
+        <li>네 변·모서리로 크기를 바꾸고 마지막 크기를 기억합니다. □ 또는 제목 두 번 클릭으로 크게 보기.</li>
+        <li>최소화하면 제목줄만 남습니다. 창은 여러 개 띄울 수 있고 <kbd>Esc</kbd>는 맨 앞 창을 닫습니다.</li>
+        <li>본문의 코드는 창 너비에 맞춰 줄바꿈됩니다. 한 줄로 보려면 코드 블록의 <b>줄바꿈</b> 버튼(선택은 기억됨).</li>
+      </ul>
+    </div>
+  </div>
+
+  <table style="margin-top:24px">
+    <tr><th style="width:140px">할 일</th><th>방법</th></tr>
+    <tr><td>담당</td><td>나에게 배정, 다른 사람에게 배정, 배정 해제</td></tr>
+    <tr><td>상태 이동</td><td>Jira가 지금 허락하는 전환만 버튼으로 나옵니다</td></tr>
+    <tr><td>승인</td><td>서비스데스크 승인이 나를 기다리면 승인 / 반려</td></tr>
+    <tr><td>일정</td><td>운영 배포 일시와 요청 일자를 바로 고쳐 저장 (아래 “일정 바꾸기”)</td></tr>
+    <tr><td>댓글</td><td>최신순. 내부(팀만) / 공개(요청자에게 보임), <code>@</code>멘션, 코드 블록</td></tr>
+    <tr><td>첨부</td><td><code>attach: true</code>인 층만 올리기(25MB까지). 받기는 다운로드 폴더(500MB까지)</td></tr>
+    <tr><td>끌어다 놓기</td><td>상자를 다른 방에 놓으면 그 방으로 전환, 책상 줄에 놓으면 그 사람에게 배정. 항상 확인 창을 거칩니다</td></tr>
+  </table>
+  <div class="note warn"><b>피로도</b> 이번 주에 끝낸 티켓 수로 셉니다. 기본 25개부터 피곤해 보이고, 35개면 0이 되어 그 주에는 상자를 더 가져올 수 없습니다. 주가 바뀌면 다시 채워집니다.</div>
+
+  <div class="g2" style="margin-top:24px">
+    <div class="card" id="code">
+      <h3>댓글과 코드 블록 <span class="tag new">NEW</span></h3>
+      <ul>
+        <li><code>@</code>와 이름으로 멘션합니다. 목록은 창 밖까지 펼쳐집니다.</li>
+        <li><b>&lt;/&gt; 코드 블록</b>을 누르면 첨부처럼 댓글 아래에 코드 칸이 생깁니다. 줄 번호가 붙고 언어(기본 SQL)를 고를 수 있으며, × 로 뺍니다.</li>
+        <li>글을 선택한 채 누르면 선택한 글이 코드 칸으로 옮겨집니다. 한 줄에 <code>```</code>(또는 <code>```sql</code>)을 쓰고 <kbd>Enter</kbd>를 눌러도 열립니다.</li>
+        <li>코드 칸에서 <kbd>Tab</kbd>은 들여쓰기. 등록하면 Jira에 코드 블록으로 올라갑니다.</li>
+        <li>긴 문장, 주소, 코드는 창 너비에 맞춰 줄바꿈됩니다.</li>
+      </ul>
+      <figure><img src="img/codeblock.webp" alt="댓글 코드 블록" data-z></figure>
+    </div>
+    <div class="card" id="schedule">
+      <h3>일정 바꾸기</h3>
+      <p>“처리”의 <b>일정</b>에서 운영 배포 일시와 요청 일자를 고쳐 저장합니다. Jira를 열지 않아도 됩니다.</p>
+      <ul>
+        <li><b>배포 일정 확정</b>이 있는 유형은 확정에 체크해야 일시를 고를 수 있고, <b>확정 저장</b>이 둘을 함께 저장합니다.</li>
+        <li>확정 저장·해제·확정된 일시 변경은 <b>한 번 더 묻습니다</b>. 확인 창은 “취소”에 커서가 있어 습관적인 <kbd>Enter</kbd>로 확정되지 않습니다.</li>
+        <li>해제하면 “배포 일정 미정”이 되고 일시는 다시 잠깁니다.</li>
+        <li>Jira 편집 화면에 없는 필드는 “Jira에서만 바꿀 수 있습니다”로 표시됩니다.</li>
+      </ul>
+      <h3 style="margin-top:18px">대상 DB와 같은 DB의 열린 요청 <span class="tag new">NEW</span></h3>
+      <p style="margin:0">티켓 창에 그 티켓이 작업하는 <b>대상 DB</b>와, 같은 DB를 대상으로 하는 <b>다른 열린 요청</b> 목록이 나옵니다. 같은 날 배포하는 것이 맨 위에 오고, 누르면 그 티켓이 열립니다.</p>
+    </div>
+  </div>
+
+  <div class="g3" style="margin-top:24px">
+    <div class="card">
+      <h3>송장 쓰기</h3>
+      <p><code>create: true</code>인 층에서 접수대를 누르거나, 왼쪽 레일의 연필 또는 <kbd>N</kbd>.</p>
+      <ul>
+        <li>입력 항목은 Jira 생성 화면을 그대로 읽어 옵니다.</li>
+        <li>받는 사람(담당자)을 바로 정할 수 있습니다.</li>
+        <li>앱이 채울 수 없는 필수 항목이 있으면 “Jira에서 만들기”로 안내합니다.</li>
+      </ul>
+      <figure class="tall"><img src="img/waybill.webp" style="max-height:520px" alt="송장 쓰기" data-z></figure>
+    </div>
+    <div class="card">
+      <h3>상자 찾기</h3>
+      <p><kbd>⌘K</kbd> / <kbd>Ctrl K</kbd> / <kbd>/</kbd>. 필터와 상관없이 모든 층에서 찾고 <kbd>Enter</kbd>로 그 상자로 가서 창을 엽니다.</p>
+      <figure><img src="img/search.webp" alt="상자 찾기" data-z></figure>
+    </div>
+    <div class="card">
+      <h3>보기와 필터</h3>
+      <ul>
+        <li><b>전체 / 내 작업 / 미배정</b>: <kbd>M</kbd>을 누를 때마다 차례로 바뀝니다.</li>
+        <li><b>필터</b>: 묵은 상자만, 유형별로 지금 층을 좁힙니다.</li>
+        <li>팀원 아바타를 누르면 그 사람의 상자에 불이 들어옵니다.</li>
+      </ul>
+      <figure><img src="img/filter.webp" alt="필터" data-z></figure>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="deploy">
+  <header><span class="num">4</span><h2>배포 일정</h2></header>
+  <p class="intro">운영 배포 일시 필드(<code>deploy_field</code>)를 설정한 층에서 동작합니다. 완료·반려된 티켓은 세지 않습니다.</p>
+  <div class="split">
+    <div class="card">
+      <h3>오늘 배포</h3>
+      <ul>
+        <li>왼쪽 레일의 <b>트럭</b>은 내가 맡은 오늘 배포 티켓을, 아래 <b>전체</b>는 팀 전체를 한 번에 엽니다(6개까지).</li>
+        <li>날짜만 있으면 그날 하루, 시각이 있으면 이 컴퓨터 시간으로 오늘.</li>
+        <li>내 배포가 있는 날은 처음 센터를 열 때 아침 카드로 알려 줍니다.</li>
+      </ul>
+      <h3 id="week" style="margin-top:20px">주간 배포 일정판 <span class="tag new">NEW</span></h3>
+      <p>서버실 앞 <b>화이트보드</b>(또는 왼쪽 레일의 달력)를 누르면 열립니다. 화이트보드에는 요일별로 남은 배포가 점으로 찍혀 있습니다.</p>
+      <ul>
+        <li>한 주의 요일 칸에 배포 카드가 시간순으로 놓입니다. 날짜만 있는 건 “종일”로 맨 아래.</li>
+        <li>카드에는 시각, 티켓 번호, 대상 DB, 제목, 담당자. 내 건은 보라색 줄, 완료는 흐리게, 일정 미정은 <b>미정</b>, 같은 시간대에 다른 배포가 있으면 <b>겹침</b>.</li>
+        <li>미정이 두 건 이상인 날에는 요일 칸 위에 경고가 뜹니다.</li>
+        <li>카드를 누르면 그 티켓 창이 열립니다. 이전 주 / 이번 주 / 다음 주, “내 것만”으로 좁히기, <kbd>Esc</kbd>로 닫기.</li>
+      </ul>
+    </div>
+    <figure><img src="img/week.webp" alt="주간 배포 일정판" data-z><figcaption>주간 배포 일정판. “같은 DB”가 붙은 카드는 같은 날 같은 DB에 배포합니다</figcaption></figure>
+  </div>
+  <div class="split rev" style="margin-top:24px" id="samedb">
+    <figure><img src="img/ticket-samedb.webp" alt="같은 날 같은 DB 경고" data-z><figcaption>티켓 창 상태 줄의 “같은 날 같은 DB 2건”</figcaption></figure>
+    <div class="card">
+      <h3>같은 날 같은 DB 배포 경고 <span class="tag new">NEW</span></h3>
+      <p>대상 DB 필드(<code>target_field</code>)를 설정한 층에서, 같은 날 같은 DB에 배포하는 열린 티켓이 있으면 빨갛게 알려 줍니다.</p>
+      <ul>
+        <li>주간 배포 일정판: 카드의 <b>같은 DB</b>, 요일 제목, 서버실 화이트보드의 빨간 삼각형</li>
+        <li>티켓 창: “같은 날 같은 DB N건”</li>
+        <li>아침 카드와 “오늘 배포” 열기 알림</li>
+      </ul>
+      <div class="note info" style="margin-bottom:0">같은 시간대만 겹치는 경우는 지금처럼 <b>겹침</b>으로 표시합니다.</div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="notice">
+  <header><span class="num">5</span><h2>알림과 출근 브리핑</h2></header>
+  <div class="g3">
+    <div class="card">
+      <h3>알림 센터 <kbd>B</kbd></h3>
+      <ul>
+        <li><b>내 승인 대기</b>가 맨 위, 긴급 상자는 가장 먼저 알립니다.</li>
+        <li>새 상자, 처리 구역 도착, 내 상자 이동, 나에게 배정, 요청자 답변이 쌓입니다. 앱을 닫으면 비워집니다.</li>
+        <li><b>Argus 공지</b>는 읽지 않은 것만 급한 순으로 5개. 읽은 공지는 “읽은 알림 보기”로.</li>
+      </ul>
+      <h3 style="margin-top:16px">화면 알림과 OS 알림</h3>
+      <ul style="margin:0">
+        <li>화면 알림은 상단 바 아래 가운데. 같은 메시지는 “×2”로 묶습니다.</li>
+        <li>OS 알림은 3건까지 따로, 넘으면 하나로 묶습니다. 내가 방금 바꾼 티켓은 알리지 않습니다.</li>
+      </ul>
+    </div>
+    <figure class="tall"><img src="img/notices.webp" alt="알림 센터" data-z><figcaption>알림 센터</figcaption></figure>
+    <div class="card">
+      <h3>창을 닫아도 계속 돕니다</h3>
+      <p>창을 닫으면 메뉴 막대(Windows는 작업 표시줄 알림 영역)의 상자 아이콘으로 계속 Jira를 읽고 알립니다. 이 동안은 센터를 다시 그리지 않아 CPU와 메모리를 아낍니다.</p>
+      <ul>
+        <li>아이콘 옆 숫자: 내 승인 대기 + 요청자 답변, 오늘 내 배포가 있으면 <code>3 · 배포 1</code>.</li>
+        <li>메뉴: 열기, 내 승인 대기, 요청자 답변, 오늘 내 배포, 오늘 전체 배포, 출근 브리핑, 새로 고침, 종료.</li>
+      </ul>
+      <div class="note warn" style="margin-bottom:0">완전히 끄려면 아이콘 메뉴의 “ArgusDesk 종료”. 창의 닫기 버튼으로는 꺼지지 않습니다.</div>
+    </div>
+  </div>
+  <div class="split" style="margin-top:24px">
+    <div class="card">
+      <h3>출근 브리핑</h3>
+      <p>두 시간 넘게 비웠다 돌아오면 그사이 일을 카드 한 장으로 보여 줍니다. 내 상태나 트레이 메뉴에서 언제든 다시 열 수 있습니다.</p>
+      <table>
+        <tr><th>칸</th><th>내용</th></tr>
+        <tr><td>내 오늘 배포</td><td>오늘 운영 배포가 잡힌 내 티켓 (같은 DB 경고 포함)</td></tr>
+        <tr><td>승인 대기</td><td>내 승인을 기다리는 티켓</td></tr>
+        <tr><td>요청자 답변</td><td>내 것이거나 미배정인 티켓의 요청자 답변</td></tr>
+        <tr><td>새 상자</td><td>자리를 비운 사이 들어온 티켓</td></tr>
+        <tr><td>내 상자 변화</td><td>그사이 바뀐 내 티켓</td></tr>
+        <tr><td>묵은 상자</td><td>내 묵은 상자</td></tr>
+      </table>
+      <p style="margin:0">아래에는 오늘의 퀘스트, 오늘 쉬는 사람, 항목별 목록이 나옵니다. 줄을 누르면 그 티켓 창이 열립니다.</p>
+    </div>
+    <figure class="tall"><img src="img/briefing.webp" alt="출근 브리핑" data-z><figcaption>출근 브리핑</figcaption></figure>
+  </div>
+</section>
+
+<section class="sec" id="team">
+  <header><span class="num">6</span><h2>팀과 함께</h2></header>
+  <div class="g3">
+    <div class="card" id="presence">
+      <h3>팀원이 지금 어디 있는지 <span class="tag new">NEW</span></h3>
+      <figure class="flat" style="margin-bottom:12px"><img src="img/presence.webp" alt="팀원 이름표" data-z></figure>
+      <ul style="margin:0">
+        <li>팀원의 아바타가 <b>그 사람이 보고 있는 층과 방</b>에 섭니다. 티켓 창을 열어 둔 사람은 이름표에 티켓 번호가 붙습니다.</li>
+        <li>내 위치도 같은 방식으로 보입니다. 앱을 종료하면 지워집니다.</li>
+        <li>앱을 켜 두지 않은 팀원은 원래 자리에 흐리게 보이고, 상단 아바타에 마우스를 올리면 “1F 검토실 · REQ-112 보는 중” 또는 “자리 비움”이 나옵니다.</li>
+      </ul>
+    </div>
+    <div class="card" id="watching">
+      <h3>같은 티켓을 보는 팀원 <span class="tag new">NEW</span></h3>
+      <p>내가 연 티켓을 팀원도 열어 두고 있으면 상태 줄에 깜빡이는 빨간 점과 함께 <b>“이도윤 님도 보는 중”</b>(여럿이면 “○○ 님 외 N명도 보는 중”)이 뜹니다. 댓글이나 이동이 겹치지 않게 미리 알 수 있습니다.</p>
+      <p style="margin:0">팀원이 창을 닫거나 다른 티켓으로 옮기면 몇 초 안에 사라집니다.</p>
+      <div class="note info" style="margin-bottom:0">위치 공유가 들어간 Argus 서버가 필요합니다. 없는 서버에서는 맡은 일 기준으로 자리를 잡습니다.</div>
+    </div>
+    <div class="card">
+      <h3>휴가</h3>
+      <ul style="margin:0">
+        <li>내 상태 › <b>휴가 등록</b>에서 기간, 구분(연차·반차와 팀이 더한 구분), 대무자를 정합니다.</li>
+        <li>Argus에 저장되어 팀 모두가 보고, 팀 캘린더가 있으면 <code>이름 / 구분 / 대무자 : 이름</code>으로 Google 캘린더에도 올라갑니다.</li>
+        <li>휴가 중에는 아바타가 지하 숙소에서 쉽니다. 반차는 센터에 남습니다.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="fun">
+  <header><span class="num">7</span><h2>센터가 자랍니다</h2></header>
+  <p class="intro">처리한 만큼 센터가 달라집니다. 모든 연출은 운영체제의 “움직임 줄이기”를 켜 두면 나오지 않습니다.</p>
+  <div class="split" id="grow">
+    <div class="card">
+      <h3>센터 도감과 앞마당 <span class="tag new">NEW</span></h3>
+      <p>센터(팀) 레벨이 오를 때마다 1층 앞마당에 새것이 생깁니다. 막 오른 순간에는 하늘에서 떨어져 자리를 잡습니다.</p>
+      <table>
+        <tr><th>레벨</th><th>2026 시즌</th></tr>
+        <tr><td>Lv.2 – 5</td><td>센터 간판, 꽃 화단, 커피 카트, 서버 랙 LED</td></tr>
+        <tr><td>Lv.6 – 8</td><td>분수, 가로등과 벤치, 바닥 리노베이션</td></tr>
+        <tr><td>Lv.10 – 12</td><td>센터 고양이, 꽃 아치</td></tr>
+      </table>
+      <p style="margin:0">시즌이 바뀌면 레벨과 함께 처음부터 다시 키우고, 새 목록이 나옵니다. 기록 패널 아래 <b>센터 도감</b>에서 모은 것과 다음에 올 것을 봅니다.</p>
+    </div>
+    <figure><img src="img/yard.webp" alt="앞마당" data-z><figcaption>앞마당의 간판, 꽃 화단, 커피 카트, 주간 배포 일정판</figcaption></figure>
+  </div>
+  <div class="g3" style="margin-top:24px">
+    <div class="card" id="dock">
+      <h3>처리할 때의 손맛 <span class="tag new">NEW</span></h3>
+      <ul style="margin:0">
+        <li><b>+10 XP</b>: 내가 끝낸 작업이 집계되면 내 아바타 위로 떠오릅니다.</li>
+        <li><b>출고 도크</b>: 끝난 상자는 그 주가 시작된 날부터 도크에 쌓입니다. 다음 주 첫 새로 고침 때 담당자가 하나씩 머리에 이고 트럭에 싣고, 마지막 상자가 실리면 트럭이 떠납니다.</li>
+        <li><b>콤보</b>: 내 상자를 10분 안에 3개 이상 출고하면 “콤보 ×N”.</li>
+        <li><b>먼지 괴물</b>: 묵은 상자가 방을 떠나면 움찔하며 “먼지 괴물 -N”.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>오늘의 퀘스트</h3>
+      <figure class="flat" style="margin-bottom:12px"><img src="img/quests.webp" alt="오늘의 퀘스트" data-z></figure>
+      <p style="margin:0">“오늘 상자 3개 출고하기”는 늘 있고, 나머지 둘은 그날 필요한 일에서 고릅니다. 진행은 저절로 체크되고 셋을 끝내면 연속 달성 일수가 쌓입니다. <b>이 컴퓨터에만 기록되고 팀 경험치에는 영향이 없습니다.</b></p>
+    </div>
+    <div class="card" id="weather">
+      <h3>기록과 날씨</h3>
+      <p>끝낸 티켓마다 경험치(기본 10)가 쌓입니다. 시즌은 기본 1월 1일에 시작하고, <b>팀 합계와 내 숫자만</b> 보입니다. 상단 레벨이나 트로피로 엽니다.</p>
+      <p style="margin:0"><b>실제 날씨</b> <span class="tag new">NEW</span> 센터 바깥은 서울의 실제 날씨를 따릅니다. 30분마다 Open-Meteo(키 없는 공개 서비스)에서 읽고, 보내는 것은 도시 좌표뿐입니다. 읽지 못하면 계절 날씨를 보여 줍니다. 그 밖에 저녁·밤 조명, 12월 크리스마스트리가 있습니다.</p>
+    </div>
+  </div>
+  <div class="g2" style="margin-top:24px">
+    <figure class="tall"><img src="img/game.webp" alt="기록 패널" data-z><figcaption>기록: 센터·내 레벨, 개인 배지와 팀 배지</figcaption></figure>
+    <figure class="tall"><img src="img/codex.webp" alt="센터 도감" data-z><figcaption>기록 패널 아래의 센터 도감</figcaption></figure>
+  </div>
+</section>
+
+<section class="sec" id="me">
+  <header><span class="num">8</span><h2>내 상태와 설정</h2></header>
+  <div class="g3">
+    <div class="card">
+      <h3>내 상태 <kbd>P</kbd></h3>
+      <p>피로도, 지금 가진 작업(담당·묵은 것·내 승인 대기), 내 상자 목록. 맨 위에 <b>휴가 등록</b>, <b>출근 브리핑</b>, <b>아바타</b>가 있습니다.</p>
+      <h3 style="margin-top:16px">설정 (이름 옆 톱니바퀴)</h3>
+      <table style="margin:0">
+        <tr><th>묶음</th><th>항목</th></tr>
+        <tr><td>화면</td><td>날씨(실제/계절 표시), 시간대 조명, 단축키 설정, 티켓 창 모두 닫기</td></tr>
+        <tr><td>알림</td><td>OS 알림 켜기/끄기</td></tr>
+        <tr><td>Argus</td><td>설정 다시 받기, 다시 로그인, 연결 끊기</td></tr>
+        <tr><td>도움말</td><td>둘러보기, 진단 정보, 업데이트 확인, 로그아웃</td></tr>
+      </table>
+    </div>
+    <figure class="tall"><img src="img/profile.webp" alt="내 상태" data-z><figcaption>내 상태</figcaption></figure>
+    <figure class="tall"><img src="img/settings.webp" alt="설정" data-z><figcaption>설정</figcaption></figure>
+  </div>
+</section>
+
+<section class="sec" id="ops">
+  <header><span class="num">9</span><h2>운영자 메모 <span class="tag op">운영자</span></h2></header>
+  <p class="intro">설정은 YAML로 쓰고 Argus 관리 화면에 올려 배포합니다. 항목 전체는 <a href="https://github.com/sizzlei/argusDesk/blob/main/docs/%EC%84%A4%EC%A0%95-%EA%B0%80%EC%9D%B4%EB%93%9C.md">설정 가이드</a>, 형식은 <a href="https://github.com/sizzlei/argusDesk/blob/main/config/example.yaml"><code>config/example.yaml</code></a>을 보세요. 실제 설정 파일은 저장소에 올리지 않습니다.</p>
+  <table>
+    <tr><th style="width:230px">키</th><th>하는 일</th></tr>
+    <tr><td><code>deploy_field</code></td><td>운영 배포 일시 필드. 있어야 오늘 배포, 주간 배포 일정판, 서버실 화이트보드가 나타납니다</td></tr>
+    <tr><td><code>target_field</code> <span class="tag new">NEW</span></td><td>티켓이 작업하는 DB 목록 필드. 대상 DB 표시, 같은 DB의 열린 요청, 같은 날 같은 DB 경고</td></tr>
+    <tr><td><code>week_start</code> <span class="tag new">NEW</span></td><td>한 주가 시작하는 요일(<code>monday</code> … <code>sunday</code> 또는 <code>월</code> … <code>일</code>, 기본 월요일). 출고 도크와 주간 배포 일정판이 따릅니다</td></tr>
+    <tr><td><code>urgent</code></td><td>긴급으로 볼 우선순위(기본 <code>[Highest, High]</code>)</td></tr>
+    <tr><td><code>stale_field</code>, <code>unscheduled.unless_checked</code></td><td>일정 필드와 “일정 미정” 판정</td></tr>
+    <tr><td><code>status_zones</code></td><td>상태 ID를 구역에 배치. 빠진 상태는 미분류 선반에 놓입니다</td></tr>
+  </table>
+  <div class="note warn"><b>새 키는 팀이 업데이트한 뒤에</b> <code>week_start</code>는 1.0.20 이전 앱이 모르는 키로 보고 받지 않습니다(그 앱은 직전 설정으로 계속 돕니다). 월요일이 맞으면 넣지 않아도 됩니다.</div>
+</section>
+
+<section class="sec" id="trouble">
+  <header><span class="num">10</span><h2>문제 해결</h2></header>
+  <table>
+    <tr><th style="width:42%">문구 또는 증상</th><th>원인과 조치</th></tr>
+    <tr><td>Argus에 Jira 토큰이 등록되어 있지 않습니다</td><td>나의 ArgusDesk에서 토큰을 등록하고 “다시 확인”</td></tr>
+    <tr><td>Argus에 아직 설정이 올라와 있지 않습니다</td><td>운영자가 설정 배포</td></tr>
+    <tr><td>ArgusDesk는 서버 관리자만 쓸 수 있습니다</td><td>계정 권한 확인</td></tr>
+    <tr><td>ArgusDesk 연동이 꺼져 있습니다</td><td>Argus에서 연동 켜기</td></tr>
+    <tr><td>서버 계정이 잠겨 있습니다</td><td>브라우저로 Argus에 로그인해 잠금 해제</td></tr>
+    <tr><td>Argus 로그인이 끝났습니다 / 상단의 “Argus 로그인”</td><td>눌러서 다시 로그인. 서버가 잠시 답하지 않았다면 시작 화면의 “다시 시도”</td></tr>
+    <tr><td>Jira 인증에 실패했습니다</td><td>토큰 만료·폐기. 나의 ArgusDesk에서 새 토큰 등록</td></tr>
+    <tr><td>새 층에 미분류 선반이 생김</td><td><code>status_zones</code>에 빠진 상태 ID 추가</td></tr>
+    <tr><td>한 층의 티켓이 안 보임</td><td>그 사용자의 Jira 계정에 프로젝트 조회 권한 확인</td></tr>
+    <tr><td>운영체제 알림이 안 옴</td><td>톱니바퀴 › 알림과 진단 정보에 이유가 나옵니다</td></tr>
+    <tr><td>일정이 “Jira에서만 바꿀 수 있습니다”</td><td>그 필드가 Jira 편집 화면에 없음. 화면에 추가하거나 Jira에서 수정</td></tr>
+    <tr><td>날씨가 “계절 날씨”로 나옴</td><td>사내망 등에서 Open-Meteo에 닿지 못한 경우. 동작에는 영향 없음</td></tr>
+    <tr><td>주간 배포 일정판·화이트보드가 안 보임</td><td>그 층에 <code>deploy_field</code>가 없음</td></tr>
+  </table>
+  <div class="note info">그래도 모르겠으면 <b>진단 정보</b>(시작 화면 아래 또는 톱니바퀴 › 도움말)를 복사해 운영자에게 전달하세요. 버전·OS, Argus 주소, 로그인 여부, 단계별 문제, 최근 기록이 들어 있고 토큰과 이메일은 넣지 않습니다.</div>
+</section>
+
+<section class="sec" id="keys">
+  <header><span class="num">11</span><h2>단축키와 기타</h2></header>
+  <div class="g2">
+    <div class="card">
+      <h3>기본 단축키</h3>
+      <p style="color:var(--sub);font-size:15px">톱니바퀴 › 화면 › 단축키 설정에서 바꿉니다. 키 위치 기준이라 한글 자판에서도 같고, 글자 입력 중에는 ⌘/Ctrl 없는 단축키가 동작하지 않습니다.</p>
+      <table style="margin:0">
+        <tr><th>동작</th><th>키</th></tr>
+        <tr><td>상자 찾기</td><td><kbd>⌘K</kbd> <kbd>Ctrl K</kbd> <kbd>/</kbd></td></tr>
+        <tr><td>송장 쓰기</td><td><kbd>N</kbd></td></tr>
+        <tr><td>새로 고침</td><td><kbd>R</kbd></td></tr>
+        <tr><td>전체 → 내 작업 → 미배정</td><td><kbd>M</kbd></td></tr>
+        <tr><td>알림 열기</td><td><kbd>B</kbd></td></tr>
+        <tr><td>내 상태 열기</td><td><kbd>P</kbd></td></tr>
+        <tr><td>위층 / 아래층</td><td><kbd>]</kbd> <kbd>[</kbd></td></tr>
+        <tr><td>화면 맞춤</td><td><kbd>0</kbd></td></tr>
+        <tr><td>맨 앞 창 닫기</td><td><kbd>Esc</kbd></td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>내 컴퓨터에 남는 것</h3>
+      <table>
+        <tr><th>무엇</th><th>위치</th></tr>
+        <tr><td>Argus 토큰, Jira API 토큰</td><td>운영체제 자격 증명 저장소(키체인 / 자격 증명 관리자), 서비스명 <code>argusDesk</code></td></tr>
+        <tr><td><code>prefs.json</code></td><td>macOS <code>~/Library/Application Support/argusDesk</code>, Windows <code>%AppData%\argusDesk</code>. 비밀값 없음</td></tr>
+        <tr><td><code>last-good-config.yaml</code></td><td>같은 폴더. 마지막으로 정상이던 설정</td></tr>
+        <tr><td>단축키, 배지, 창 크기, 퀘스트, 날씨, 브리핑 시각</td><td>앱 웹뷰의 로컬 저장소</td></tr>
+      </table>
+      <p>티켓 내용은 메모리에만 두고 디스크에 쓰지 않습니다. “Argus 연결 끊기”는 Argus 로그아웃과 함께 Argus 토큰, Argus에서 받은 Jira 토큰, 마지막 정상 설정을 지웁니다.</p>
+      <h3 style="margin-top:16px">화면만 먼저 보고 싶다면</h3>
+      <p style="margin:0">Go 없이 가짜 데이터로 브라우저에서 띄울 수 있습니다. 이 페이지의 화면도 모두 이렇게 찍은 가짜 데이터입니다.</p>
+      <pre>cd frontend &amp;&amp; npm install &amp;&amp; npm run dev:mock</pre>
+    </div>
+  </div>
+</section>
+
+</main>
+</div>
+
+<footer><div class="in">
+  <span>Argus Desk 사용 가이드 · 기준 버전 1.0.22 · 화면의 이름과 티켓은 모두 가짜 데이터입니다.</span>
+  <span><a href="https://github.com/sizzlei/argusDesk">github.com/sizzlei/argusDesk</a> · <a href="https://github.com/sizzlei/argusDesk/releases">릴리스 노트</a></span>
+</div></footer>
+
+<div id="lb" role="dialog" aria-label="확대 이미지"><img alt=""></div>
+<script>
+(function(){
+  var lb=document.getElementById('lb'), li=lb.querySelector('img');
+  document.addEventListener('click',function(e){
+    var t=e.target;
+    if(t.tagName==='IMG'&&t.closest('figure,.shot,.mini')&&t.closest('#lb')===null){li.src=t.src;li.alt=t.alt;lb.classList.add('on');}
+    else if(t.closest('#lb')){lb.classList.remove('on');}
+  });
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')lb.classList.remove('on');});
+  var links=[].slice.call(document.querySelectorAll('nav.toc a')), secs=links.map(function(a){return document.querySelector(a.getAttribute('href'));});
+  function spy(){var y=window.scrollY+120,i=0;secs.forEach(function(s,k){if(s&&s.offsetTop<=y)i=k;});links.forEach(function(a,k){a.classList.toggle('on',k===i);});}
+  window.addEventListener('scroll',spy,{passive:true});spy();
+})();
+</script>
+</body>
+</html>
