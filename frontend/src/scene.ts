@@ -408,7 +408,7 @@ export class Scene {
     fresh.forEach((id) => this.landing.set(id, -1));
     if (level === this.growth.level && year === this.growth.year && !fresh.length) return;
     this.growth = { level, year };
-    if (this.snap) this.update(this.snap, []);
+    this.redraw();
   }
 
   private has(id: string) {
@@ -489,7 +489,7 @@ export class Scene {
     });
     this.spots = next;
     this.spotsOn = p.on;
-    if (!same && this.snap) this.update(this.snap, []);
+    if (!same) this.redraw();
   }
 
   /** The room my avatar stands in on this floor ("" when not on one). */
@@ -538,7 +538,7 @@ export class Scene {
     this.fatigue = fatigue;
     this.away = away;
     this.looks = looks;
-    if (!same && this.snap) this.update(this.snap, []);
+    if (!same) this.redraw();
   }
 
   /** Lights up one teammate's boxes and fades the rest ("" = everyone's). */
@@ -804,8 +804,19 @@ export class Scene {
     this.sprites.forEach((s) => this.paint(s));
   }
 
+  /** Set when something changed while the window was hidden: drawn when it is shown. */
+  dirty = false;
+
+  /** Draws again for a change of its own (not a new snapshot), unless nobody can see it. */
+  private redraw() {
+    if (!this.snap) return;
+    if (document.hidden) return void (this.dirty = true);
+    this.update(this.snap, []);
+  }
+
   /** Redraws the building for a new snapshot; changes drive the animations. */
   update(snap: Snapshot, changes: Change[], hidden: ReadonlySet<string> = this.hidden) {
+    this.dirty = false;
     // old boxes that leave their room hurt the monster that lives on them
     const hits = new Map<string, number>();
     for (const c of changes) {

@@ -164,14 +164,17 @@ export function copyButton(text: () => string, name = '복사') {
   return b;
 }
 
-// Long lines of code either scroll inside their block or wrap. The choice
+// Long lines of code wrap to the window as it is opened, unless the 줄바꿈
+// switch was turned off (then they scroll inside their block). The choice
 // holds for every block and is kept for next time.
 const WRAP = 'argusdesk.wrapCode';
+let wrapped = true;
 try {
-  document.body.classList.toggle('wrap-code', localStorage.getItem(WRAP) === '1');
+  wrapped = localStorage.getItem(WRAP) !== '0';
 } catch {
-  // no storage: long lines scroll
+  // no storage: long lines wrap
 }
+if (typeof document !== 'undefined') document.body.classList.toggle('wrap-code', wrapped);
 
 /** A block of code with a copy button and a line-wrap switch in its corner. */
 export function codeBlock(pre: HTMLElement) {

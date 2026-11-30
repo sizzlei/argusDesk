@@ -216,14 +216,13 @@ func (e *Engine) Refresh(ctx context.Context) (*model.Snapshot, []model.Change, 
 		history bool // when it entered its status
 	}
 	var asks []ask
+	found, err := e.searchAll(ctx, fields)
+	if err != nil {
+		return nil, nil, err
+	}
 	for si := range e.cfg.Spaces {
 		sp := &e.cfg.Spaces[si]
-		issues, err := e.src.Search(ctx, JQL(sp, e.cfg.WeekStartDay(), e.now().In(e.cfg.Location())), fields)
-		if err != nil {
-			return nil, nil, err
-		}
-		e.tell(0.1 * float64(si+1) / float64(len(e.cfg.Spaces)))
-		for _, is := range issues {
+		for _, is := range found[si] {
 			t := toTicket(is)
 			alive[t.Key] = true
 			tickets[sp.ID] = append(tickets[sp.ID], t)
@@ -295,6 +294,37 @@ func (e *Engine) Refresh(ctx context.Context) (*model.Snapshot, []model.Change, 
 	e.last.Store(snap)
 	e.tell(1)
 	return snap, changes, nil
+}
+
+// searchAll runs every space's search at once (they do not depend on each
+// other) and returns the hits in the order of the spaces.
+func (e *Engine) searchAll(ctx context.Context, fields []string) ([][]jira.Issue, error) {
+	n := len(e.cfg.Spaces)
+	found := make([][]jira.Issue, n)
+	errs := make([]error, n)
+	now := e.now().In(e.cfg.Location())
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	done := 0
+	for si := range e.cfg.Spaces {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			found[si], errs[si] = e.src.Search(ctx, JQL(&e.cfg.Spaces[si], e.cfg.WeekStartDay(), now), fields)
+			mu.Lock()
+			done++
+			f := 0.1 * float64(done) / float64(n)
+			mu.Unlock()
+			e.tell(f)
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
+	}
+	return found, nil
 }
 
 // askAll asks Jira what each ticket needs on its own, a few at a time, and

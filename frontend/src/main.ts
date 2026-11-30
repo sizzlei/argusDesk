@@ -72,11 +72,24 @@ async function boot() {
     hud();
     legend();
   };
-  /** Draws the room from the current snapshot and filter. */
+  /**
+   * Draws the room from the current snapshot and filter. While the window is
+   * hidden (closed to the tray, all day long) nothing is drawn: the changes
+   * wait, and the room is drawn once when it is shown again, with them.
+   */
+  let waiting: Change[] | null = null;
   const draw = (changes: Change[]) => {
+    if (document.hidden) {
+      waiting = [...(waiting ?? []), ...changes].slice(-60);
+      return;
+    }
+    waiting = null;
     const v = view();
     if (v) scene.update(v, changes.filter((c) => !hidden.has(c.key)), hidden);
   };
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && (waiting || scene.dirty)) draw(waiting ?? []);
+  });
 
   const tooltip = document.getElementById('tooltip')!;
   // The name of a box is for the room only: over a window, a panel or a rail it goes away
