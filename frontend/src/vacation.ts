@@ -67,8 +67,17 @@ export async function openVacation(backend: Backend, me: string, people: { id: s
         vacationToast(mine, done);
         draw(); // stays open: another can be planned right away
       } catch (e) {
-        busy(false);
-        error.textContent = errText(e);
+        const why = errText(e);
+        // another computer may have changed the list meanwhile: show it as it is now
+        try {
+          mine = await backend.myVacations();
+          if (v && !mine.list.some((x) => x.id === v.id)) editing = null;
+          draw();
+          dlg.querySelector('p.error')!.textContent = why;
+        } catch {
+          busy(false);
+          error.textContent = why;
+        }
       }
     };
     const cancel = async (x: Vacation) => {

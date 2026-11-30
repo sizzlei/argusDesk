@@ -156,6 +156,9 @@ func (a *App) SaveVacation(id, from, to, kind, coverID string) (*Vacations, erro
 	if to < todayIn(cfg) {
 		return nil, errors.New("이미 지난 날짜입니다")
 	}
+	if t.Sub(f) > 365*24*time.Hour {
+		return nil, errors.New("휴가 한 건은 366일까지 등록할 수 있습니다")
+	}
 	if cfg == nil {
 		return nil, errors.New("설정을 먼저 불러와 주세요")
 	}
@@ -186,6 +189,9 @@ func (a *App) SaveVacation(id, from, to, kind, coverID string) (*Vacations, erro
 	if err := overlaps(list, id, from, to); err != nil {
 		return nil, err
 	}
+	if multi && id == "" && len(list) >= maxVacations {
+		return nil, fmt.Errorf("앞으로 남은 휴가는 %d건까지 둘 수 있습니다", maxVacations)
+	}
 	span := argus.Span{From: from, To: to, Kind: kind, Cover: coverID}
 	switch {
 	case !multi && id == "" && len(list) > 0:
@@ -197,11 +203,22 @@ func (a *App) SaveVacation(id, from, to, kind, coverID string) (*Vacations, erro
 	default:
 		err = server.ChangeVacation(ctx, id, span)
 	}
-	if err != nil {
+	var refused *argus.Refused
+	switch {
+	case err == nil:
+	case errors.As(err, &refused) && (refused.Code == "vacation_overlap" || refused.Code == "too_many_vacations"):
+		return nil, errors.New(refused.Message) // the server's own words say it best
+	case id != "" && errors.Is(err, argus.ErrNotFound):
+		// changed or cancelled from another computer, or over by now
+		return nil, errors.New("그 휴가는 다른 곳에서 취소됐거나 이미 끝났습니다. 목록을 다시 불러왔습니다")
+	default:
 		return nil, fmt.Errorf("Argus에 휴가를 저장하지 못했습니다: %w", err)
 	}
 	return a.afterVacation(ctx, server, cfg, me, names), nil
 }
+
+// maxVacations is how many holidays still to come the team server keeps per person.
+const maxVacations = 20
 
 // DeleteVacation cancels one holiday (by id; on a server that keeps one per
 // person, that one), and takes it off the team's calendar.

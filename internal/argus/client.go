@@ -75,6 +75,15 @@ type envelope struct {
 	Code   string          `json:"code"`  // what the app goes by
 }
 
+// Refused is the server turning a request down for a reason it words for
+// people (a holiday that overlaps another, too many of them, ...).
+type Refused struct {
+	Code    string // what the app goes by, e.g. "vacation_overlap"
+	Message string // for people; it may change
+}
+
+func (r *Refused) Error() string { return "서버가 요청을 받지 않았습니다: " + r.Message }
+
 // byCode turns the server's error code into the error the app tells apart
 // (nil for a code it does not know).
 func byCode(code string) error {
@@ -166,7 +175,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any, etag 
 			return false, err
 		}
 		if env.Error != "" {
-			return false, fmt.Errorf("서버가 요청을 받지 않았습니다: %s", env.Error)
+			return false, &Refused{Code: env.Code, Message: env.Error}
 		}
 		return false, fmt.Errorf("서버가 요청을 받지 않았습니다 (HTTP %d)", res.StatusCode)
 	}
