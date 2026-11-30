@@ -71,7 +71,9 @@ export function drawLodge(s: Scene) {
   for (let x = 1; x + 1.6 < width + PAD; x += 2.7) glow.poly(floorPoly(x + 0.5, 0.25, 1.6, 2.2)).fill({ color: 0xa9c4ff, alpha: 0.09 });
   glow.blendMode = 'add';
   s.signs.addChild(glow);
-  const coming = s.away.filter((a) => !a.active);
+  // the next holiday of each person not resting now (someone may have several planned)
+  const resting = new Set(here.map((a) => a.id));
+  const coming = s.away.filter((a, i, all) => !a.active && !resting.has(a.id) && all.findIndex((b) => !b.active && b.id === a.id) === i);
   s.plate(here.length ? `숙소 · 쉬는 중 ${here.length}명` : '숙소 · 비어 있음', width / 2, 0.15);
   coming.slice(0, 3).forEach((a, i) => {
     const [, mo, dd] = a.from.split('-').map(Number);

@@ -165,3 +165,43 @@ func TestSetHolidayRefusals(t *testing.T) {
 		t.Error("bad dates passed")
 	}
 }
+
+// Several holidays of one person: each its own event; what ended before
+// today is history and stays; the rest follows the list.
+func TestSetHolidays(t *testing.T) {
+	g := newGoogle(t)
+	ctx := context.Background()
+	k := &Key{ClientID: "client", RefreshToken: "refresh", CalendarID: "team"}
+	past := Holiday{Title: "김하늘 / 연차", From: "2026-11-02", To: "2026-11-03"}
+	if err := SetHolidays(ctx, k, "u1", []Holiday{past}, ""); err != nil {
+		t.Fatal(err)
+	}
+	a := Holiday{Title: "김하늘 / 연차", From: "2026-12-01", To: "2026-12-03"}
+	b := Holiday{Title: "김하늘 / 오전반차", From: "2026-12-24", To: "2026-12-24"}
+	if err := SetHolidays(ctx, k, "u1", []Holiday{a, b}, "2026-11-30"); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.events) != 3 {
+		t.Fatalf("want the past one and two new, have %v", g.events)
+	}
+	n := len(g.log)
+	if err := SetHolidays(ctx, k, "u1", []Holiday{b, a}, "2026-11-30"); err != nil || len(g.log) != n {
+		t.Fatalf("the same list wrote something: %v %v", err, g.log[n:])
+	}
+	// one moved, one dropped: a move is a patch, the drop a delete, the past untouched
+	c := Holiday{Title: "김하늘 / 연차", From: "2027-01-04", To: "2027-01-05"}
+	if err := SetHolidays(ctx, k, "u1", []Holiday{a, c}, "2026-11-30"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(g.log[n:], ","); got != "patch" || len(g.events) != 3 {
+		t.Fatalf("after a move: %s, %d events", got, len(g.events))
+	}
+	if err := SetHolidays(ctx, k, "u1", nil, "2026-11-30"); err != nil || len(g.events) != 1 {
+		t.Fatalf("all cancelled: %v %v", err, g.events)
+	}
+	for _, ev := range g.events {
+		if ev["start"].(map[string]any)["date"] != "2026-11-02" {
+			t.Fatalf("the past holiday went: %v", ev)
+		}
+	}
+}

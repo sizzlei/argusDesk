@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 )
@@ -207,13 +208,17 @@ type Me struct {
 	JiraAccountID string `json:"jiraAccountId"`
 	Avatar        *int   `json:"avatar"`
 	Vacation      *Span  `json:"vacation"`
-	Jira          struct {
+	// Vacations are all the holidays still to come or under way, oldest
+	// first. nil: the server keeps only one per person (an older server).
+	Vacations *[]Span `json:"vacations"`
+	Jira      struct {
 		Registered bool `json:"registered"` // a Jira key is registered on the server
 	} `json:"jiraCredential"`
 }
 
 // Span is a holiday: both days included, "2026-12-01".
 type Span struct {
+	ID    string `json:"id,omitempty"` // given by a server that keeps several per person
 	From  string `json:"from"`
 	To    string `json:"to"`
 	Kind  string `json:"kind"`  // "연차", "오전반차", ...
@@ -343,6 +348,29 @@ func (c *Client) Calendar(ctx context.Context) (*CalendarKey, error) {
 
 func (c *Client) SetVacation(ctx context.Context, s Span) error {
 	_, err := c.do(ctx, http.MethodPut, "/me/vacation", s, nil, nil)
+	return err
+}
+
+// AddVacation records one more holiday (a server that keeps several).
+func (c *Client) AddVacation(ctx context.Context, s Span) error {
+	s.ID = ""
+	_, err := c.do(ctx, http.MethodPost, "/me/vacations", s, nil, nil)
+	return err
+}
+
+// ChangeVacation changes one of the holidays by its id.
+func (c *Client) ChangeVacation(ctx context.Context, id string, s Span) error {
+	s.ID = ""
+	_, err := c.do(ctx, http.MethodPut, "/me/vacations/"+url.PathEscape(id), s, nil, nil)
+	return err
+}
+
+// DeleteVacation takes one of the holidays away; one already gone is no error.
+func (c *Client) DeleteVacation(ctx context.Context, id string) error {
+	_, err := c.do(ctx, http.MethodDelete, "/me/vacations/"+url.PathEscape(id), nil, nil, nil)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
 	return err
 }
 

@@ -15,6 +15,7 @@ import { checkForUpdates, initUpdates } from './update';
 import { showBriefing, watchPresence } from './briefing';
 import { arrived, seasonYear } from './growth';
 import { renderWeek } from './week';
+import { openReport } from './report';
 import { questTally, questsOpen, renderQuests, toggleQuests, updateQuests } from './quests';
 import { icon, initRailTips } from './rail';
 import { readDust } from './dust';
@@ -23,7 +24,7 @@ import { sameDayClashes } from './targets';
 import { type SettingsGroup, renderSettings, settingsOpen, toggleSettings } from './settings';
 import { deployPopupDue, deploysToday } from './deploy';
 import { WEATHER_NAME, setWeatherOn, weatherAt, weatherOn } from './weather';
-import { openAvatarPicker, openVacation, cancelVacation } from './vacation';
+import { days, openAvatarPicker, openVacation } from './vacation';
 import { startTour, tourRunning, tourSeen } from './tour';
 import { chooseAction, confirmAction, errText, openDiagnostics, setNativeCopy, toast } from './ui';
 import { openWaybill } from './waybill';
@@ -264,19 +265,20 @@ async function boot() {
   };
   /** What I do often, at the top of my state: holidays, my avatar, the briefing. */
   const quick = (): ProfileAction[] => {
-    const myAway = game?.away.find((a) => a.me);
-    const when = myAway ? (myAway.from === myAway.to ? myAway.from : `${myAway.from} ~ ${myAway.to}`) : '';
+    // my holidays to come, the nearest first
+    const mine = game?.away.filter((a) => a.me) ?? [];
+    const next = mine[0];
     const list: (ProfileAction | false)[] = [
       {
-        label: myAway ? '휴가 변경' : '휴가 등록',
-        note: myAway ? `${myAway.kind || '휴가'} ${when}${myAway.cover ? ` · 대무자 ${myAway.cover}` : ''}` : undefined,
+        label: mine.length ? '휴가 관리' : '휴가 등록',
+        note: next ? `${next.kind || '휴가'} ${days(next)}${next.cover ? ` · 대무자 ${next.cover}` : ''}${mine.length > 1 ? ` 외 ${mine.length - 1}건` : ''}` : undefined,
         run: () => {
           const seen = new Set<string>();
           const people = (snap?.members ?? []).filter((m) => !m.me && !seen.has(m.id) && seen.add(m.id)).map((m) => ({ id: m.id, name: m.name.trim().split(/\s+/)[0] }));
           void openVacation(backend, state.me.trim().split(/\s+/)[0] ?? '', people).catch(fail);
         },
       },
-      !!myAway && { label: '휴가 취소', run: () => void cancelVacation(backend, when), danger: true },
+      { label: '주간 리포트', run: () => openReport(backend, () => snap), note: '센터 전체의 한 주: 들어온 요청, 처리 완료, 처리 시간, 다음 주 배포' },
       { label: '출근 브리핑', run: () => showBriefing(snap, game?.away ?? [], visit, true), note: '내 승인 대기, 요청자 답변, 오늘 배포, 새로 들어온 상자' },
       {
         label: '아바타',
@@ -342,6 +344,7 @@ async function boot() {
     renderWeek(document.getElementById('week')!, snap, week, {
       close: () => toggleWeek(false),
       redraw: () => drawWeek(),
+      report: () => openReport(backend, () => snap),
       open: (box) => {
         if (!snap) return;
         const i = snap.spaces.findIndex((sp) => sp.id === box.space);

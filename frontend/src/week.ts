@@ -79,7 +79,7 @@ export function renderWeek(
   el: HTMLElement,
   snap: Snapshot | null,
   state: { open: boolean; offset: number; mine: boolean },
-  hooks: { close(): void; redraw(): void; open(box: Box): void },
+  hooks: { close(): void; redraw(): void; open(box: Box): void; report?(): void },
 ) {
   el.hidden = !state.open || !snap;
   if (el.hidden) return;
@@ -114,6 +114,7 @@ export function renderWeek(
         h('input', { type: 'checkbox', checked: state.mine || undefined, onchange: (e: Event) => ((state.mine = (e.target as HTMLInputElement).checked), hooks.redraw()) }),
         '내 것만',
       ),
+      hooks.report ? h('button', { type: 'button', class: 'wk-report', onclick: hooks.report, title: '센터 전체의 한 주를 표로 정리합니다' }, '주간 리포트') : null,
       h(
         'span',
         { class: 'wk-sum' },

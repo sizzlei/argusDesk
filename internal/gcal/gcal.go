@@ -131,24 +131,49 @@ func call(ctx context.Context, tok, method, target string, in, out any) error {
 	return nil
 }
 
-// SetHoliday makes the calendar show one person's holiday, under the given
-// title, from one day to another, both included ("2026-12-01"). With empty days the holiday is taken
-// off the calendar. Calling it again with the same days changes nothing, so a
-// failed attempt can simply be repeated.
+// Holiday is one stretch of days off as the calendar shows it: both days
+// included ("2026-12-01").
+type Holiday struct {
+	Title, From, To string
+}
+
+// SetHoliday makes the calendar show one person's single holiday, under the
+// given title. With empty days the person's holidays are taken off the
+// calendar. Calling it again with the same days changes nothing, so a failed
+// attempt can simply be repeated.
 func SetHoliday(ctx context.Context, k *Key, accountID, title, from, to string) error {
+	var list []Holiday
+	if from != "" {
+		list = []Holiday{{Title: title, From: from, To: to}}
+	}
+	return SetHolidays(ctx, k, accountID, list, "")
+}
+
+// SetHolidays makes the calendar show exactly these holidays of one person
+// from today on ("2026-12-01"; "" = every event of theirs counts). Events of
+// theirs that ended before today are history and left as they are. An event
+// with the same days is kept (its title put right); one with other days is
+// moved, so what people added by hand stays; what is left over goes.
+// Calling it again with the same list changes nothing.
+func SetHolidays(ctx context.Context, k *Key, accountID string, list []Holiday, today string) error {
 	if !k.Complete() {
 		return errors.New("캘린더 연결 정보가 완전하지 않습니다")
 	}
 	if accountID == "" {
 		return errors.New("누구의 휴가인지 알 수 없습니다")
 	}
-	var end string
-	if from != "" {
-		last, err := time.Parse("2006-01-02", to)
-		if _, err2 := time.Parse("2006-01-02", from); err != nil || err2 != nil {
+	want := make([]event, 0, len(list))
+	for _, h := range list {
+		first, err1 := time.Parse("2006-01-02", h.From)
+		last, err2 := time.Parse("2006-01-02", h.To)
+		if err1 != nil || err2 != nil {
 			return errors.New("날짜는 2026-12-01 형식이어야 합니다")
 		}
-		end = last.AddDate(0, 0, 1).Format("2006-01-02")
+		if last.Before(first) {
+			return errors.New("종료일이 시작일보다 빠릅니다")
+		}
+		// all day, shown as free; the end is the day after the last
+		want = append(want, event{Summary: strings.TrimSpace(h.Title), Start: date{h.From}, End: date{last.AddDate(0, 0, 1).Format("2006-01-02")}, Transparency: "transparent"})
 	}
 	tok, err := access(ctx, k)
 	if err != nil {
@@ -160,33 +185,69 @@ func SetHoliday(ctx context.Context, k *Key, accountID, title, from, to string) 
 	var found struct {
 		Items []event `json:"items"`
 	}
-	q := url.Values{"privateExtendedProperty": {markKey + "=" + accountID}, "showDeleted": {"false"}, "maxResults": {"50"}}
+	q := url.Values{"privateExtendedProperty": {markKey + "=" + accountID}, "showDeleted": {"false"}, "maxResults": {"250"}}
 	if err := call(ctx, tok, http.MethodGet, events+"?"+q.Encode(), nil, &found); err != nil {
 		return err
 	}
-	keep := 0
-	if from != "" && len(found.Items) > 0 {
-		keep = 1
+	var open []event // still to come (or under way): these are reconciled
+	for _, ev := range found.Items {
+		if today == "" || ev.End.Date > today {
+			open = append(open, ev)
+		}
 	}
-	for _, old := range found.Items[keep:] { // a cancelled holiday, or duplicates of one
-		if err := call(ctx, tok, http.MethodDelete, events+"/"+url.PathEscape(old.ID), nil, nil); err != nil {
+	used := make([]bool, len(open))
+	var todo []event
+	// the same days first: at most the title changes
+	for _, w := range want {
+		match := -1
+		for i, ev := range open {
+			if !used[i] && ev.Start.Date == w.Start.Date && ev.End.Date == w.End.Date {
+				match = i
+				break
+			}
+		}
+		if match < 0 {
+			todo = append(todo, w)
+			continue
+		}
+		used[match] = true
+		if open[match].Summary != w.Summary {
+			if err := call(ctx, tok, http.MethodPatch, events+"/"+url.PathEscape(open[match].ID), map[string]any{"summary": w.Summary}, nil); err != nil {
+				return err
+			}
+		}
+	}
+	// then other days: an event left over is moved (PATCH keeps what people
+	// changed by hand: place, reminders, guests); none left, one is made
+	for _, w := range todo {
+		spare := -1
+		for i := range open {
+			if !used[i] {
+				spare = i
+				break
+			}
+		}
+		if spare >= 0 {
+			used[spare] = true
+			if err := call(ctx, tok, http.MethodPatch, events+"/"+url.PathEscape(open[spare].ID), map[string]any{"summary": w.Summary, "start": w.Start, "end": w.End}, nil); err != nil {
+				return err
+			}
+			continue
+		}
+		w.Extended = &struct {
+			Private map[string]string `json:"private"`
+		}{Private: map[string]string{markKey: accountID}}
+		if err := call(ctx, tok, http.MethodPost, events, w, nil); err != nil {
 			return err
 		}
 	}
-	if from == "" {
-		return nil
-	}
-	want := event{Summary: strings.TrimSpace(title), Start: date{from}, End: date{end}, Transparency: "transparent"} // all day, shown as free
-	if keep == 1 {
-		have := found.Items[0]
-		if have.Summary == want.Summary && have.Start.Date == from && have.End.Date == end {
-			return nil
+	// a cancelled holiday, or duplicates of one
+	for i, ev := range open {
+		if !used[i] {
+			if err := call(ctx, tok, http.MethodDelete, events+"/"+url.PathEscape(ev.ID), nil, nil); err != nil {
+				return err
+			}
 		}
-		// PATCH leaves what people changed by hand (place, reminders, guests) as it is.
-		return call(ctx, tok, http.MethodPatch, events+"/"+url.PathEscape(have.ID), map[string]any{"summary": want.Summary, "start": want.Start, "end": want.End}, nil)
 	}
-	want.Extended = &struct {
-		Private map[string]string `json:"private"`
-	}{Private: map[string]string{markKey: accountID}}
-	return call(ctx, tok, http.MethodPost, events, want, nil)
+	return nil
 }

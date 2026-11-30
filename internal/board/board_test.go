@@ -485,3 +485,15 @@ func TestTargets(t *testing.T) {
 		t.Error("the target field is not looked up")
 	}
 }
+
+func TestArrivedJQL(t *testing.T) {
+	cfg := example(t)
+	from := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	q := ArrivedJQL(&cfg.Spaces[0], from, from.AddDate(0, 0, 7))
+	if !strings.Contains(q, `created >= "2026-11-30" AND created < "2026-12-07"`) || !strings.Contains(q, "issuetype in (") {
+		t.Fatalf("jql = %s", q)
+	}
+	if ArrivedJQL(&config.Space{}, from, from) != "" {
+		t.Error("a floor without a project has a query")
+	}
+}

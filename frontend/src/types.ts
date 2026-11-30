@@ -354,12 +354,29 @@ export interface Away {
 }
 
 /** The signed-in user's own holiday ("" = none). */
+/** What Jira says of one week of the centre (the weekly report). */
+export interface WeekFacts {
+  from: string; // first day
+  to: string; // the day after the last
+  arrived: number; // requests created in the week
+  finished: { key: string; space: string; type: string; created: string; at: string }[];
+}
+
+/** One of my holidays. */
 export interface Vacation {
+  id: string; // the server's id ('' on a server that keeps one per person)
   from: string;
   to: string;
   kind: string;
   coverId: string;
   cover: string;
+}
+
+/** My holidays still to come or under way, oldest first. */
+export interface Vacations {
+  list: Vacation[];
   kinds: { name: string; half: boolean }[]; // the kinds a holiday can be
-  calendar?: string; // how putting it on the team calendar went: '' none, 'ok', or why it failed
+  multi: boolean; // the team server keeps several per person
+  offline: boolean; // the server could not be asked: what was saved on this computer
+  calendar?: string; // how putting them on the team calendar went: '' none, 'ok', or why it failed
 }

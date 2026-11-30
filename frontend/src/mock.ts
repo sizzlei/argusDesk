@@ -2,7 +2,7 @@
 // invented; nothing comes from a real Jira.
 
 import type { Backend } from './backend';
-import type { EditField, TicketFile, AppState, Away, Badge, BoardEvent, Box, Change, CreateForm, GameStats, Member, Note, PathStep, ServerFeed, Snapshot, Tally, Vacation, ZoneView } from './types';
+import type { EditField, TicketFile, AppState, Away, Badge, BoardEvent, Box, Change, CreateForm, GameStats, Member, Note, PathStep, ServerFeed, Snapshot, Tally, Vacations, ZoneView } from './types';
 
 // Made-up Argus notices, with times fixed when the page loads.
 const T0 = Math.floor(Date.now() / 3600000) * 3600000; // the same on a reload
@@ -353,12 +353,10 @@ export function mockBackend(): Backend {
     return { done, today, week: today + 9, xp, level, levelXp: from, nextXp: from + 100 * level * scale };
   };
   const day = (offset: number) => new Date(Date.now() + offset * 86400_000).toISOString().slice(0, 10);
-  const vacation: Vacation = {
-    from: '',
-    to: '',
-    kind: '',
-    coverId: '',
-    cover: '',
+  const vacation: Vacations = {
+    list: [],
+    multi: true,
+    offline: false,
     kinds: [
       { name: '연차', half: false },
       { name: '오전반차', half: true },
@@ -368,11 +366,11 @@ export function mockBackend(): Backend {
   };
   const away = (): Away[] => {
     const list: Away[] = [{ id: 'u4', name: '최지우', from: day(-1), to: day(2), kind: '연차', half: false, coverId: 'u2', cover: '이도윤', active: true, me: false }];
-    if (vacation.from) {
-      const half = vacation.kinds.find((k) => k.name === vacation.kind)?.half ?? false;
-      list.push({ id: 'u1', name: '김하늘', from: vacation.from, to: vacation.to, kind: vacation.kind, half, coverId: vacation.coverId, cover: vacation.cover, active: !half && vacation.from <= day(0) && vacation.to >= day(0), me: true });
+    for (const v of vacation.list) {
+      const half = vacation.kinds.find((k) => k.name === v.kind)?.half ?? false;
+      list.push({ id: 'u1', name: '김하늘', from: v.from, to: v.to, kind: v.kind, half, coverId: v.coverId, cover: v.cover, active: !half && v.from <= day(0) && v.to >= day(0), me: true });
     }
-    return list;
+    return list.sort((a, b) => a.from.localeCompare(b.from));
   };
   const chosen: Record<string, number> = { u2: 1, u3: 4 };
   const game = (): GameStats => {
@@ -696,13 +694,39 @@ export function mockBackend(): Backend {
       const s = game();
       gameListeners.forEach((cb) => cb(s));
     },
-    myVacation: async () => ({ ...vacation }),
-    setVacation: async (from, to, kind, coverId) => {
+    // the week's record: what is in the dock now, and a made-up history for weeks before
+    weekFacts: async (from, to) => {
+      await new Promise((r) => setTimeout(r, 500));
+      const inWeek = (iso: string) => iso.slice(0, 10) >= from && iso.slice(0, 10) < to;
+      const docked = boxes.filter((b) => b.zone === 'dock' && inWeek(b.updated)).map((b) => ({ key: b.key, space: b.space, type: b.type, created: b.created, at: b.updated }));
+      const types = [...new Set(boxes.map((b) => b.type))];
+      const made = docked.length
+        ? docked
+        : Array.from({ length: 17 }, (_, i) => {
+            const at = new Date(`${from}T09:00:00`);
+            at.setHours(at.getHours() + i * 9);
+            return { key: `REQ-${60 + i}`, space: boxes[0].space, type: types[i % types.length], created: new Date(at.getTime() - (6 + (i % 5) * 19) * 3_600_000).toISOString(), at: at.toISOString() };
+          });
+      return { from, to, arrived: boxes.filter((b) => inWeek(b.created)).length || 21, finished: made };
+    },
+    myVacations: async () => ({ ...vacation, list: [...vacation.list] }),
+    saveVacation: async (id, from, to, kind, coverId) => {
       await pause();
-      Object.assign(vacation, { from, to, kind: from ? kind : '', coverId: from ? coverId : '', cover: from ? (people.find(([id]) => id === coverId)?.[1] ?? '') : '' });
+      if (!from || !to) throw new Error('시작일과 종료일을 모두 입력해 주세요');
+      const clash = vacation.list.find((v) => v.id !== id && from <= v.to && v.from <= to);
+      if (clash) throw new Error(`이미 등록된 휴가(${clash.from === clash.to ? clash.from : `${clash.from} ~ ${clash.to}`})와 날짜가 겹칩니다`);
+      const v = { id: id || `v${Date.now()}`, from, to, kind, coverId, cover: people.find(([pid]) => pid === coverId)?.[1] ?? '' };
+      vacation.list = [...vacation.list.filter((x) => x.id !== id), v].sort((a, b) => a.from.localeCompare(b.from));
       const s = game();
       gameListeners.forEach((cb) => cb(s));
-      return { ...vacation };
+      return { ...vacation, list: [...vacation.list] };
+    },
+    deleteVacation: async (id) => {
+      await pause();
+      vacation.list = vacation.list.filter((x) => x.id !== id);
+      const s = game();
+      gameListeners.forEach((cb) => cb(s));
+      return { ...vacation, list: [...vacation.list] };
     },
     onGame: (cb) => void gameListeners.push(cb),
     checkUpdate: async () => ({

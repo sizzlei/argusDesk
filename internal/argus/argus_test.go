@@ -56,6 +56,7 @@ type fake struct {
 	renewals  int
 	disabled  bool
 	lastAuth  string
+	vacations []string // what was asked of the holiday list
 }
 
 func newFake(t *testing.T) *fake {
@@ -167,6 +168,29 @@ func newFake(t *testing.T) *fake {
 		w.Header().Set("ETag", `"presence-1"`)
 		io.WriteString(w, `{"status":"success","data":{"members":[{"jiraAccountId":"u1","space":"dt","zone":"review","box":"REQ-1","updatedAt":"2026-11-28T10:12:03+09:00"}]}}`)
 	})
+	// a server that keeps several holidays per person
+	api("/me/vacations", func(w http.ResponseWriter, r *http.Request) {
+		var in Span
+		if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&in) != nil || in.From == "" || in.ID != "" {
+			fail(w, http.StatusBadRequest, "invalid_request")
+			return
+		}
+		f.mu.Lock()
+		f.vacations = append(f.vacations, "add "+in.From)
+		f.mu.Unlock()
+		ok(w, map[string]any{"vacation": in})
+	})
+	api("/me/vacations/", func(w http.ResponseWriter, r *http.Request) {
+		id := strings.TrimPrefix(r.URL.Path, "/api/desk/v1/me/vacations/")
+		if id == "gone" {
+			fail(w, http.StatusNotFound, "not_found")
+			return
+		}
+		f.mu.Lock()
+		f.vacations = append(f.vacations, strings.ToLower(r.Method)+" "+id)
+		f.mu.Unlock()
+		ok(w, map[string]any{})
+	})
 	api("/config", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "https://elsewhere.example/config", http.StatusFound)
 	})
@@ -258,6 +282,22 @@ func TestLoginAndCalls(t *testing.T) {
 		t.Fatalf("renewals %d, stored %+v", f.renewals, stored)
 	}
 
+	// several holidays: add, change and delete by id; one already gone is no error
+	if err := c.AddVacation(context.Background(), Span{ID: "x", From: "2026-12-01", To: "2026-12-02", Kind: "연차"}); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	if err := c.ChangeVacation(context.Background(), "v 7", Span{From: "2026-12-03", To: "2026-12-03"}); err != nil {
+		t.Fatalf("change: %v", err)
+	}
+	if err := c.DeleteVacation(context.Background(), "v 7"); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if err := c.DeleteVacation(context.Background(), "gone"); err != nil {
+		t.Fatalf("deleting one already gone: %v", err)
+	}
+	if got := strings.Join(f.vacations, ","); got != "add 2026-12-01,put v 7,delete v 7" {
+		t.Fatalf("holiday calls: %s", got)
+	}
 	if _, err := c.JiraKey(context.Background()); !errors.Is(err, ErrNotFound) {
 		t.Errorf("no Jira key registered: %v", err)
 	}

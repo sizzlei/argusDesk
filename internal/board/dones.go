@@ -42,6 +42,24 @@ func DoneJQL(sp *config.Space, since time.Time) string {
 	return q + fmt.Sprintf(` AND status in (%s) AND statusCategoryChangedDate >= "%s" ORDER BY created ASC`, strings.Join(ids, ", "), since.Format("2006-01-02"))
 }
 
+// ArrivedJQL is the query for a space's tickets of the configured request
+// types created in [from, to) (days, "2026-11-30"). "" when the space names no project.
+func ArrivedJQL(sp *config.Space, from, to time.Time) string {
+	if sp.Project == "" {
+		return ""
+	}
+	names := make([]string, 0, len(sp.Types))
+	for n := range sp.Types {
+		names = append(names, `"`+strings.ReplaceAll(n, `"`, `\"`)+`"`)
+	}
+	sort.Strings(names)
+	q := fmt.Sprintf(`project = "%s"`, sp.Project)
+	if len(names) > 0 {
+		q += " AND issuetype in (" + strings.Join(names, ", ") + ")"
+	}
+	return q + fmt.Sprintf(` AND created >= "%s" AND created < "%s"`, from.Format("2006-01-02"), to.Format("2006-01-02"))
+}
+
 // Dones reads every ticket finished since the season started, with what each
 // is worth. It is a heavier read than a refresh and is asked for rarely.
 func Dones(ctx context.Context, cfg *config.Config, src Source, since time.Time) ([]game.Done, error) {

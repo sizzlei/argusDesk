@@ -13,11 +13,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/sizzlei/argusDesk/internal/argus"
 	"github.com/sizzlei/argusDesk/internal/board"
 	"github.com/sizzlei/argusDesk/internal/config"
 	"github.com/sizzlei/argusDesk/internal/game"
-	"github.com/sizzlei/argusDesk/internal/gcal"
 	"github.com/sizzlei/argusDesk/internal/jira"
 	"github.com/sizzlei/argusDesk/internal/model"
 	"github.com/sizzlei/argusDesk/internal/secret"
@@ -820,20 +818,6 @@ func (a *App) refreshGame(ctx context.Context, snap *model.Snapshot, changes []m
 
 // ---- holidays ---------------------------------------------------------------
 
-// Vacation is the signed-in user's own holiday ("" = none).
-type Vacation struct {
-	From    string `json:"from"`
-	To      string `json:"to"`
-	Kind    string `json:"kind"`    // "연차", "오전반차", ...
-	CoverID string `json:"coverId"` // who covers meanwhile (Jira account id)
-	Cover   string `json:"cover"`   // that person's name
-	// Kinds are the kinds a holiday can be: the built-in ones and the team's own.
-	Kinds []config.VacationKind `json:"kinds"`
-	// Calendar says how putting it on the team's calendar went: "" = there is
-	// no calendar to put it on, "ok", or why it failed (the holiday itself is saved).
-	Calendar string `json:"calendar"`
-}
-
 // teamState reads what the team shares through the server: everyone's
 // holidays and chosen avatars. Until the server has been reached, nobody is
 // known to be away.
@@ -878,152 +862,6 @@ func (a *App) SetAvatar(n int) error {
 func shortName(display string) string {
 	name, _, _ := strings.Cut(strings.TrimSpace(display), " ")
 	return name
-}
-
-// MyVacation returns the user's own holiday and the kinds one can be. The
-// team server is asked for it, so a holiday registered from another computer
-// shows too; when the server cannot be reached, what was last saved from
-// this computer stands in.
-func (a *App) MyVacation() *Vacation {
-	a.mu.Lock()
-	v := &Vacation{
-		From: a.prefs.VacationFrom, To: a.prefs.VacationTo, Kind: a.prefs.VacationKind, CoverID: a.prefs.VacationCoverID, Cover: a.prefs.VacationCover,
-		Kinds: []config.VacationKind{},
-	}
-	if a.cfg != nil {
-		v.Kinds = a.cfg.VacationKinds()
-	}
-	server := a.srv.client
-	names := map[string]string{}
-	if a.engine != nil {
-		if snap := a.engine.Last(); snap != nil {
-			for _, m := range snap.Members {
-				names[m.ID] = shortName(m.Name)
-			}
-		}
-	}
-	a.mu.Unlock()
-	if server == nil {
-		return v
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	me, err := server.Me(ctx)
-	if err != nil {
-		return v
-	}
-	v.From, v.To, v.Kind, v.CoverID, v.Cover = "", "", "", "", ""
-	if h := me.Vacation; h != nil {
-		v.From, v.To, v.Kind, v.CoverID, v.Cover = h.From, h.To, h.Kind, h.Cover, names[h.Cover]
-	}
-	a.mu.Lock()
-	a.prefs.VacationFrom, a.prefs.VacationTo = v.From, v.To
-	a.prefs.VacationKind, a.prefs.VacationCoverID, a.prefs.VacationCover = v.Kind, v.CoverID, v.Cover
-	_ = secret.SavePrefs(a.prefs)
-	a.mu.Unlock()
-	return v
-}
-
-// SetVacation records a holiday: its days (both included), what kind it is
-// and who covers meanwhile (a Jira account id, "" = nobody named). Empty days
-// cancel it. It is saved on the team server, where the whole team sees it,
-// and with a calendar registered there it goes on the team's calendar too.
-func (a *App) SetVacation(from, to, kind, coverID string) (*Vacation, error) {
-	from, to, kind = strings.TrimSpace(from), strings.TrimSpace(to), strings.TrimSpace(kind)
-	if (from == "") != (to == "") {
-		return nil, errors.New("시작일과 종료일을 모두 입력해 주세요")
-	}
-	a.mu.Lock()
-	cfg, me, server := a.cfg, a.me, a.srv.client
-	names := map[string]string{}
-	if a.engine != nil {
-		if snap := a.engine.Last(); snap != nil {
-			for _, m := range snap.Members {
-				names[m.ID] = shortName(m.Name)
-			}
-		}
-	}
-	a.mu.Unlock()
-	cover := ""
-	if from == "" {
-		kind, coverID = "", ""
-	} else {
-		f, err1 := time.Parse("2006-01-02", from)
-		t, err2 := time.Parse("2006-01-02", to)
-		if err1 != nil || err2 != nil {
-			return nil, errors.New("날짜는 2026-12-01 형식이어야 합니다")
-		}
-		if t.Before(f) {
-			return nil, errors.New("종료일이 시작일보다 빠릅니다")
-		}
-		if cfg == nil {
-			return nil, errors.New("설정을 먼저 불러와 주세요")
-		}
-		k, ok := cfg.VacationKind(kind)
-		if !ok {
-			return nil, errors.New("휴가 구분을 골라 주세요")
-		}
-		if k.Half && from != to {
-			return nil, fmt.Errorf("%s는 하루만 등록할 수 있습니다", k.Name)
-		}
-		if coverID != "" {
-			if me != nil && coverID == me.AccountID {
-				return nil, errors.New("대무자는 본인이 될 수 없습니다")
-			}
-			if cover = names[coverID]; cover == "" {
-				return nil, errors.New("대무자를 팀원 중에서 골라 주세요")
-			}
-		}
-	}
-	if server == nil {
-		return nil, errors.New("먼저 Argus에 로그인해 주세요")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
-	defer cancel()
-	var err error
-	if from == "" {
-		err = server.ClearVacation(ctx)
-	} else {
-		err = server.SetVacation(ctx, argus.Span{From: from, To: to, Kind: kind, Cover: coverID})
-	}
-	if err != nil {
-		return nil, fmt.Errorf("Argus에 휴가를 저장하지 못했습니다: %w", err)
-	}
-	a.mu.Lock()
-	a.srv.teamTag = ""
-	a.mu.Unlock()
-	calendar := a.holidayOnCalendar(ctx, server, me, from, to, kind, cover)
-	a.mu.Lock()
-	a.prefs.VacationFrom, a.prefs.VacationTo = from, to
-	a.prefs.VacationKind, a.prefs.VacationCoverID, a.prefs.VacationCover = kind, coverID, cover
-	_ = secret.SavePrefs(a.prefs)
-	a.mu.Unlock()
-	a.gameForce.Store(true)
-	a.Refresh()
-	v := a.MyVacation()
-	v.Calendar = calendar
-	return v, nil
-}
-
-// holidayOnCalendar puts the holiday on the team's shared calendar with the
-// key the server hands out. The key is used for this one call and not kept.
-// It returns "" when the server has no calendar, "ok", or why it failed.
-func (a *App) holidayOnCalendar(ctx context.Context, server *argus.Client, me *jira.User, from, to, kind, cover string) string {
-	if me == nil {
-		return ""
-	}
-	key, err := server.Calendar(ctx)
-	if errors.Is(err, argus.ErrNotFound) {
-		return ""
-	}
-	if err != nil {
-		return err.Error()
-	}
-	k := gcal.Key{ClientID: key.ClientID, ClientSecret: key.ClientSecret, RefreshToken: key.RefreshToken, CalendarID: key.CalendarID}
-	if err := gcal.SetHoliday(ctx, &k, me.AccountID, game.HolidayTitle(shortName(me.DisplayName), kind, cover), from, to); err != nil {
-		return err.Error()
-	}
-	return "ok"
 }
 
 func (a *App) emitError(err error) {

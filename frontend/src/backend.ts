@@ -4,7 +4,7 @@
 // In mock mode (npm run dev:mock) the same interface is served by mock.ts
 // with made-up data, so the screen runs in a plain browser.
 
-import type { AppState, BoardError, BoardEvent, CreateForm, GameStats, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacation } from './types';
+import type { AppState, BoardError, BoardEvent, CreateForm, GameStats, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
 
 export interface Backend {
   mock: boolean;
@@ -62,8 +62,12 @@ export interface Backend {
   gameStats(): Promise<GameStats | null>;
   onGame(cb: (stats: GameStats) => void): void;
   // the user's own holiday; empty days cancel it
-  myVacation(): Promise<Vacation>;
-  setVacation(from: string, to: string, kind: string, coverId: string): Promise<Vacation>;
+  /** The requests created and finished in [from, to), for the weekly report. */
+  weekFacts(from: string, to: string): Promise<WeekFacts>;
+  myVacations(): Promise<Vacations>;
+  /** id '' adds one; otherwise that one is changed. */
+  saveVacation(id: string, from: string, to: string, kind: string, coverId: string): Promise<Vacations>;
+  deleteVacation(id: string): Promise<Vacations>;
   /** Chooses the look of the user's own avatar (an index into LOOKS). */
   setAvatar(look: number): Promise<void>;
   // updates
@@ -122,8 +126,10 @@ async function real(): Promise<Backend> {
     onBoard: (cb) => void Events.On('board:snapshot', (ev: { data: BoardEvent }) => cb(ev.data)),
     onError: (cb) => void Events.On('board:error', (ev: { data: BoardError }) => cb(ev.data)),
     gameStats: () => call('GameStats'),
-    myVacation: () => call('MyVacation'),
-    setVacation: (from, to, kind, coverId) => call('SetVacation', from, to, kind, coverId),
+    weekFacts: (from, to) => call('WeekFacts', from, to),
+    myVacations: () => call('MyVacations'),
+    saveVacation: (id, from, to, kind, coverId) => call('SaveVacation', id, from, to, kind, coverId),
+    deleteVacation: (id) => call('DeleteVacation', id),
     setAvatar: (look) => call('SetAvatar', look),
     onGame: (cb) => void Events.On('game:stats', (ev: { data: GameStats }) => cb(ev.data)),
     checkUpdate: () => call('CheckUpdate'),

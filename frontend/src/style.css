@@ -5233,3 +5233,126 @@ button.deploy-btn .n {
   font-size: 12px;
   font-weight: 700;
 }
+
+/* ---- my holidays: the ones planned, then the form ---- */
+dialog.vacation {
+  width: min(480px, calc(100vw - 32px));
+}
+
+dialog.vacation h4 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+}
+
+.vac-list {
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  margin: 0 0 4px;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.vac-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: 'when b1 b2' 'what b1 b2';
+  align-items: center;
+  gap: 0 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.vac-list li.on {
+  border-color: var(--accent);
+  background: #f2f5ff;
+}
+
+.vac-list .when {
+  grid-area: when;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.vac-list .what {
+  grid-area: what;
+  color: var(--quiet);
+  font-size: 12px;
+}
+
+.vac-list button {
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
+.vac-list li:not(:has(button:nth-of-type(2))) button {
+  grid-column: 3;
+}
+
+/* ---- the weekly report ---- */
+.wk-bar .wk-report {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+dialog.report {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.report-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.report-head h3 {
+  margin: 0;
+}
+
+.report-view {
+  max-height: min(60vh, 560px);
+  margin: 8px 0;
+  padding: 4px 12px 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.report-body h2 {
+  margin: 10px 0 2px;
+  font-size: 16px;
+}
+
+.report-body h3 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+}
+
+.report-body p {
+  margin: 0 0 8px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+
+.report-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.report-body th,
+.report-body td {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.report-body th {
+  background: var(--paper);
+  font-weight: 600;
+}

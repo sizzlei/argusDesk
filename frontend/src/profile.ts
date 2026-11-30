@@ -54,6 +54,7 @@ export function renderProfile(state: AppState, snap: Snapshot | null, game: Game
   const open2 = (snap?.boxes ?? []).length;
   const lv = me && game ? (game.fatigue[me.id] ?? 0) : 0;
   const away = game?.away.find((a) => a.me);
+  const later = Math.max(0, (game?.away.filter((a) => a.me).length ?? 0) - 1); // planned after it
 
   fill(
     el,
@@ -69,7 +70,7 @@ export function renderProfile(state: AppState, snap: Snapshot | null, game: Game
       { class: 'quick' },
       ...actions.map((a) => h('button', { class: a.danger ? 'danger' : '', title: a.note ?? '', onclick: () => (toggleProfile(false), redraw(), a.run()) }, a.label)),
     ),
-    away ? h('p', { class: 'quiet away-note' }, `${away.kind || '휴가'} ${away.from === away.to ? away.from : `${away.from} ~ ${away.to}`}${away.cover ? ` · 대무자 ${away.cover}` : ''}${away.active ? ' (지금 휴가 중)' : ''}`) : null,
+    away ? h('p', { class: 'quiet away-note' }, `${away.kind || '휴가'} ${away.from === away.to ? away.from : `${away.from} ~ ${away.to}`}${away.cover ? ` · 대무자 ${away.cover}` : ''}${away.active ? ' (지금 휴가 중)' : ''}${later ? ` 외 ${later}건` : ''}`) : null,
 
     h('h3', {}, '피로도'),
     game
