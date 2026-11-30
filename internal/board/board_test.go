@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -458,5 +459,29 @@ func TestRefreshTellsProgress(t *testing.T) {
 	seen = nil
 	if _, _, err := e.Refresh(context.Background()); err != nil || f.comments != 40 || f.history != 40 || seen[len(seen)-1] != 1 {
 		t.Fatalf("second refresh asked again (%d, %d) or did not end at 1: %v %v", f.comments, f.history, seen, err)
+	}
+}
+
+// The target field may be a list to pick from, one choice or plain text.
+func TestTargets(t *testing.T) {
+	cfg := example(t)
+	cfg.Spaces[0].TargetField = "대상 DB"
+	cases := map[string][]string{
+		`[{"value":"order_db"},{"value":"member_db"},{"value":"order_db"}]`: {"order_db", "member_db"},
+		`{"value":"order_db"}`:            {"order_db"},
+		`"order_db, member_db\nstock_db"`: {"order_db", "member_db", "stock_db"},
+		`null`:                            nil,
+	}
+	for raw, want := range cases {
+		tk := toTicket(issue("REQ-1", "10002", "검토 중"))
+		tk.Custom["customfield_9"] = json.RawMessage(raw)
+		b := Assemble(Input{Config: cfg, Tickets: map[string][]model.Ticket{cfg.Spaces[0].ID: {tk}},
+			FieldID: map[string]string{"대상 DB": "customfield_9"}, Me: "u1", Now: now})
+		if got := b.Boxes[0].Targets; fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s: targets = %q, want %q", raw, got, want)
+		}
+	}
+	if !slices.Contains(cfg.FieldNames(), "대상 DB") {
+		t.Error("the target field is not looked up")
 	}
 }

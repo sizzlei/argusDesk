@@ -19,6 +19,7 @@ import { questTally, questsOpen, renderQuests, toggleQuests, updateQuests } from
 import { icon, initRailTips } from './rail';
 import { readDust } from './dust';
 import { loadProgress, loading } from './loading';
+import { sameDayClashes } from './targets';
 import { type SettingsGroup, renderSettings, settingsOpen, toggleSettings } from './settings';
 import { deployPopupDue, deploysToday } from './deploy';
 import { WEATHER_NAME, setWeatherOn, weatherAt, weatherOn } from './weather';
@@ -105,6 +106,10 @@ async function boot() {
         scene.mark('');
         selected = null; // nothing in front any more: my place says so
       }
+    },
+    onOpen: (key: string) => {
+      const box = snap?.boxes.find((b) => b.key === key);
+      if (box) visit(box);
     },
   };
   /**
@@ -362,7 +367,9 @@ async function boot() {
     const list = deploysToday(snap, mine);
     const what = mine ? '내 오늘 배포' : '팀 전체 오늘 배포';
     list.slice(0, 6).forEach((d) => openTicket(d.box, snap!, backend, tickets));
-    toast(list.length > 6 ? `${what} ${list.length}건 중 6건을 열었습니다. 창은 6개까지 열립니다.` : `${what} ${list.length}건을 열었습니다.`);
+    const same = list.filter((d) => sameDayClashes(snap, d.box).length).length;
+    const opened = list.length > 6 ? `${what} ${list.length}건 중 6건을 열었습니다. 창은 6개까지 열립니다.` : `${what} ${list.length}건을 열었습니다.`;
+    toast(same ? `${opened} 같은 DB에 배포하는 건이 ${same}건 있습니다.` : opened, same ? 'error' : undefined);
   };
 
   /** Moves the day's quests along; a quest done, or the whole day, is celebrated. */

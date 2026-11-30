@@ -512,7 +512,8 @@ export function dustMonster(g: Graphics, size: number, hurt = 0) {
  * means more). Today's column is underlined. Its name hangs above it (scene).
  * (gx, gy) is its left foot; it stands along the x axis, facing the viewer.
  */
-export function whiteboard(g: Graphics, gx: number, gy: number, counts: number[], today: number, weekend: boolean[] = []) {
+/** `alert`: a day whose deployments touch the same database, marked red above its column. */
+export function whiteboard(g: Graphics, gx: number, gy: number, counts: number[], today: number, weekend: boolean[] = [], alert: boolean[] = []) {
   const W = 2.3;
   shadow(g, gx, gy - 0.05, W, 0.25);
   block(g, gx + 0.05, gy, 0.06, 0.06, 18, 0x8a93a6);
@@ -525,5 +526,6 @@ export function whiteboard(g: Graphics, gx: number, gy: number, counts: number[]
     const c = iso(gx + 0.15 + (i + 0.5) * col, gy + 0.04);
     if (i === today) g.moveTo(c.x - 6, c.y - 21).lineTo(c.x + 6, c.y - 21 + 3).stroke({ width: 2, color: 0x7048e8 });
     for (let k = 0; k < Math.min(4, counts[i] ?? 0); k++) g.circle(c.x, c.y - 27 - k * 5.5, 2.3).fill(k === 3 && counts[i] > 4 ? 0xe5484d : weekend[i] ? 0x9aa3b5 : 0x4c8df6);
+    if (alert[i]) g.poly([c.x, c.y - 52, c.x - 4, c.y - 45, c.x + 4, c.y - 45]).fill(0xe5484d);
   }
 }

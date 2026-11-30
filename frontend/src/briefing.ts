@@ -2,6 +2,7 @@
 // shown when the app opens, or the window comes back, after a long absence;
 // and from my status menu at any time.
 
+import { clashText, sameDayClashes } from './targets';
 import type { Away, Box, Snapshot } from './types';
 import { dateTime, h } from './ui';
 import { questsToday } from './quests';
@@ -94,6 +95,8 @@ export function showBriefing(snap: Snapshot | null, away: Away[], go: (box: Box)
         h('b', {}, b.key),
         h('span', { class: 'what' }, b.summary),
         h('span', { class: 'quiet' }, [when.has(b.key) ? `배포 ${when.get(b.key) || '오늘'}` : '', b.status, b.assignee || '미배정'].filter(Boolean).join(' · ')),
+        // a deployment of today that shares a database with another of today's
+        when.has(b.key) && sameDayClashes(snap, b).length ? h('span', { class: 'samedb' }, `같은 날 같은 DB: ${clashText(sameDayClashes(snap, b))}`) : null,
       ),
     );
   const any = sections.some(([, , list]) => list.length);

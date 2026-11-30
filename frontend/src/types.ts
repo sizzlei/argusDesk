@@ -28,6 +28,7 @@ export interface Box {
   reply?: string; // the requester wrote last, at this time: an answer is due
   urgent?: boolean; // its priority is one the settings call urgent
   deploy?: string; // when it goes to production: a date or a date-time, as Jira has it
+  targets?: string[]; // the databases it works on (the settings' target_field)
   enteredAt?: string;
   staleFrom?: string;
   staleRatio: number;

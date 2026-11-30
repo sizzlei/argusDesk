@@ -5,6 +5,7 @@ import { sanitize } from './sanitize';
 import type { Box, EditField, Snapshot, TicketActions, TicketDetail } from './types';
 import { filesOf, sendFiles, sizeText } from './attach';
 import { mentions, type Who } from './mention';
+import { clashText, related, sameDayClashes } from './targets';
 import { codeBlock, confirmAction, copyButton, dateTime, errText, fill, h, limitText, span, toast } from './ui';
 
 // Details are read from Jira when a ticket is opened and kept only in memory,
@@ -894,7 +895,7 @@ function draw(w: Win, snap: Snapshot, backend: Backend) {
       w.cancelEl,
     ),
     h('h2', {}, b.summary),
-    pills(b, zone?.name),
+    pills(b, zone?.name, sameDayClashes(snap, b)),
   );
   const read = h(
     'div',
@@ -908,6 +909,7 @@ function draw(w: Win, snap: Snapshot, backend: Backend) {
       row('접수', dateTime(b.created)),
       row('구역 도착', dateTime(b.enteredAt)),
       row('경과', ageLine(b, snap)),
+      row('대상 DB', b.targets?.length ? h('span', { class: 'dbs' }, ...b.targets.map((t) => h('code', {}, t))) : undefined),
     ),
     b.path?.length
       ? h(
@@ -923,6 +925,7 @@ function draw(w: Win, snap: Snapshot, backend: Backend) {
           ),
         )
       : null,
+    relatedList(b, snap),
     w.detailEl,
   );
   const todo = h('div', { class: 'tw-col tw-do' }, w.actionsEl, w.talkEl);
@@ -938,7 +941,7 @@ function draw(w: Win, snap: Snapshot, backend: Backend) {
 }
 
 /** The line under the title: where the box is and what is due, always in sight. */
-function pills(b: Box, zone: string | undefined) {
+function pills(b: Box, zone: string | undefined, clashes: ReturnType<typeof sameDayClashes> = []) {
   const at = b.deploy ? dateTime(b.deploy) : '';
   const route = b.path?.length ? b.path : null;
   return h(
@@ -952,6 +955,7 @@ function pills(b: Box, zone: string | undefined) {
     b.urgent ? h('span', { class: 'pill urgent' }, '긴급') : null,
     b.reply ? h('span', { class: 'pill reply', title: dateTime(b.reply) }, '요청자 답변') : null,
     at ? h('span', { class: 'pill deploy', title: '운영 배포 일시' }, `배포 ${at}`) : null,
+    clashes.length ? h('span', { class: 'pill samedb', title: `같은 날 같은 DB에 배포: ${clashText(clashes)}` }, `같은 날 같은 DB ${clashes.length}건`) : null,
     route
       ? h(
           'span',
@@ -967,6 +971,41 @@ export interface TicketHooks {
   /** A window came to the front: its box is the one marked in the room. */
   onFocus(key: string): void;
   onClose(key: string): void;
+  /** Opens another ticket (one named in this one), on its floor. */
+  onOpen?(key: string): void;
+}
+
+let opener: ((key: string) => void) | undefined;
+
+/** The other open requests on this ticket's databases, each a way to its window. */
+function relatedList(b: Box, snap: Snapshot) {
+  const clash = new Set(sameDayClashes(snap, b).map((l) => l.box.key));
+  // the ones going out the same day first, then the oldest
+  const list = related(snap, b).sort((x, y) => Number(clash.has(y.box.key)) - Number(clash.has(x.box.key)));
+  if (!list.length) return null;
+  return h(
+    'div',
+    { class: 'related' },
+    h('h3', {}, '같은 DB의 열린 요청', h('span', { class: 'n' }, String(list.length))),
+    h(
+      'ul',
+      {},
+      ...list.slice(0, 8).map((l) =>
+        h(
+          'li',
+          {},
+          h(
+            'button',
+            { type: 'button', class: clash.has(l.box.key) ? 'clash' : '', title: `${l.box.key} 열기`, onclick: () => opener?.(l.box.key) },
+            h('b', {}, l.box.key),
+            h('span', { class: 'sum' }, l.box.summary),
+            h('span', { class: 'meta' }, l.dbs.join(', '), ' · ', l.box.status, l.box.deploy ? ` · 배포 ${dateTime(l.box.deploy)}` : '', clash.has(l.box.key) ? h('em', {}, ' · 같은 날 배포') : null),
+          ),
+        ),
+      ),
+    ),
+    list.length > 8 ? h('p', { class: 'quiet' }, `외 ${list.length - 8}건`) : null,
+  );
 }
 
 /** The highest a window may go: just under the top bar, which it never covers. */
@@ -1078,6 +1117,7 @@ function close(w: Win, hooks: TicketHooks) {
  * and resized, and several can stay open side by side.
  */
 export function openTicket(b: Box, snap: Snapshot, backend: Backend, hooks: TicketHooks) {
+  opener = hooks.onOpen;
   const host = document.getElementById('windows')!;
   let w = wins.get(b.key);
   if (w) {

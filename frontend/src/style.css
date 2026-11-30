@@ -5101,3 +5101,135 @@ button.deploy-btn .n {
   line-height: 20px;
   tab-size: 2;
 }
+
+/* ---- the same database, deployed on the same day ---- */
+.wk-sum em.samedb {
+  color: #b3261e;
+  font-weight: 700;
+}
+
+.wk-day.samedb h4 {
+  color: #b3261e;
+}
+
+.wk-card.samedb {
+  border-color: #e5484d;
+  border-left-color: #e5484d;
+  background: #fff6f5;
+}
+
+.wk-top .chip.samedb {
+  background: #e5484d;
+  color: #fff;
+  font-weight: 700;
+}
+
+.wk-db {
+  overflow: hidden;
+  color: #3b5bdb;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tw-pills .pill.samedb {
+  border-color: #e5484d;
+  background: #e5484d;
+  color: #fff;
+  font-weight: 700;
+}
+
+/* the databases of a ticket, in its facts */
+.dbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.dbs code {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #eef2ff;
+  color: #3b5bdb;
+  font-size: 12px;
+}
+
+/* other open requests on the same databases */
+.related {
+  margin: 12px 0;
+}
+
+.related h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+.related h3 .n {
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--line);
+  font-size: 11px;
+}
+
+.related ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.related button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  color: inherit;
+  cursor: pointer;
+}
+
+.related button:hover {
+  border-color: var(--accent);
+}
+
+.related button.clash {
+  border-color: #e5484d;
+  background: #fff6f5;
+}
+
+.related button .sum {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.related button .meta {
+  grid-column: 2;
+  color: var(--quiet);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.related button .meta em {
+  color: #b3261e;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.brief-body li .samedb {
+  grid-column: 2;
+  color: #b3261e;
+  font-size: 12px;
+  font-weight: 700;
+}

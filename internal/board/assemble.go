@@ -107,6 +107,7 @@ func Assemble(in Input) *model.Snapshot {
 				}
 			}
 			b.Deploy = deployOf(sp, typ, *t, in.FieldID)
+			b.Targets = targetsOf(sp, typ, *t, in.FieldID)
 			if at, ok := in.Replied[t.Key]; ok {
 				b.Reply = &at
 			}
@@ -252,6 +253,61 @@ func Diff(prev, next *model.Snapshot) []model.Change {
 		}
 	}
 	return changes
+}
+
+// targetsOf reads the databases a ticket works on, from the field the
+// settings name for its type (or its floor): a list to pick from, one
+// choice, people's names or plain text (split at commas and new lines).
+// Each name once, in the order Jira has them; nil when none is set.
+func targetsOf(sp *config.Space, typ *config.Type, t model.Ticket, fieldID map[string]string) []string {
+	name := sp.TargetField
+	if typ != nil && typ.TargetField != "" {
+		name = typ.TargetField
+	}
+	raw := t.Custom[fieldID[name]]
+	if name == "" || len(raw) == 0 {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	add := func(s string) {
+		for _, part := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == '\n' || r == ';' }) {
+			if v := strings.TrimSpace(part); v != "" && !seen[v] {
+				seen[v] = true
+				out = append(out, v)
+			}
+		}
+	}
+	type option struct {
+		Value       string `json:"value"`
+		Name        string `json:"name"`
+		DisplayName string `json:"displayName"`
+	}
+	one := func(m json.RawMessage) {
+		var s string
+		if json.Unmarshal(m, &s) == nil {
+			add(s)
+			return
+		}
+		var o option
+		if json.Unmarshal(m, &o) == nil {
+			for _, v := range []string{o.Value, o.Name, o.DisplayName} {
+				if v != "" {
+					add(v)
+					break
+				}
+			}
+		}
+	}
+	var list []json.RawMessage
+	if json.Unmarshal(raw, &list) == nil {
+		for _, m := range list {
+			one(m)
+		}
+	} else {
+		one(raw)
+	}
+	return out
 }
 
 // deployOf reads when a ticket goes to production, from the field the

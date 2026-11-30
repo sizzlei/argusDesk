@@ -3,6 +3,7 @@
 // set) and runs seven days; done ones stay on it, ticked.
 
 import { dayOf, deployWhen } from './deploy';
+import { shared } from './targets';
 import type { Box, Snapshot } from './types';
 import { fill, h } from './ui';
 
@@ -12,6 +13,7 @@ export interface Slot {
   done: boolean; // already finished
   unsure: boolean; // its date is not settled yet ("일정 미정")
   clash: boolean; // another open deployment on the same day at the same hour
+  sameDb: { dbs: string[]; keys: string[] }; // other open deployments that day on the same databases
 }
 
 export interface Day {
@@ -20,6 +22,7 @@ export interface Day {
   today: boolean;
   weekend: boolean; // Saturday or Sunday
   slots: Slot[];
+  sameDb: boolean; // two of the day's open deployments touch the same database
 }
 
 const NAMES = ['일', '월', '화', '수', '목', '금', '토']; // by Date.getDay()
@@ -38,7 +41,7 @@ export function weekDeploys(snap: Snapshot | null, offset = 0, now = new Date(),
   const days: Day[] = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(start);
     d.setDate(start.getDate() + i);
-    return { date: dayOf(d), label: `${NAMES[d.getDay()]} ${d.getMonth() + 1}/${d.getDate()}`, today: dayOf(d) === dayOf(now), weekend: d.getDay() === 0 || d.getDay() === 6, slots: [] };
+    return { date: dayOf(d), label: `${NAMES[d.getDay()]} ${d.getMonth() + 1}/${d.getDate()}`, today: dayOf(d) === dayOf(now), weekend: d.getDay() === 0 || d.getDay() === 6, slots: [], sameDb: false };
   });
   for (const box of snap?.boxes ?? []) {
     if (mine && !box.mine) continue;
@@ -47,13 +50,20 @@ export function weekDeploys(snap: Snapshot | null, offset = 0, now = new Date(),
     const w = deployWhen(box);
     const day = w && days.find((d) => d.date === w.day);
     if (!day) continue;
-    day.slots.push({ box, time: w.time, done: k === 'done', unsure: !!box.note, clash: false });
+    day.slots.push({ box, time: w.time, done: k === 'done', unsure: !!box.note, clash: false, sameDb: { dbs: [], keys: [] } });
   }
   for (const d of days) {
     d.slots.sort((a, b) => (a.time || '99').localeCompare(b.time || '99') || a.box.key.localeCompare(b.box.key));
     // two open ones in the same hour of a day: worth a look
     const open = d.slots.filter((s) => !s.done && s.time);
     for (const s of open) s.clash = open.some((o) => o !== s && o.time.slice(0, 2) === s.time.slice(0, 2));
+    // two open ones on the same database the same day, at any hour: they need to be ordered
+    const waiting = d.slots.filter((s) => !s.done);
+    for (const s of waiting) {
+      const others = waiting.filter((o) => o !== s && shared(s.box, o.box).length);
+      s.sameDb = { dbs: [...new Set(others.flatMap((o) => shared(s.box, o.box)))], keys: others.map((o) => o.box.key) };
+    }
+    d.sameDb = waiting.some((s) => s.sameDb.keys.length);
   }
   return days;
 }
@@ -111,6 +121,7 @@ export function renderWeek(
         ' · ',
         `완료 ${all.filter((s) => s.done).length}`,
         all.some((s) => s.unsure && !s.done) ? h('em', { class: 'unsure' }, ` · 미정 ${all.filter((s) => s.unsure && !s.done).length}`) : null,
+        all.some((s) => s.sameDb.keys.length) ? h('em', { class: 'samedb' }, ` · 같은 DB ${all.filter((s) => s.sameDb.keys.length).length}`) : null,
         all.some((s) => s.clash) ? h('em', { class: 'clash' }, ` · 겹침 ${all.filter((s) => s.clash).length}`) : null,
       ),
     ),
@@ -121,7 +132,7 @@ export function renderWeek(
       ...days.map((d) =>
         h(
           'section',
-          { class: `wk-day${d.today ? ' today' : ''}${d.weekend ? ' weekend' : ''}` },
+          { class: `wk-day${d.today ? ' today' : ''}${d.weekend ? ' weekend' : ''}${d.sameDb ? ' samedb' : ''}` },
           h(
             'h4',
             {},
@@ -134,7 +145,7 @@ export function renderWeek(
               'button',
               {
                 type: 'button',
-                class: `wk-card${s.done ? ' done' : ''}${s.unsure ? ' unsure' : ''}${s.clash ? ' clash' : ''}${s.box.mine ? ' mine' : ''}`,
+                class: `wk-card${s.done ? ' done' : ''}${s.unsure ? ' unsure' : ''}${s.clash ? ' clash' : ''}${s.sameDb.keys.length ? ' samedb' : ''}${s.box.mine ? ' mine' : ''}`,
                 title: `${s.box.key} · ${s.box.summary}`,
                 onclick: () => hooks.open(s.box),
               },
@@ -143,9 +154,14 @@ export function renderWeek(
                 { class: 'wk-top' },
                 h('b', {}, s.time || '종일'),
                 s.done ? h('span', { class: 'chip ok' }, '완료') : s.unsure ? h('span', { class: 'chip unsure' }, '미정') : null,
-                s.clash ? h('span', { class: 'chip clash', title: '같은 시간대에 다른 배포가 있습니다' }, '겹침') : null,
+                s.sameDb.keys.length
+                  ? h('span', { class: 'chip samedb', title: `같은 날 같은 DB에 배포: ${s.sameDb.dbs.join(', ')} (${s.sameDb.keys.join(', ')})` }, '같은 DB')
+                  : s.clash
+                    ? h('span', { class: 'chip clash', title: '같은 시간대에 다른 배포가 있습니다' }, '겹침')
+                    : null,
               ),
               h('span', { class: 'wk-key' }, s.box.key),
+              s.box.targets?.length ? h('span', { class: 'wk-db', title: s.box.targets.join(', ') }, s.box.targets.join(', ')) : null,
               h('span', { class: 'wk-sumline' }, s.box.summary),
               h('span', { class: 'wk-who' }, s.box.assignee || '미배정'),
             ),

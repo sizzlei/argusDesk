@@ -863,7 +863,7 @@ export class Scene {
     const weekBoard = (gx: number, gy: number, bias: number) => {
       const days = weekDeploys({ ...snap, boxes: snap.boxes.filter((b) => b.space === space.id) });
       const counts = days.map((d) => d.slots.filter((x) => !x.done).length);
-      const wb = prop(gx, gy, (g) => whiteboard(g, gx, gy, counts, days.findIndex((d) => d.today), days.map((d) => d.weekend)), bias);
+      const wb = prop(gx, gy, (g) => whiteboard(g, gx, gy, counts, days.findIndex((d) => d.today), days.map((d) => d.weekend), days.map((d) => d.sameDb)), bias);
       wb.eventMode = 'static';
       wb.cursor = 'pointer';
       wb.on('pointertap', () => this.hooks.onWeek?.());

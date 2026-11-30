@@ -289,6 +289,13 @@ export function mockBackend(): Backend {
     b.deploy = d.toISOString();
     if (i % 4 === 2) b.note = '일정 미정';
   });
+  // the databases each works on (made-up names); a few go out the same day on the same one
+  const DBS = ['order_db', 'member_db', 'stock_db', 'pay_db', 'coupon_db', 'delivery_db', 'review_db'];
+  boxes.filter((b) => b.space === boxes[0].space).forEach((b, i) => {
+    b.targets = i % 5 === 4 ? [DBS[i % 7], DBS[(i + 3) % 7]] : [DBS[i % 7]];
+  });
+  const today = boxes.filter((b) => b.deploy && new Date(b.deploy).toDateString() === new Date(now).toDateString() && b.zone !== 'dock');
+  if (today.length >= 2) today[1].targets = [...(today[1].targets ?? []), today[0].targets![0]];
   // a few requesters who answered and wait for the team to reply
   boxes.filter((b) => b.zone === 'review' || b.zone === 'work').filter((_, i) => i % 5 === 1).forEach((b) => (b.reply = new Date(now - 50 * 60000).toISOString()));
   let listeners: ((ev: BoardEvent) => void)[] = [];
