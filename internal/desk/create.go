@@ -184,6 +184,99 @@ func (a *App) CreateTicket(spaceID, typeName string, values map[string]any, assi
 	return key, nil
 }
 
+// TeamPeople lists the team, for assigning a ticket to someone: the people
+// registered on the team server (their Jira account, signed in to Jira
+// through Argus), whether or not they hold a ticket now. Their names are
+// asked of Jira once per run. Without the team server, whoever has a ticket in
+// the centre stands in. Myself aside; sorted by name.
+func (a *App) TeamPeople() ([]jira.Person, error) {
+	a.mu.Lock()
+	server, team, tag := a.srv.client, a.srv.team, a.srv.teamTag
+	seen := map[string]string{} // names the centre already has
+	if a.engine != nil {
+		if snap := a.engine.Last(); snap != nil {
+			for _, m := range snap.Members {
+				seen[m.ID] = m.Name
+			}
+		}
+	}
+	a.mu.Unlock()
+	if team == nil && server != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		if got, changed, err := server.Team(ctx, &tag); err == nil && changed {
+			team = got
+			a.mu.Lock()
+			a.srv.team, a.srv.teamTag = got, tag
+			a.mu.Unlock()
+		}
+		cancel()
+	}
+	names := map[string]string{}
+	if team == nil {
+		names = seen // no team server: those with tickets
+	} else {
+		var missing []string
+		a.mu.Lock()
+		for _, m := range team.Members {
+			id := m.JiraAccountID
+			switch {
+			case id == "":
+			case a.srv.names[id] != "":
+				names[id] = a.srv.names[id]
+			case seen[id] != "":
+				names[id] = seen[id]
+			default:
+				names[id] = ""
+				missing = append(missing, id)
+			}
+		}
+		a.mu.Unlock()
+		if len(missing) > 0 {
+			if c, _, err := a.jira(); err == nil {
+				ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+				got, err := c.People(ctx, missing)
+				cancel()
+				if err == nil {
+					a.mu.Lock()
+					if a.srv.names == nil {
+						a.srv.names = map[string]string{}
+					}
+					for _, p := range got {
+						a.srv.names[p.ID], names[p.ID] = p.Name, p.Name
+					}
+					a.mu.Unlock()
+				}
+			}
+		}
+	}
+	a.mu.Lock()
+	if a.me != nil {
+		delete(names, a.me.AccountID) // "나에게 배정" is a button of its own
+	}
+	a.mu.Unlock()
+	out := make([]jira.Person, 0, len(names))
+	for id, n := range names {
+		if n != "" { // closed accounts have no name from Jira: not offered
+			out = append(out, jira.Person{ID: id, Name: n})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// FindAssignable looks up, by a part of their name, the people a ticket can
+// be given to: those Jira lets be assigned in its project (the service desk's
+// agents), not everyone on the site.
+func (a *App) FindAssignable(key, query string) ([]jira.Person, error) {
+	c, _, err := a.jira()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return c.Assignable(ctx, strings.TrimSpace(key), strings.TrimSpace(query))
+}
+
 // FindPeople looks people up in Jira by a part of their name, for the person
 // fields of a waybill.
 func (a *App) FindPeople(query string) ([]jira.Person, error) {

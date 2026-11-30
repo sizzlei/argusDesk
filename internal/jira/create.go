@@ -652,6 +652,63 @@ func linkKeys(v any) ([]string, error) {
 	return keys, nil
 }
 
+// People gives the names of the given accounts (in use, people only), as
+// Jira holds them. Accounts it does not know or that are closed are left out.
+func (c *Client) People(ctx context.Context, ids []string) ([]Person, error) {
+	out := []Person{}
+	for len(ids) > 0 {
+		n := min(len(ids), 100)
+		q := url.Values{"maxResults": {"100"}}
+		for _, id := range ids[:n] {
+			q.Add("accountId", id)
+		}
+		ids = ids[n:]
+		var page struct {
+			Values []struct {
+				AccountID   string `json:"accountId"`
+				AccountType string `json:"accountType"`
+				DisplayName string `json:"displayName"`
+				Active      bool   `json:"active"`
+			} `json:"values"`
+		}
+		if err := c.do(ctx, http.MethodGet, "/rest/api/3/user/bulk?"+q.Encode(), nil, &page); err != nil {
+			return nil, err
+		}
+		for _, u := range page.Values {
+			if u.Active && u.AccountType == "atlassian" && u.AccountID != "" {
+				out = append(out, Person{ID: u.AccountID, Name: u.DisplayName})
+			}
+		}
+	}
+	return out, nil
+}
+
+// Assignable finds the people a ticket can be given to (those with the
+// project's assign permission: the service desk's agents), by a part of their
+// name; an empty query lists the first of them.
+func (c *Client) Assignable(ctx context.Context, key, query string) ([]Person, error) {
+	q := url.Values{"issueKey": {key}, "maxResults": {"30"}}
+	if query != "" {
+		q.Set("query", query)
+	}
+	var found []struct {
+		AccountID   string `json:"accountId"`
+		AccountType string `json:"accountType"`
+		DisplayName string `json:"displayName"`
+		Active      bool   `json:"active"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/rest/api/3/user/assignable/search?"+q.Encode(), nil, &found); err != nil {
+		return nil, err
+	}
+	out := []Person{}
+	for _, u := range found {
+		if u.Active && u.AccountType == "atlassian" && u.AccountID != "" {
+			out = append(out, Person{ID: u.AccountID, Name: u.DisplayName})
+		}
+	}
+	return out, nil
+}
+
 // FindPeople looks people up by a part of their name, as Jira's own person
 // fields do. Only people's accounts that are in use are returned (no apps,
 // no customers of a service desk).

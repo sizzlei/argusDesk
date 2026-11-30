@@ -598,6 +598,14 @@ export function mockBackend(): Backend {
       await pause();
       move(find(key), approve ? 'work' : 'returns');
     },
+    // the team: those with tickets, and one back from a holiday with none yet
+    teamPeople: async () => [...people.filter(([id]) => id !== 'u1').map(([id, name]) => ({ id, name })), { id: 'u5', name: '한지우' }].sort((a, b) => a.name.localeCompare(b.name, 'ko')),
+    // the desk's agents: the team and a few from other teams who work the same desk
+    findAssignable: async (_key, query) => {
+      await pause();
+      const agents = [...people.map(([id, name]) => ({ id, name })), { id: 'u5', name: '한지우' }, { id: 'u10', name: '한서연 플랫폼' }, { id: 'u13', name: '윤도현 인프라' }];
+      return agents.filter((p) => p.name.toLowerCase().includes(query.toLowerCase()));
+    },
     findPeople: async (query) => {
       await pause();
       const all = [...people.map(([id, name]) => ({ id, name })), { id: 'u8', name: '오세린 내부통제' }, { id: 'u9', name: '한지우 인프라' }, { id: 'u10', name: '한서연 플랫폼' }, { id: 'u11', name: '정민서 커머스' }, { id: 'u12', name: '문가은 데이터' }];

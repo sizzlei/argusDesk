@@ -5356,3 +5356,32 @@ dialog.report {
   background: var(--paper);
   font-weight: 600;
 }
+
+/* ---- finding someone to assign a ticket to ---- */
+dialog.find-person {
+  width: min(380px, calc(100vw - 32px));
+}
+
+dialog.find-person input[type='search'] {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+
+dialog.find-person .people {
+  display: grid;
+  gap: 4px;
+  max-height: 260px;
+  margin: 6px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+dialog.find-person .people button {
+  width: 100%;
+  padding: 6px 10px;
+  text-align: left;
+}

@@ -51,6 +51,9 @@ type serverState struct {
 	feedTag  string
 	feed     *ServerFeed
 	rejected time.Time // when Jira last refused the key from the server
+	// names of the team's accounts as Jira gives them, kept for the run:
+	// the server knows people by account only
+	names map[string]string
 }
 
 // reveal shows a file in the file manager, selected.

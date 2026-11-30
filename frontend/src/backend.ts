@@ -47,6 +47,10 @@ export interface Backend {
   addComment(key: string, text: string, mode: 'internal' | 'public' | 'plain', mentioned: { id: string; name: string }[]): Promise<void>;
   /** People in Jira whose name holds the text, for the person fields of a waybill. */
   findPeople(query: string): Promise<{ id: string; name: string }[]>;
+  /** The team, myself aside: those registered on Argus (without it, those with a ticket in the centre). */
+  teamPeople(): Promise<{ id: string; name: string }[]>;
+  /** The people a ticket can be given to (its project's agents), by a part of their name; '' lists the first. */
+  findAssignable(key: string, query: string): Promise<{ id: string; name: string }[]>;
   /** Where the app stands and what it did lately, as text. */
   diagnostics(): Promise<string>;
   attachFile(key: string, name: string, base64: string): Promise<void>;
@@ -121,6 +125,8 @@ async function real(): Promise<Backend> {
     createTicket: (space, type, values, assignee) => call('CreateTicket', space, type, values, assignee),
     addComment: (key, text, mode, mentioned) => call('AddComment', key, text, mode, mentioned),
     findPeople: (query) => call('FindPeople', query),
+    teamPeople: () => call('TeamPeople'),
+    findAssignable: (key, query) => call('FindAssignable', key, query),
     diagnostics: () => call('Diagnostics'),
     attachFile: (key, name, base64) => call('AttachFile', key, name, base64),
     saveAttachment: (id) => call('SaveAttachment', id),

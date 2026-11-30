@@ -15,6 +15,63 @@ const actions = new Map<string, { updated: string; actions?: TicketActions; erro
 // A comment being written survives a window's redraws, and its closing.
 // With it, the people picked with "@" while writing.
 type Snippet = { lang: string; code: string };
+/** The team as registered on Argus, asked for now and then (assigning); list null until it comes. */
+let team: { at: number; list: { id: string; name: string }[] | null } | null = null;
+const FIND = '__find__';
+
+/**
+ * A small window to find who a ticket can be given to: the people Jira lets
+ * be assigned in its project (the desk's agents), by name. Resolves with the
+ * one picked, or null.
+ */
+function findPerson(backend: Backend, key: string, skip: string): Promise<{ id: string; name: string } | null> {
+  return new Promise((resolve) => {
+    const dlg = h('dialog', { class: 'confirm find-person' }) as HTMLDialogElement;
+    const input = h('input', { type: 'search', placeholder: '이름 일부', 'aria-label': '찾을 이름' });
+    const list = h('ul', { class: 'people' });
+    const note = h('p', { class: 'quiet' });
+    let done = false;
+    const end = (m: { id: string; name: string } | null) => {
+      if (done) return;
+      done = true;
+      dlg.close();
+      dlg.remove();
+      resolve(m);
+    };
+    let timer = 0;
+    let asked = '';
+    const look = async (q: string) => {
+      asked = q;
+      note.textContent = '찾는 중…';
+      try {
+        const found = (await backend.findAssignable(key, q)).filter((p) => p.id !== skip);
+        if (asked !== q) return; // a later search is on its way
+        note.textContent = found.length ? (q ? '' : '이름을 입력해 좁힐 수 있습니다.') : '배정할 수 있는 사람 중에 찾은 사람이 없습니다.';
+        list.replaceChildren(...found.map((p) => h('li', {}, h('button', { type: 'button', onclick: () => end(p) }, p.name))));
+      } catch (e) {
+        note.textContent = errText(e);
+      }
+    };
+    input.addEventListener('input', () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void look(input.value.trim()), 250);
+    });
+    dlg.append(
+      h('h3', {}, '담당자 찾기'),
+      h('p', { class: 'quiet' }, `${key}의 프로젝트에서 배정할 수 있는 사람(서비스데스크 담당자)만 나옵니다.`),
+      input,
+      note,
+      list,
+      h('div', { class: 'buttons' }, h('button', { onclick: () => end(null) }, '닫기')),
+    );
+    dlg.addEventListener('cancel', (e) => (e.preventDefault(), end(null)));
+    document.body.append(dlg);
+    dlg.showModal();
+    input.focus();
+    void look('');
+  });
+}
+
 const drafts = new Map<string, { text: string; isPublic: boolean; who: Who[]; codes?: Snippet[] }>();
 /** Languages a code block can be marked with; Jira colours these. */
 const LANGS: [string, string][] = [['sql', 'SQL'], ['', '일반 텍스트'], ['json', 'JSON'], ['yaml', 'YAML'], ['bash', 'Shell'], ['python', 'Python'], ['go', 'Go'], ['javascript', 'JavaScript'], ['java', 'Java'], ['xml', 'XML']];
@@ -323,15 +380,38 @@ function renderActions(w: Win, snap: Snapshot, backend: Backend) {
   const error = actions.get(b.key)?.error;
   const off = busy || undefined;
 
-  // assignee
-  const others = snap.members.filter((m) => m.space === b.space && !m.me && m.id !== b.assigneeId);
+  // assignee: the team as registered on Argus (whoever signed in to Jira
+  // through it), tickets or not; anyone else is found by name. Until that
+  // list is in, those with a ticket in the centre stand in.
+  if (!team || Date.now() - team.at > 10 * 60_000) {
+    team = { at: Date.now(), list: team?.list ?? null };
+    backend.teamPeople().then(
+      (list) => ((team = { at: Date.now(), list }), redraw()),
+      () => {},
+    );
+  }
+  const known = new Map<string, string>();
+  if (team.list) for (const p of team.list) known.set(p.id, p.name);
+  else for (const m of snap.members) if (!m.me) known.set(m.id, m.name);
+  known.delete(b.assigneeId);
+  const others = [...known].map(([id, name]) => ({ id, name })).sort((x, y) => x.name.localeCompare(y.name, 'ko'));
   const pick = h('select', { 'aria-label': '다른 담당자에게 배정', disabled: off }, h('option', { value: '' }, '다른 사람에게…'));
   others.forEach((m) => pick.append(h('option', { value: m.id }, m.name)));
-  pick.addEventListener('change', async () => {
-    const m = others.find((x) => x.id === pick.value);
-    pick.value = '';
-    if (m && (await confirmAction('담당자 변경', `${b.key}을(를) ${m.name} 님에게 배정합니다.`, '배정')))
+  pick.append(h('option', { value: FIND }, '다른 사람 찾기…'));
+  const give = async (m: { id: string; name: string }) => {
+    if (await confirmAction('담당자 변경', `${b.key}을(를) ${m.name} 님에게 배정합니다.`, '배정'))
       void act(w, `${m.name} 님에게 배정했습니다.`, () => backend.assignTicket(b.key, m.id), redraw);
+  };
+  pick.addEventListener('change', async () => {
+    const value = pick.value;
+    pick.value = '';
+    if (value === FIND) {
+      const m = await findPerson(backend, b.key, b.assigneeId);
+      if (m) void give(m);
+      return;
+    }
+    const m = others.find((x) => x.id === value);
+    if (m) void give(m);
   });
   const assign = h(
     'div',
