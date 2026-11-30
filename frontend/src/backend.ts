@@ -25,6 +25,8 @@ export interface Backend {
   /** The real weather outside (read every half hour). */
   weather(): Promise<WeatherNow>;
   onWeather(cb: (w: WeatherNow) => void): void;
+  /** How far a reading of Jira is, from 0 to 1 (the first one, at start, takes a while). */
+  onLoad(cb: (f: number) => void): void;
   /** The tray menu asks to open something: "notices" or "brief". */
   onTray(cb: (what: string) => void): void;
   setNotify(on: boolean): Promise<AppState>;
@@ -94,6 +96,7 @@ async function real(): Promise<Backend> {
     teamPresence: () => call('TeamPresence'),
     weather: () => call('Weather'),
     onWeather: (cb) => void Events.On('weather:now', (ev: { data: WeatherNow }) => cb(ev.data)),
+    onLoad: (cb) => void Events.On('board:progress', (ev: { data: number }) => cb(ev.data)),
     onPresence: (cb) => void Events.On('server:presence', (ev: { data: Presence }) => cb(ev.data)),
     setNotify: (on) => call('SetNotify', on),
     snapshot: () => call('Snapshot'),

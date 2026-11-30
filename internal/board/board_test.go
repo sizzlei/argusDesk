@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -160,6 +161,7 @@ type fake struct {
 	// who wrote the newest public comment, by ticket key
 	replies  map[string]string
 	comments int
+	mu       sync.Mutex // the engine asks about several tickets at once
 }
 
 func (f *fake) Fields(context.Context) ([]jira.Field, error) {
@@ -175,6 +177,8 @@ func (f *fake) Search(_ context.Context, jql string, _ []string) ([]jira.Issue, 
 	return f.issues, nil
 }
 func (f *fake) StatusEnteredAt(context.Context, string, string) (time.Time, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.history++
 	if f.broken != nil {
 		return time.Time{}, false, f.broken
@@ -182,6 +186,8 @@ func (f *fake) StatusEnteredAt(context.Context, string, string) (time.Time, bool
 	return now.Add(-4 * time.Hour), true, nil
 }
 func (f *fake) LastPublicComment(_ context.Context, key string) (string, time.Time, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.comments++
 	if r, ok := f.replies[key]; ok {
 		return r, now.Add(-time.Hour), true, nil
@@ -411,5 +417,46 @@ func TestSinceWeekStart(t *testing.T) {
 		if got := SinceWeekStart(week, thu); got != want {
 			t.Errorf("week from %v: %d, want %d", week, got, want)
 		}
+	}
+}
+
+// The first refresh asks about every ticket, several at once, and says how
+// far it is; a refresh with nothing changed asks nothing and still ends at 1.
+func TestRefreshTellsProgress(t *testing.T) {
+	var issues []jira.Issue
+	for i := range 40 {
+		issues = append(issues, issue(fmt.Sprintf("REQ-%d", i+1), "10002", "검토 중"))
+	}
+	f := &fake{issues: issues, replies: map[string]string{"REQ-7": "r9"}}
+	e := NewEngine(example(t), f, "u1")
+	e.now = func() time.Time { return now }
+	var mu sync.Mutex
+	var seen []float64
+	e.OnProgress(func(p float64) {
+		mu.Lock()
+		seen = append(seen, p)
+		mu.Unlock()
+	})
+	snap, _, err := e.Refresh(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.comments != 40 || f.history != 40 {
+		t.Errorf("asked %d comments and %d histories, want 40 each", f.comments, f.history)
+	}
+	if box(snap, "REQ-7").Reply == nil || box(snap, "REQ-8").Reply != nil {
+		t.Error("the answers went to the wrong tickets")
+	}
+	if len(seen) < 40 || seen[len(seen)-1] != 1 {
+		t.Fatalf("progress: %v", seen)
+	}
+	for i := 1; i < len(seen)-1; i++ {
+		if seen[i] < 0 || seen[i] > 1 {
+			t.Fatalf("progress out of range: %v", seen[i])
+		}
+	}
+	seen = nil
+	if _, _, err := e.Refresh(context.Background()); err != nil || f.comments != 40 || f.history != 40 || seen[len(seen)-1] != 1 {
+		t.Fatalf("second refresh asked again (%d, %d) or did not end at 1: %v %v", f.comments, f.history, seen, err)
 	}
 }

@@ -18,7 +18,7 @@ import { renderWeek } from './week';
 import { questTally, questsOpen, renderQuests, toggleQuests, updateQuests } from './quests';
 import { icon, initRailTips } from './rail';
 import { readDust } from './dust';
-import { loading } from './loading';
+import { loadProgress, loading } from './loading';
 import { type SettingsGroup, renderSettings, settingsOpen, toggleSettings } from './settings';
 import { deployPopupDue, deploysToday } from './deploy';
 import { WEATHER_NAME, setWeatherOn, weatherAt, weatherOn } from './weather';
@@ -146,6 +146,7 @@ async function boot() {
     sky();
   };
   backend.onWeather(takeWeather);
+  backend.onLoad(loadProgress);
   void backend.weather().then(takeWeather, () => {});
   onAnswered((key, approve) => scene.stamp(key, approve));
   // The room dims in the evening; whoever would rather not has it switched off, on this computer.

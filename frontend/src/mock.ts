@@ -271,6 +271,9 @@ function notesFor(snap: Snapshot, changes: Change[]): Note[] {
 }
 
 export function mockBackend(): Backend {
+  const slowLoad = new URLSearchParams(location.search).has('slowload');
+  const loadWatchers: ((f: number) => void)[] = [];
+  let loaded = false;
   let now = Date.now();
   const boxes = seed(now);
   // some work goes to production today, at an hour or just on the day
@@ -486,7 +489,18 @@ export function mockBackend(): Backend {
       state.notify = on;
       return state;
     },
-    snapshot: async () => snapshot(boxes, now),
+    onLoad: (cb) => void loadWatchers.push(cb),
+    // ?slowload: the first reading takes a few seconds and says how far it is, as Jira's does
+    snapshot: async () => {
+      if (slowLoad && !loaded) {
+        for (let i = 1; i <= 48; i++) {
+          await new Promise((r) => setTimeout(r, 40 + Math.random() * 90));
+          loadWatchers.forEach((cb) => cb(i / 48));
+        }
+        loaded = true;
+      }
+      return snapshot(boxes, now);
+    },
     refresh: async () => tick(),
     ticketDetail: async (key) => {
       await new Promise((r) => setTimeout(r, 350));

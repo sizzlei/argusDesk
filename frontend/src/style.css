@@ -3632,58 +3632,60 @@ button.deploy-btn .n {
   font-size: 13px;
 }
 
-.loading-box {
-  width: 72px;
-  height: 72px;
-  margin-bottom: 6px;
-  animation: loading-hop 1.1s ease-in-out infinite;
+/* a ring that fills as Jira is read, the share in its middle */
+.loading-ring {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  margin-bottom: 10px;
 }
 
-@keyframes loading-hop {
-  0%,
-  100% {
-    transform: translateY(0) scale(1, 1);
-  }
-  15% {
-    transform: translateY(0) scale(1.08, 0.92);
-  }
-  45% {
-    transform: translateY(-14px) scale(0.96, 1.04);
-  }
-  75% {
-    transform: translateY(0) scale(1.04, 0.96);
-  }
+.loading-ring svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
 }
 
-.loading-dots {
-  display: flex;
-  gap: 5px;
-  margin-top: 4px;
+.loading-ring circle {
+  fill: none;
+  stroke-width: 8;
 }
 
-.loading-dots i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent, #3b5bdb);
-  animation: loading-dot 1.2s ease-in-out infinite;
+.loading-ring .track {
+  stroke: var(--line, #d8dee8);
 }
 
-.loading-dots i:nth-child(2) {
-  animation-delay: 0.15s;
+.loading-ring .fill {
+  stroke: var(--accent, #3b5bdb);
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transition: stroke-dashoffset 0.35s ease;
 }
 
-.loading-dots i:nth-child(3) {
-  animation-delay: 0.3s;
+#loading-pct {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  grid-auto-flow: column;
+  align-items: baseline;
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink, #1f2a44);
 }
 
-@keyframes loading-dot {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-  50% {
-    opacity: 1;
+#loading-pct small {
+  margin-left: 1px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--quiet, #6b7489);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-ring .fill {
+    transition: none;
   }
 }
 

@@ -45,7 +45,24 @@ type Engine struct {
 	last atomic.Pointer[model.Snapshot]
 	// the field ids found when preparing, readable while a refresh is under way
 	ids atomic.Pointer[map[string]string]
+	// progress hears how far a refresh is, from 0 to 1 (nil = nobody asks)
+	progress atomic.Pointer[func(float64)]
 }
+
+// OnProgress has fn told how far each refresh is, from 0 to 1. The first
+// refresh after starting asks Jira about every ticket and takes a while;
+// later ones only ask about tickets that changed.
+func (e *Engine) OnProgress(fn func(float64)) { e.progress.Store(&fn) }
+
+func (e *Engine) tell(f float64) {
+	if fn := e.progress.Load(); fn != nil {
+		(*fn)(min(1, max(0, f)))
+	}
+}
+
+// lookups is how many per-ticket questions go to Jira at once. The first
+// refresh asks two for every ticket; one at a time that is most of the wait.
+const lookups = 6
 
 // FieldID is the Jira id of a field the settings name ("duedate" as it is;
 // "" when Jira has no such field or the engine has not prepared yet).
@@ -191,44 +208,43 @@ func (e *Engine) Refresh(ctx context.Context) (*model.Snapshot, []model.Change, 
 	tickets := map[string][]model.Ticket{}
 	alive := map[string]bool{}
 	unread := map[string]time.Time{} // tickets whose history could not be read this time
+	// The searches first (a tenth of the way), then what each ticket needs
+	// asked on its own, several at once (the rest), then the approval search.
+	type ask struct {
+		t       model.Ticket
+		reply   bool // who wrote last
+		history bool // when it entered its status
+	}
+	var asks []ask
 	for si := range e.cfg.Spaces {
 		sp := &e.cfg.Spaces[si]
 		issues, err := e.src.Search(ctx, JQL(sp, e.cfg.WeekStartDay(), e.now().In(e.cfg.Location())), fields)
 		if err != nil {
 			return nil, nil, err
 		}
+		e.tell(0.1 * float64(si+1) / float64(len(e.cfg.Spaces)))
 		for _, is := range issues {
 			t := toTicket(is)
 			alive[t.Key] = true
 			tickets[sp.ID] = append(tickets[sp.ID], t)
-			if err := e.readReply(ctx, t); err != nil {
-				return nil, nil, err
+			a := ask{t: t}
+			if c, ok := e.replies[t.Key]; !ok || !c.updated.Equal(t.Updated) {
+				a.reply = true
 			}
 			// The entry time is only needed where a zone counts from it, and
 			// only asked again when the status changed.
-			z := sp.Zone(sp.StatusZones[t.StatusID])
-			if z == nil || z.Stale == nil || z.Stale.From != config.FromZoneEntered {
-				continue
+			if z := sp.Zone(sp.StatusZones[t.StatusID]); z != nil && z.Stale != nil && z.Stale.From == config.FromZoneEntered {
+				if c, ok := e.entered[t.Key]; !ok || c.status != t.StatusID {
+					a.history = true
+				}
 			}
-			if c, ok := e.entered[t.Key]; ok && c.status == t.StatusID {
-				continue
+			if a.reply || a.history {
+				asks = append(asks, a)
 			}
-			at, ok, err := e.src.StatusEnteredAt(ctx, t.Key, t.StatusID)
-			var limited *jira.RateLimitError
-			switch {
-			case errors.Is(err, jira.ErrUnauthorized) || errors.As(err, &limited) || ctx.Err() != nil:
-				return nil, nil, err
-			case err != nil:
-				// One ticket's history failing does not take the centre down: the
-				// box counts from when it was created, and is asked again next time.
-				unread[t.Key] = t.Created
-				continue
-			}
-			if !ok {
-				at = t.Created
-			}
-			e.entered[t.Key] = entered{status: t.StatusID, at: at}
 		}
+	}
+	if err := e.askAll(ctx, len(asks), unread, func(i int) (bool, bool, model.Ticket) { return asks[i].reply, asks[i].history, asks[i].t }); err != nil {
+		return nil, nil, err
 	}
 	replied := map[string]time.Time{}
 	for key, r := range e.replies {
@@ -277,30 +293,116 @@ func (e *Engine) Refresh(ctx context.Context) (*model.Snapshot, []model.Change, 
 	}
 	changes := Diff(e.last.Load(), snap)
 	e.last.Store(snap)
+	e.tell(1)
 	return snap, changes, nil
 }
 
-// readReply learns whether the requester wrote last on a ticket, asking Jira
-// only when the ticket changed since the last look. A requester who is also
-// the assignee is not waiting on anyone. Only a refused sign-in or a rate
-// limit stops the refresh; any other failure is tried again next time.
-func (e *Engine) readReply(ctx context.Context, t model.Ticket) error {
-	if c, ok := e.replies[t.Key]; ok && c.updated.Equal(t.Updated) {
+// askAll asks Jira what each ticket needs on its own, a few at a time, and
+// keeps the answers. A refused sign-in, a rate limit or the end of ctx stops
+// the lot; any other failure leaves that ticket to be asked next time.
+func (e *Engine) askAll(ctx context.Context, n int, unread map[string]time.Time, at func(int) (bool, bool, model.Ticket)) error {
+	if n == 0 {
+		e.tell(0.95)
 		return nil
 	}
-	author, at, ok, err := e.src.LastPublicComment(ctx, t.Key)
-	var limited *jira.RateLimitError
-	switch {
-	case errors.Is(err, jira.ErrUnauthorized) || errors.As(err, &limited) || ctx.Err() != nil:
-		return err
-	case err != nil:
-		return nil
+	type answer struct {
+		comment             bool
+		author              string
+		wrote               time.Time
+		found               bool
+		history, historyErr bool
+		entered             time.Time
+		seen                bool
 	}
-	r := reply{updated: t.Updated}
-	if ok && author != "" && author == t.ReporterID && t.ReporterID != t.AssigneeID {
-		r.at = &at
+	answers := make([]answer, n)
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	var (
+		wg    sync.WaitGroup
+		mu    sync.Mutex
+		fatal error
+		done  int
+	)
+	stopping := func(err error) bool {
+		var limited *jira.RateLimitError
+		if errors.Is(err, jira.ErrUnauthorized) || errors.As(err, &limited) || ctx.Err() != nil {
+			mu.Lock()
+			if fatal == nil {
+				fatal = err
+				if fatal == nil {
+					fatal = ctx.Err()
+				}
+			}
+			mu.Unlock()
+			stop()
+			return true
+		}
+		return false
 	}
-	e.replies[t.Key] = r
+	next := make(chan int)
+	for range min(lookups, n) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				reply, history, t := at(i)
+				var a answer
+				if reply {
+					author, wrote, ok, err := e.src.LastPublicComment(ctx, t.Key)
+					if err != nil && stopping(err) {
+						continue
+					}
+					a.comment, a.author, a.wrote, a.found = err == nil, author, wrote, ok
+				}
+				if history {
+					when, ok, err := e.src.StatusEnteredAt(ctx, t.Key, t.StatusID)
+					if err != nil && stopping(err) {
+						continue
+					}
+					a.history, a.historyErr, a.entered, a.seen = true, err != nil, when, ok
+				}
+				answers[i] = a
+				mu.Lock()
+				done++
+				f := 0.1 + 0.85*float64(done)/float64(n)
+				mu.Unlock()
+				e.tell(f)
+			}
+		}()
+	}
+	for i := range n {
+		if ctx.Err() != nil {
+			break
+		}
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	if fatal != nil {
+		return fatal
+	}
+	for i, a := range answers {
+		_, _, t := at(i)
+		if a.comment {
+			r := reply{updated: t.Updated}
+			if a.found && a.author != "" && a.author == t.ReporterID && t.ReporterID != t.AssigneeID {
+				w := a.wrote
+				r.at = &w
+			}
+			e.replies[t.Key] = r
+		}
+		switch {
+		case !a.history:
+		case a.historyErr:
+			// One ticket's history failing does not take the centre down: the
+			// box counts from when it was created, and is asked again next time.
+			unread[t.Key] = t.Created
+		case a.seen:
+			e.entered[t.Key] = entered{status: t.StatusID, at: a.entered}
+		default:
+			e.entered[t.Key] = entered{status: t.StatusID, at: t.Created}
+		}
+	}
 	return nil
 }
 

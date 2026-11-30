@@ -30,9 +30,10 @@ const (
 	evSnapshot = "board:snapshot" // BoardEvent
 	evError    = "board:error"    // BoardError
 	evProgress = "update:progress"
-	evGame     = "game:stats"   // *game.Stats
-	evServer   = "server:state" // *AppState, when the team server changed something on its own
-	evFeed     = "server:feed"  // *ServerFeed
+	evLoad     = "board:progress" // float64: how far a refresh of Jira is, 0 to 1
+	evGame     = "game:stats"     // *game.Stats
+	evServer   = "server:state"   // *AppState, when the team server changed something on its own
+	evFeed     = "server:feed"    // *ServerFeed
 )
 
 // App is the service bound to the screen: every exported method can be
@@ -626,6 +627,19 @@ func (a *App) startPolling() {
 	a.stopPolling = cancel
 	engine := board.NewEngine(a.cfg, a.client, a.me.AccountID)
 	a.engine = engine
+	// How far the reading is, for the loading screen: in whole percents, so a
+	// few hundred tickets send a hundred events, not a few hundred.
+	var told atomic.Int64
+	told.Store(-1)
+	engine.OnProgress(func(f float64) {
+		pct := int64(f * 100)
+		if old := told.Load(); pct > old && told.CompareAndSwap(old, pct) {
+			a.app.Event.Emit(evLoad, f)
+		}
+		if f >= 1 {
+			told.Store(-1)
+		}
+	})
 	a.gameAt = time.Time{} // read the statistics again for this sign-in and these settings
 	every := a.cfg.Poll()
 	a.mu.Unlock()
