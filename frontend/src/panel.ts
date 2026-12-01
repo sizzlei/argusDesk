@@ -6,6 +6,7 @@ import type { Box, EditField, Snapshot, TicketActions, TicketDetail } from './ty
 import { filesOf, sendFiles, sizeText } from './attach';
 import { mentions, type Who } from './mention';
 import { clashText, related, sameDayClashes } from './targets';
+import { emojiButton } from './emoji';
 import { codeBlock, confirmAction, copyButton, dateTime, errText, fill, h, limitText, span, toast } from './ui';
 
 // Details are read from Jira when a ticket is opened and kept only in memory,
@@ -695,7 +696,7 @@ function renderActions(w: Win, snap: Snapshot, backend: Backend) {
     const lang = m[1] ? m[1].toLowerCase() : 'sql';
     addCode('', lang);
   });
-  w.commentBox = h('div', { class: 'comment-box' }, text, blocks, h('div', { class: 'act-row' }, code, desk ? audience : null, send));
+  w.commentBox = h('div', { class: 'comment-box' }, text, blocks, h('div', { class: 'act-row' }, code, emojiButton(() => text, !!off), desk ? audience : null, send));
   blocks.addEventListener('focusout', () => flush(w));
   mentions(text, w.commentBox, draft.who, (q) => backend.findPeople(q), keep);
   w.el.querySelector('.comment-slot')?.replaceChildren(w.commentBox);

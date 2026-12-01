@@ -5385,3 +5385,57 @@ dialog.find-person .people button {
   padding: 6px 10px;
   text-align: left;
 }
+
+/* ---- the emoji board of the comment box ---- */
+.comment-box .code-btn {
+  margin-right: 0;
+}
+
+.comment-box .emoji-btn {
+  margin-right: auto;
+  padding: 0 8px;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.emoji-board {
+  position: fixed;
+  z-index: 80;
+  width: 250px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 10px 30px rgba(31, 42, 68, 0.18);
+}
+
+.emoji-board p {
+  margin: 6px 0 2px;
+  color: var(--quiet);
+  font-size: 11px;
+}
+
+.emoji-board p.hint {
+  margin-top: 8px;
+}
+
+.emoji-row {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.emoji-board button.emoji {
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: 19px;
+  line-height: 32px;
+  cursor: pointer;
+}
+
+.emoji-board button.emoji:hover,
+.emoji-board button.emoji:focus-visible {
+  background: var(--paper);
+}
