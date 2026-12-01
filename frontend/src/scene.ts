@@ -16,7 +16,7 @@ import type { Weather } from './weather';
 import { TW, TH, ZW, ZH, COL_GAP, ROW_GAP, ATRIUM_GAP, grid, COLS, PAD, WALL_H, STOREY, iso, DESK_EXTRA, rowY, roomOrigin } from './scene/grid';
 import { INK, QUIET, ACCENT, FLOOR, AGE, shade, ageStep, shortAge, shortName } from './scene/palette';
 import { hatch, label, block, BOX, BOX_H, drawBox, floorPoly, tree, hedge, purifier, cooler, bench, sofa, dbTank, Lamp, rack, chiller, desk, person, truck, decorate, furnish, packing, dustMonster, whiteboard } from './scene/props';
-import { LANE_LEN, LANE_TOP, lanePitch, pallet, palletCols, slots } from './scene/layout';
+import { LANE_LEN, LANE_TOP, POOL_COLS, intake, lanePitch, pallet, palletCols, slots, type Slot } from './scene/layout';
 import { Sprite, Leg, BeltTile, Belt, BELT_SPEED, BELT_UP, CALM, easeInOut, SQUASH, GONE } from './scene/parts';
 import { drawBuilding, beltTile } from './scene/building';
 import { drawLodge } from './scene/lodge';
@@ -644,12 +644,14 @@ export class Scene {
 
   /** I walk over to the room a box of this floor is in. */
   walkTo(key: string) {
-    const b = this.sprites.get(key)?.box;
+    const sp = this.sprites.get(key);
+    const b = sp?.box;
+    const room = sp?.at ?? b?.zone ?? ''; // where the box stands: an unheld one waits in the intake room
     const space = this.snap?.spaces[this.space];
-    if (b && space && b.space === space.id && (this.myRoom?.zone !== b.zone || this.myRoom.space !== space.id)) {
-      this.myRoom = { space: space.id, zone: b.zone };
+    if (b && space && b.space === space.id && (this.myRoom?.zone !== room || this.myRoom.space !== space.id)) {
+      this.myRoom = { space: space.id, zone: room };
       // only my avatar moves; the floor is redrawn only when that cannot be done
-      if (!this.moveMe(b.zone) && this.snap) this.update(this.snap, []);
+      if (!this.moveMe(room) && this.snap) this.update(this.snap, []);
     }
   }
 
@@ -843,6 +845,13 @@ export class Scene {
     const sidings = withBelt ? inside.filter((z) => z.kind === 'siding') : [];
     const resting = new Set(this.away.filter((a) => a.active).map((a) => a.id));
     const boxes = snap.boxes.filter((b) => b.space === space.id);
+    // The intake room (the floor's first waiting room) keeps, on its right
+    // half, every box nobody holds yet that the team is to act on, whatever
+    // room its status puts it in: one place to see what still needs someone.
+    // Finished, sent back and sidings (another team's turn) stay where they are.
+    const intakeRoom = rooms.find((z) => z.kind === 'wait');
+    const actOn = new Set(rooms.filter((z) => z.kind === 'wait' || z.kind === 'work' || z.kind === 'desk').map((z) => z.id));
+    const pooled = new Set(intakeRoom ? boxes.filter((b) => !b.assigneeId && actOn.has(b.zone)).map((b) => b.key) : []);
     const members = this.placeThem(snap, space, rooms, this.placeMe(snap, space, rooms));
     const added = new Set(changes.filter((c) => c.kind === 'added').map((c) => c.key));
     // An urgent box arriving on this floor, or a box made urgent here, sounds the alarm.
@@ -949,12 +958,14 @@ export class Scene {
           this.hop(sp, 520 + Math.random() * 160, 0);
         }
       } else if (Math.hypot(x - sp.tx, y - sp.ty) > 1) {
-        const from = stationOf(sp.box.zone);
+        // where it stood (its room, or the intake room's unheld half) and where it goes
+        const was = sp.at ?? sp.box.zone;
+        const from = stationOf(was);
         const to = stationOf(zoneId);
         const far = Math.hypot(x - sp.root.x, y - sp.root.y);
         sp.tx = x;
         sp.ty = y;
-        if (from && to && sp.box.zone !== b.zone && !CALM) {
+        if (from && to && was !== zoneId && !CALM) {
           // To another place: out of the door, along the belt, off at the other end.
           this.ride(sp, from.s, to.s, x, y);
         } else {
@@ -962,6 +973,7 @@ export class Scene {
         }
       }
       sp.box = b;
+      sp.at = zoneId;
       sp.depth = depth;
       sp.leaving = false;
       this.paint(sp, now);
@@ -1018,14 +1030,14 @@ export class Scene {
 
       this.sign(zone, o.gx, o.gy);
 
-      const inZone = boxes.filter((b) => b.zone === zone.id);
+      const inZone = boxes.filter((b) => b.zone === zone.id && !pooled.has(b.key));
       // Desk lanes: me first, then teammates by name, then the shared shelf.
       const lanes: string[] = [];
       const here = members.filter((m) => m.zone === zone.id || inZone.some((b) => b.assigneeId === m.id));
       if (zone.kind === 'desk') {
         here.sort((a, b) => Number(b.me) - Number(a.me) || a.name.localeCompare(b.name, 'ko'));
         here.forEach((m) => lanes.push(m.id));
-        lanes.push(''); // shelf
+        if (!intakeRoom) lanes.push(''); // the shelf for boxes nobody holds (else: in the intake room)
         const pitch = lanePitch(lanes.length, o.d);
         lanes.forEach((id, li) => {
           const gx = o.gx + 1.3;
@@ -1080,8 +1092,27 @@ export class Scene {
         this.tag(`미배정 ${loose}`, o.gx + at.gx + at.w / 2, o.gy + at.gy + at.d + 0.35, 9, false); // on the floor before the pallet
       }
 
-      const where = slots(zone, inZone, lanes, o.d, loose > 0);
-      for (const b of inZone) {
+      // the intake room: its own boxes on the left, the floor's unheld ones on the right
+      let standing = inZone;
+      let where: Map<string, Slot>;
+      if (zone.id === intakeRoom?.id) {
+        const order = rooms.map((z) => z.id);
+        const pool = boxes.filter((b) => pooled.has(b.key)).sort((x, y) => order.indexOf(x.zone) - order.indexOf(y.zone) || x.created.localeCompare(y.created));
+        standing = [...inZone, ...pool];
+        where = intake(inZone, pool);
+        const at = pallet(POOL_COLS);
+        const mark = new Graphics();
+        hatch(mark, o.gx + at.gx, o.gy + at.gy, at.w, at.d);
+        this.ground.addChild(mark);
+        // its name hangs over the back of the half, above the stacks; under it, which rooms they come from
+        const cx = o.gx + at.gx + at.w / 2;
+        const back = o.gy + at.gy + 0.2;
+        const lift = 56 + Math.min(2, Math.floor((pool.length - 1) / (POOL_COLS * 3))) * BOX_H;
+        this.tag(pool.length ? `미배정 ${pool.length}` : '미배정 없음', cx, back, lift + 20, pool.length > 0);
+        const from = rooms.filter((z) => pool.some((b) => b.zone === z.id)).map((z) => `${z.name} ${pool.filter((b) => b.zone === z.id).length}`);
+        if (from.length) this.tag(from.join(' · '), cx, back, lift, false);
+      } else where = slots(zone, inZone, lanes, o.d, loose > 0);
+      for (const b of standing) {
         const s = where.get(b.key)!;
         const p = iso(o.gx + s.gx, o.gy + s.gy);
         const x = p.x;

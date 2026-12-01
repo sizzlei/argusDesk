@@ -33,6 +33,28 @@ export function pallet(cols: number) {
   };
 }
 
+/** Stands boxes on the floor grid from column `first`, `cols` wide, stacking when full. */
+function grid(out: Map<string, Slot>, list: Box[], first: number, cols: number) {
+  list.forEach((b, i) => {
+    const at = i % (cols * GRID.rows);
+    out.set(b.key, { gx: GRID.gx + (first + (at % cols)) * GRID.dx, gy: GRID.gy + Math.floor(at / cols) * GRID.dy, level: Math.floor(i / (cols * GRID.rows)) });
+  });
+}
+
+/** The columns of the intake room given to the boxes nobody holds (on the right). */
+export const POOL_COLS = 3;
+
+/**
+ * The intake room, split in two: its own boxes on the left, and on the right
+ * every box of the floor that nobody holds yet, whatever room it is in.
+ */
+export function intake(own: Box[], pool: Box[]): Map<string, Slot> {
+  const out = new Map<string, Slot>();
+  grid(out, own, 0, GRID.cols - POOL_COLS);
+  grid(out, pool, GRID.cols - POOL_COLS, POOL_COLS);
+  return out;
+}
+
 /**
  * Where each box of a room stands, relative to the room's origin. With
  * `keep`, boxes nobody holds stand apart on the pallet and the rest keep
@@ -53,11 +75,7 @@ export function slots(zone: ZoneView, boxes: Box[], lanes: string[], depth: numb
     }
     return out;
   }
-  const place = (list: Box[], first: number, cols: number) =>
-    list.forEach((b, i) => {
-      const at = i % (cols * GRID.rows);
-      out.set(b.key, { gx: GRID.gx + (first + (at % cols)) * GRID.dx, gy: GRID.gy + Math.floor(at / cols) * GRID.dy, level: Math.floor(i / (cols * GRID.rows)) });
-    });
+  const place = (list: Box[], first: number, cols: number) => grid(out, list, first, cols);
   const loose = keep ? boxes.filter((b) => !b.assigneeId) : [];
   const cols = palletCols(loose.length, boxes.length);
   if (cols < GRID.cols) place(boxes.filter((b) => !loose.includes(b)), 0, GRID.cols - cols);

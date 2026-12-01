@@ -10,6 +10,7 @@ export interface Sprite {
   num: Text;
   badge: Container | null;
   box: Box;
+  at?: string; // the room it stands in: its zone, or the intake room's unassigned half
   tx: number; // target position
   ty: number;
   depth: number;
