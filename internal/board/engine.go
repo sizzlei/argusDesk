@@ -114,6 +114,13 @@ func (e *Engine) prepare(ctx context.Context) error {
 				byName[f.Name] = f.ID
 			}
 		}
+		// an id works too: system field names follow each person's Jira language,
+		// and two fields can share a name
+		for _, f := range fields {
+			if _, taken := byName[f.ID]; !taken {
+				byName[f.ID] = f.ID
+			}
+		}
 		for _, n := range names {
 			if id, ok := byName[n]; ok {
 				e.fieldID[n] = id

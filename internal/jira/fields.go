@@ -189,3 +189,93 @@ func (c *Client) SetField(ctx context.Context, key, id, kind, value string, chos
 	body := map[string]any{"fields": map[string]any{id: v}}
 	return c.do(ctx, http.MethodPut, "/rest/api/3/issue/"+url.PathEscape(key), body, nil)
 }
+
+// FieldAnswers reads what a ticket holds in the given fields (those of the
+// screen it was made with), each as text for reading: options by name,
+// people by name, dates in loc, rich text as the comment box writes it.
+// Empty fields are left out, as an unanswered question of a form is.
+func (c *Client) FieldAnswers(ctx context.Context, key string, fields []CreateField, loc *time.Location) ([]Answer, error) {
+	out := []Answer{}
+	var ids []string
+	for _, f := range fields {
+		if !strings.Contains(f.ID, ".") { // "issuelinks.type" and the like are parts of a field
+			ids = append(ids, f.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var now struct {
+		Fields map[string]json.RawMessage `json:"fields"`
+	}
+	path := "/rest/api/3/issue/" + url.PathEscape(key) + "?fields=" + url.QueryEscape(strings.Join(ids, ","))
+	if err := c.do(ctx, http.MethodGet, path, nil, &now); err != nil {
+		return nil, err
+	}
+	for _, f := range fields {
+		if v := answerText(now.Fields[f.ID], loc); v != "" {
+			out = append(out, Answer{Label: f.Name, Value: v})
+		}
+	}
+	return out, nil
+}
+
+// answerText writes one field's value for reading ("" = empty).
+func answerText(raw json.RawMessage, loc *time.Location) string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		if t, err := ParseTime(s); err == nil && len(s) > 10 {
+			return t.In(loc).Format("2006-01-02 15:04")
+		}
+		return strings.TrimSpace(s)
+	}
+	var n json.Number
+	if json.Unmarshal(raw, &n) == nil {
+		return n.String()
+	}
+	var b bool
+	if json.Unmarshal(raw, &b) == nil {
+		if b {
+			return "예"
+		}
+		return "아니요"
+	}
+	var list []json.RawMessage
+	if json.Unmarshal(raw, &list) == nil {
+		var parts []string
+		for _, item := range list {
+			if v := answerText(item, loc); v != "" {
+				parts = append(parts, v)
+			}
+		}
+		return strings.Join(parts, ", ")
+	}
+	var obj struct {
+		Type        string          `json:"type"` // "doc": rich text
+		Value       string          `json:"value"`
+		Name        string          `json:"name"`
+		DisplayName string          `json:"displayName"`
+		Key         string          `json:"key"`
+		Child       json.RawMessage `json:"child"` // the second level of a cascading choice
+	}
+	if json.Unmarshal(raw, &obj) != nil {
+		return ""
+	}
+	switch {
+	case obj.Type == "doc":
+		return adfText(raw)
+	case obj.Value != "":
+		if c := answerText(obj.Child, loc); c != "" {
+			return obj.Value + " > " + c
+		}
+		return obj.Value
+	case obj.DisplayName != "":
+		return obj.DisplayName
+	case obj.Name != "":
+		return obj.Name
+	}
+	return obj.Key
+}

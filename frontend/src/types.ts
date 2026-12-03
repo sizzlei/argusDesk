@@ -92,6 +92,7 @@ export interface CreateField {
   options?: { id: string; name: string }[];
   default?: string; // a text, option ids apart by commas, a template, or the kind of link offered first
   people?: { id: string; name: string }[]; // who a person field starts with
+  forced?: boolean; // Jira wants it though the settings did not list it for the waybill
 }
 
 /** The waybill for one kind of ticket. */
@@ -101,6 +102,7 @@ export interface CreateForm {
   fields: CreateField[];
   auto: string[]; // fields the app cannot show that Jira fills in by itself
   blocked: string[]; // required fields the app cannot fill in: the ticket has to be made in Jira
+  missing?: string[]; // fields the settings ask for that Jira's create screen does not have
   jiraUrl: string;
 }
 
@@ -262,6 +264,8 @@ export interface TicketDetail {
   files?: TicketFile[];
   forms: TicketForm[];
   formsError: string;
+  fields?: FormAnswer[]; // what was filled in when it was made (projects the team writes in the app)
+  fieldsError?: string;
   remote?: RemoteLink[]; // links outside the site (another site's ticket, a system, a page)
 }
 

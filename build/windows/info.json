@@ -1,12 +1,12 @@
 {
 	"fixed": {
-		"file_version": "1.0.28",
-		"product_version": "1.0.28"
+		"file_version": "1.0.29",
+		"product_version": "1.0.29"
 	},
 	"info": {
 		"0409": {
-			"FileVersion": "1.0.28",
-			"ProductVersion": "1.0.28",
+			"FileVersion": "1.0.29",
+			"ProductVersion": "1.0.29",
 			"CompanyName": "sizzlei",
 			"FileDescription": "Jira service desk as a fulfilment centre",
 			"LegalCopyright": "© 2026 sizzlei",

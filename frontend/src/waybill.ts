@@ -269,10 +269,11 @@ export function openWaybill(backend: Backend, space: SpaceView, me: string, peop
     read = made;
     body.replaceChildren(
       ...made.flatMap(({ field, el }) => [
-        h('label', { for: `wb-${field.id}` }, field.id === 'summary' ? '품목 (제목)' : field.id === 'description' ? '내용' : field.kind === 'links' ? '연결할 티켓' : field.name, field.required ? h('em', { title: '필수' }, ' *') : null),
+        h('label', { for: `wb-${field.id}` }, field.id === 'summary' ? '품목 (제목)' : field.id === 'description' ? '내용' : field.kind === 'links' ? '연결할 티켓' : field.name, field.required ? h('em', { title: '필수' }, ' *') : null, field.forced ? h('span', { class: 'wb-forced', title: '설정의 fields에 없지만 Jira가 필수로 요구해서 받습니다' }, 'Jira 필수') : null),
         el,
       ]),
       form.auto.length ? h('p', { class: 'quiet wb-auto' }, `Jira가 알아서 채우는 항목: ${form.auto.join(', ')}`) : '',
+      form.missing?.length ? h('p', { class: 'wb-missing' }, `설정에 적었지만 Jira 생성 화면에 없는 필드: ${form.missing.join(', ')} (설정 이름이나 Jira 화면을 확인하세요)`) : '',
     );
     send.disabled = false;
     (body.querySelector('input, textarea, select') as HTMLElement | null)?.focus();

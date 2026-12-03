@@ -904,8 +904,14 @@ function renderDetail(w: Win, backend: Backend) {
     );
   });
   const hasDescription = d.descriptionHtml.trim() !== '';
+  // what was filled in when it was made: the fields of its create screen (no service desk form)
+  const made = d.fields?.length
+    ? h('section', { class: 'form' }, h('h3', {}, '요청 항목'), h('dl', {}, ...d.fields.map((a) => answer(a.label, a.value))))
+    : null;
   fill(
     host,
+    made,
+    d.fieldsError ? h('p', { class: 'error' }, `요청 항목을 불러오지 못했습니다: ${d.fieldsError}`) : null,
     ...forms,
     d.formsError ? h('p', { class: 'error' }, `양식을 불러오지 못했습니다: ${d.formsError}`) : null,
     // A ticket with forms and no description does not need an empty heading.

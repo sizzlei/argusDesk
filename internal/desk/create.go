@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/sizzlei/argusDesk/internal/config"
 	"sort"
 	"strings"
 	"sync"
@@ -26,6 +27,9 @@ type CreateForm struct {
 	// Blocked names required fields the app cannot fill in. With any, the
 	// ticket has to be made in Jira: JiraURL is the page for it.
 	Blocked []string `json:"blocked"`
+	// Missing names fields the settings ask for that Jira's create screen
+	// for this kind does not have: they cannot be filled in when it is made.
+	Missing []string `json:"missing"`
 	JiraURL string   `json:"jiraUrl"`
 }
 
@@ -82,7 +86,12 @@ func (a *App) createMetaFor(ctx context.Context, spaceID, typeName string) (*cre
 	if err != nil {
 		return nil, "", err
 	}
-	m = &createMeta{typeID: typeID, assign: assign, at: time.Now(), form: &CreateForm{Space: spaceID, Type: typeName, Fields: []jira.CreateField{}, Blocked: []string{}, Auto: []string{}}}
+	m = &createMeta{typeID: typeID, assign: assign, at: time.Now(), form: &CreateForm{Space: spaceID, Type: typeName, Fields: []jira.CreateField{}, Blocked: []string{}, Auto: []string{}, Missing: []string{}}}
+	// The settings may name the fields of this kind: then the waybill asks
+	// for the title, the description and those marked create, in their order.
+	if listed := sp.Types[typeName].Fields; len(listed) > 0 {
+		fields = pickFields(fields, listed, m.form)
+	}
 	// Jira's own form for the kind is what the waybill shows: the title, the
 	// description, the dates (asked for or not, side by side), what must be
 	// filled in, then what may be.
@@ -99,7 +108,9 @@ func (a *App) createMetaFor(ctx context.Context, spaceID, typeName string) (*cre
 		}
 		return 4
 	}
-	sort.SliceStable(fields, func(i, j int) bool { return rank(fields[i]) < rank(fields[j]) })
+	if len(sp.Types[typeName].Fields) == 0 {
+		sort.SliceStable(fields, func(i, j int) bool { return rank(fields[i]) < rank(fields[j]) })
+	}
 	for _, f := range fields {
 		// Several people can only be sent as Jira set them up.
 		fillable := f.Kind != jira.KindOther && (f.Kind != jira.KindUsers || len(f.People) > 0)
@@ -291,4 +302,51 @@ func (a *App) FindPeople(query string) ([]jira.Person, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	return c.FindPeople(ctx, query)
+}
+
+// pickFields keeps, of Jira's create screen, the title, the description and
+// the fields the settings mark create, in the settings' order (required there
+// makes them required here). A field Jira requires that the settings left
+// out is kept too, marked Forced, or the ticket could not be made. Fields the
+// settings name that the screen does not have are noted in form.Missing.
+func pickFields(screen []jira.CreateField, listed []config.TypeField, form *CreateForm) []jira.CreateField {
+	match := func(f jira.CreateField, name string) bool {
+		return f.ID == name || strings.EqualFold(strings.TrimSpace(f.Name), strings.TrimSpace(name))
+	}
+	var out []jira.CreateField
+	used := map[string]bool{}
+	for _, id := range []string{"summary", "description"} {
+		for _, f := range screen {
+			if f.ID == id {
+				out = append(out, f)
+				used[f.ID] = true
+			}
+		}
+	}
+	for _, want := range listed {
+		if !want.Create {
+			continue
+		}
+		found := false
+		for _, f := range screen {
+			if !used[f.ID] && match(f, want.Name) {
+				f.Required = f.Required || want.Required
+				out = append(out, f)
+				used[f.ID] = true
+				found = true
+				break
+			}
+		}
+		if !found {
+			form.Missing = append(form.Missing, want.Name)
+		}
+	}
+	for _, f := range screen {
+		if !used[f.ID] && f.Required && !f.HasDefault {
+			f.Forced = true
+			out = append(out, f)
+			used[f.ID] = true
+		}
+	}
+	return out
 }

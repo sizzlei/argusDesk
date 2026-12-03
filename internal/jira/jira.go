@@ -406,6 +406,11 @@ type Detail struct {
 	// ticket, another service desk's system, a page. Read with the rest;
 	// a failure to read them leaves the list empty.
 	Remote []RemoteLink `json:"remote"`
+	// Fields are what was filled in when the ticket was made, in a project
+	// whose tickets the team writes (the fields of its create screen): those
+	// tickets have no service desk form to show them. Set by the app.
+	Fields      []Answer `json:"fields"`
+	FieldsError string   `json:"fieldsError"` // why they could not be read ("" = fine)
 }
 
 // RemoteLink is a link from a ticket to something outside the site.

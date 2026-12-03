@@ -3,6 +3,7 @@ package jira
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -68,5 +69,31 @@ func TestEditFieldsAndSetField(t *testing.T) {
 	}
 	if v, has := put["fields"].(map[string]any)["customfield_1"]; !has || v != nil {
 		t.Errorf("clearing sent = %v", put)
+	}
+}
+
+func TestFieldAnswers(t *testing.T) {
+	loc, _ := time.LoadLocation("Asia/Seoul")
+	c := server(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/rest/api/3/issue/INT-1" || r.URL.Query().Get("fields") != "customfield_1,customfield_2,customfield_3,customfield_4,customfield_5,duedate,customfield_6" {
+			t.Errorf("unexpected %s", r.URL)
+		}
+		io.WriteString(w, `{"fields":{
+		 "customfield_1":{"value":"운영","child":{"value":"주문"}},
+		 "customfield_2":[{"value":"order_db"},{"value":"member_db"}],
+		 "customfield_3":"2026-12-04T14:00:00.000+0900",
+		 "customfield_4":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"사유입니다"}]}]},
+		 "customfield_5":null,
+		 "duedate":"2026-12-05",
+		 "customfield_6":{"accountId":"u2","displayName":"이도윤"}}}`)
+	})
+	fields := []CreateField{{ID: "customfield_1", Name: "환경"}, {ID: "customfield_2", Name: "대상 DB"}, {ID: "customfield_3", Name: "희망 일시"}, {ID: "customfield_4", Name: "사유"}, {ID: "customfield_5", Name: "비어 있음"}, {ID: "duedate", Name: "기한"}, {ID: "customfield_6", Name: "검토자"}, {ID: "issuelinks.type", Name: "연결 종류"}}
+	got, err := c.FieldAnswers(context.Background(), "INT-1", fields, loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Answer{{"환경", "운영 > 주문"}, {"대상 DB", "order_db, member_db"}, {"희망 일시", "2026-12-04 14:00"}, {"사유", "사유입니다"}, {"기한", "2026-12-05"}, {"검토자", "이도윤"}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("got  %v\nwant %v", got, want)
 	}
 }

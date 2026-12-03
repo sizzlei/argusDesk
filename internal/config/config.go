@@ -184,6 +184,18 @@ type Type struct {
 	Unscheduled *Unscheduled `yaml:"unscheduled"`
 	DeployField string       `yaml:"deploy_field"` // when it goes to production: "duedate" or a field name ("" = the floor's)
 	TargetField string       `yaml:"target_field"` // the databases it works on: a field name ("" = the floor's)
+	// Fields are the fields of this kind the team looks at: shown in the
+	// ticket's window in this order ("요청 항목"), and, marked create, asked
+	// for on the waybill. Without them the waybill follows Jira's create
+	// screen and the window shows no extra fields.
+	Fields []TypeField `yaml:"fields"`
+}
+
+// TypeField is one field a kind of ticket shows.
+type TypeField struct {
+	Name     string `yaml:"name"`     // the field's name in Jira (or its id: "duedate", "customfield_10001")
+	Create   bool   `yaml:"create"`   // asked for on the waybill
+	Required bool   `yaml:"required"` // must be filled in on the waybill (implies create)
 }
 
 // Unscheduled marks boxes that have no date yet: they are not aged.
@@ -271,6 +283,9 @@ func (c *Config) FieldNames() []string {
 			add(t.StaleField)
 			add(t.DeployField)
 			add(t.TargetField)
+			for _, f := range t.Fields {
+				add(f.Name)
+			}
 			if t.Unscheduled != nil {
 				add(t.Unscheduled.UnlessChecked)
 			}
@@ -472,6 +487,22 @@ func (c *Config) check() error {
 			if t.Unscheduled != nil && t.Unscheduled.Label == "" {
 				t.Unscheduled.Label = "일정 미정"
 				s.Types[name] = t
+			}
+			seen := map[string]bool{}
+			for i, f := range t.Fields {
+				switch n := strings.TrimSpace(f.Name); {
+				case n == "":
+					bad("%s.fields[%d]: name이 필요합니다", tat, i)
+				case seen[strings.ToLower(n)]:
+					bad("%s.fields[%d]: %q 이(가) 두 번 적혔습니다", tat, i, n)
+				case n == "summary" || n == "description":
+					bad("%s.fields[%d]: 제목·설명은 늘 나오므로 적지 않습니다", tat, i)
+				default:
+					seen[strings.ToLower(n)] = true
+				}
+				if f.Required && !f.Create {
+					t.Fields[i].Create = true // must be filled in on the waybill: so it is asked for there
+				}
 			}
 		}
 	}

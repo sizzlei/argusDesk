@@ -85,6 +85,10 @@ spaces:
         workflow: simple
         tag: gray
         stale_field: 작업 완료 요청일시
+        # fields:                  # 선택: 송장에서 받을 필드와 티켓 창 "요청 항목"에 보일 필드 (서비스데스크 양식이 없는 프로젝트용)
+        #   - { name: 작업 대상, required: true }   # 송장에서 받고 꼭 채움
+        #   - { name: 작업 사유, create: true }     # 송장에서 받음
+        #   - { name: 검토 결과 }                   # 티켓 창에만 보임
 
 # 아래는 모두 선택 사항입니다.
 #

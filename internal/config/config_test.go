@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -110,5 +112,31 @@ func TestWeekStart(t *testing.T) {
 	c.WeekStart = "someday"
 	if err := c.check(); err == nil || !strings.Contains(err.Error(), "week_start") {
 		t.Errorf("an unknown day: %v", err)
+	}
+}
+
+func TestTypeFields(t *testing.T) {
+	example, err := os.ReadFile("../../config/example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := func(fields string) string {
+		return strings.Replace(string(example), "      \"[REQ] 기타\":\n        workflow: simple", "      \"[REQ] 기타\":\n        workflow: simple\n        fields:\n"+fields, 1)
+	}
+	c, err := Parse([]byte(base("          - { name: 대상 DB, required: true }\n          - { name: 작업 사유, create: true }\n          - { name: 검토 결과 }\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := c.Spaces[0].Types["[REQ] 기타"].Fields
+	if len(f) != 3 || !f[0].Create || !f[1].Create || f[2].Create {
+		t.Fatalf("fields: %+v", f)
+	}
+	if !slices.Contains(c.FieldNames(), "검토 결과") {
+		t.Error("a shown field is not looked up")
+	}
+	for _, bad := range []string{"          - { name: \"\" }\n", "          - { name: A }\n          - { name: a }\n", "          - { name: summary }\n"} {
+		if _, err := Parse([]byte(base(bad))); err == nil {
+			t.Errorf("accepted: %q", bad)
+		}
 	}
 }

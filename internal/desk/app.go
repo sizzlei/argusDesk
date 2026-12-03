@@ -282,7 +282,59 @@ func (a *App) TicketDetail(key string) (*jira.Detail, error) {
 	for i := range d.Comments {
 		d.Comments[i].Mine = me != nil && d.Comments[i].AuthorID != "" && d.Comments[i].AuthorID == me.AccountID
 	}
+	d.Fields = []jira.Answer{}
+	fields, err := a.madeWith(ctx, client, key)
+	if fields != nil {
+		d.Fields = fields
+	}
+	if err != nil {
+		d.FieldsError = err.Error()
+	}
 	return d, nil
+}
+
+// madeWith reads the fields the settings list for a ticket's kind (fields:),
+// in their order, for its window ("요청 항목"). Nothing when the kind lists
+// none. Fields Jira does not know are named in the error, the rest still shown.
+func (a *App) madeWith(ctx context.Context, client *jira.Client, key string) ([]jira.Answer, error) {
+	a.mu.Lock()
+	cfg, engine := a.cfg, a.engine
+	a.mu.Unlock()
+	if cfg == nil || engine == nil {
+		return []jira.Answer{}, nil
+	}
+	var box *model.Box
+	if snap := engine.Last(); snap != nil {
+		for i := range snap.Boxes {
+			if snap.Boxes[i].Key == key {
+				box = &snap.Boxes[i]
+			}
+		}
+	}
+	if box == nil {
+		return []jira.Answer{}, nil
+	}
+	sp := cfg.Space(box.Space)
+	if sp == nil || len(sp.Types[box.Type].Fields) == 0 {
+		return []jira.Answer{}, nil
+	}
+	var fields []jira.CreateField
+	var unknown []string
+	for _, f := range sp.Types[box.Type].Fields {
+		if id := engine.FieldID(f.Name); id != "" {
+			fields = append(fields, jira.CreateField{ID: id, Name: f.Name})
+		} else {
+			unknown = append(unknown, f.Name)
+		}
+	}
+	got, err := client.FieldAnswers(ctx, key, fields, cfg.Location())
+	if err != nil {
+		return nil, err
+	}
+	if len(unknown) > 0 {
+		return got, fmt.Errorf("Jira에 없는 필드입니다: %s", strings.Join(unknown, ", "))
+	}
+	return got, nil
 }
 
 // ---- working on a ticket ----------------------------------------------------

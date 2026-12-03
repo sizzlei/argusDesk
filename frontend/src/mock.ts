@@ -556,7 +556,7 @@ export function mockBackend(): Backend {
         remote: b?.links?.length ? [{ title: '인프라팀 변경 요청 #88', url: 'https://infra.example.com/requests/88', relation: '관련', app: '인프라 데스크', resolved: false }] : [],
         attachments: b?.space === 'internal' ? (attached.get(key)?.length ?? 0) : 1,
         files: b?.space === 'internal' ? (attached.get(key) ?? []) : [{ id: 'f0', name: '요청서.pdf', size: 184320, mime: 'application/pdf', author: b?.reporter ?? '', created: new Date(now - 3 * HOUR).toISOString(), url: '' }],
-        forms: [
+        forms: b?.space === 'internal' ? [] : [
           {
             name: '스키마 변경 요청서',
             submitted: true,
@@ -572,6 +572,21 @@ export function mockBackend(): Backend {
           },
         ],
         formsError: '',
+        // internal tickets have no service desk form: the create-screen fields the settings list come back instead
+        fields: b?.space === 'internal'
+          ? b.type === types2[1][0]
+            ? [
+                { label: '작업 구분', value: '정기 점검' },
+                { label: '작업 대상', value: 'sample-cluster-01' },
+                { label: '작업 예상 시작 일시', value: '2026-12-08 22:00' },
+                { label: '작업 내용', value: '- 목표 데이터 : 대상 1,200건\n- 목표 시간 : 22시부터 23시 사이' },
+              ]
+            : [
+                { label: '내부 작업 구분', value: '운영' },
+                { label: '기한', value: '2026-12-10' },
+                { label: '내부 작업 내용', value: '백업 보관 주기를 점검하고 정리합니다.' },
+              ]
+          : undefined,
       };
     },
     ticketActions: async (key) => {
@@ -685,7 +700,10 @@ export function mockBackend(): Backend {
             ];
       const fields = [...head, ...own.filter((f) => f.required), ...tail.filter((f) => f.required), ...own.filter((f) => !f.required), ...tail.filter((f) => !f.required)];
       const blocked = type === types2[2][0] ? ['연관 자산'] : [];
-      return { space, type, fields: blocked.length ? [] : fields, auto: [], blocked, jiraUrl: 'https://example.atlassian.net/secure/CreateIssue.jspa' };
+      // the plan type shows a settings list that left out a Jira-required field and named one Jira does not have
+      if (type === types2[1][0]) for (const f of fields) if (f.id === 'cf-watch') f.forced = true;
+      const missing = type === types2[1][0] ? ['검토 결과'] : [];
+      return { space, type, fields: blocked.length ? [] : fields, missing, auto: [], blocked, jiraUrl: 'https://example.atlassian.net/secure/CreateIssue.jspa' };
     },
     createTicket: async (_space, type, values, assignee) => {
       await pause();

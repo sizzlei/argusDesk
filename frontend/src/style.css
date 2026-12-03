@@ -5589,3 +5589,20 @@ dialog.find-person .people button {
 .links button .cat-done {
   color: #1d6b48;
 }
+
+/* fields the settings did not list but Jira requires, and listed ones Jira's screen lacks */
+.wb-forced {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #fff4e3;
+  color: #8a5300;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.wb-missing {
+  margin: 6px 0 0;
+  color: #8a5300;
+  font-size: 12px;
+}

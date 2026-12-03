@@ -59,6 +59,9 @@ type CreateField struct {
 	Default string `json:"default,omitempty"`
 	// People are the persons a user field starts with.
 	People []Person `json:"people,omitempty"`
+	// Forced: Jira wants it but the settings did not list it for the
+	// waybill; asked for anyway, or the ticket could not be made.
+	Forced bool `json:"forced,omitempty"`
 }
 
 // handled are fields the app sets itself, never shown as form fields.
