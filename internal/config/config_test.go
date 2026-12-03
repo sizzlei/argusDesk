@@ -120,8 +120,14 @@ func TestTypeFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// git on Windows checks the file out with CRLF line ends
+	text := strings.ReplaceAll(string(example), "\r\n", "\n")
+	const at = "      \"[REQ] 기타\":\n        workflow: simple"
+	if !strings.Contains(text, at) {
+		t.Fatal("example.yaml no longer has the [REQ] 기타 type this test adds fields to")
+	}
 	base := func(fields string) string {
-		return strings.Replace(string(example), "      \"[REQ] 기타\":\n        workflow: simple", "      \"[REQ] 기타\":\n        workflow: simple\n        fields:\n"+fields, 1)
+		return strings.Replace(text, "      \"[REQ] 기타\":\n        workflow: simple", "      \"[REQ] 기타\":\n        workflow: simple\n        fields:\n"+fields, 1)
 	}
 	c, err := Parse([]byte(base("          - { name: 대상 DB, required: true }\n          - { name: 작업 사유, create: true }\n          - { name: 검토 결과 }\n")))
 	if err != nil {
