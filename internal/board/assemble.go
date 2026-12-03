@@ -108,6 +108,12 @@ func Assemble(in Input) *model.Snapshot {
 			}
 			b.Deploy = deployOf(sp, typ, *t, in.FieldID)
 			b.Targets = targetsOf(sp, typ, *t, in.FieldID)
+			b.Links = t.Links
+			for _, l := range t.Links {
+				if l.Blocker && l.Category != "done" {
+					b.Blocked = true
+				}
+			}
 			if at, ok := in.Replied[t.Key]; ok {
 				b.Reply = &at
 			}

@@ -402,6 +402,56 @@ type Detail struct {
 	Files           []File    `json:"files"`
 	Forms           []Form    `json:"forms"`
 	FormsError      string    `json:"formsError"` // why the forms could not be read ("" = fine)
+	// Remote are links to things outside this Jira site: another site's
+	// ticket, another service desk's system, a page. Read with the rest;
+	// a failure to read them leaves the list empty.
+	Remote []RemoteLink `json:"remote"`
+}
+
+// RemoteLink is a link from a ticket to something outside the site.
+type RemoteLink struct {
+	Title    string `json:"title"`
+	URL      string `json:"url"`
+	Relation string `json:"relation"` // as written on the link ("" = none)
+	App      string `json:"app"`      // the system it comes from, if it says
+	Resolved *bool  `json:"resolved"` // whether the other end is done, if it says
+}
+
+// RemoteLinks reads a ticket's links to things outside the site. Only web
+// addresses are kept (http and https).
+func (c *Client) RemoteLinks(ctx context.Context, key string) ([]RemoteLink, error) {
+	var res []struct {
+		Relationship string `json:"relationship"`
+		Application  struct {
+			Name string `json:"name"`
+		} `json:"application"`
+		Object struct {
+			URL    string `json:"url"`
+			Title  string `json:"title"`
+			Status *struct {
+				Resolved *bool `json:"resolved"`
+			} `json:"status"`
+		} `json:"object"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/rest/api/3/issue/"+url.PathEscape(key)+"/remotelink", nil, &res); err != nil {
+		return nil, err
+	}
+	out := []RemoteLink{}
+	for _, r := range res {
+		u, err := url.Parse(r.Object.URL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+			continue
+		}
+		l := RemoteLink{Title: r.Object.Title, URL: r.Object.URL, Relation: r.Relationship, App: r.Application.Name}
+		if l.Title == "" {
+			l.Title = r.Object.URL
+		}
+		if r.Object.Status != nil {
+			l.Resolved = r.Object.Status.Resolved
+		}
+		out = append(out, l)
+	}
+	return out, nil
 }
 
 // Detail reads a ticket's forms, description and comments. It is asked for
@@ -453,7 +503,12 @@ func (c *Client) Detail(ctx context.Context, key string) (*Detail, error) {
 	for _, rc := range res.Rendered.Comment.Comments {
 		body[rc.ID] = rc.Body
 	}
-	d := &Detail{Key: key, DescriptionHTML: res.Rendered.Description, Comments: []Comment{}, Attachments: len(res.Fields.Attachment), Files: []File{}, Forms: []Form{}}
+	d := &Detail{Key: key, DescriptionHTML: res.Rendered.Description, Comments: []Comment{}, Attachments: len(res.Fields.Attachment), Files: []File{}, Forms: []Form{}, Remote: []RemoteLink{}}
+	if remote, err := c.RemoteLinks(ctx, key); err == nil {
+		d.Remote = remote
+	} else if errors.Is(err, ErrUnauthorized) {
+		return nil, err
+	}
 	for _, fa := range res.Fields.Attachment {
 		at, _ := ParseTime(fa.Created)
 		d.Files = append(d.Files, File{ID: fa.ID, Name: fa.Filename, Size: fa.Size, Mime: fa.MimeType, Author: fa.Author.DisplayName, Created: at, URL: c.base + "/rest/api/3/attachment/content/" + url.PathEscape(fa.ID)})

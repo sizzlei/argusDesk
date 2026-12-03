@@ -23,6 +23,21 @@ type Ticket struct {
 	Updated    time.Time
 	Due        string                     // "2026-11-25" or ""
 	Custom     map[string]json.RawMessage // custom fields by field id
+	Links      []Link                     // the tickets it is linked to (issue links)
+}
+
+// Link is a ticket another is linked to in Jira, as the one holding it sees
+// it: "is blocked by DT-12". The other ticket may be in another project or
+// another service desk; its status is told by Jira's category, which every
+// project shares, as the settings know only their own statuses.
+type Link struct {
+	Key      string `json:"key"`
+	Summary  string `json:"summary"`
+	Status   string `json:"status"`
+	Category string `json:"category"` // "new" | "indeterminate" | "done" (Jira's status category)
+	Relation string `json:"relation"` // how this ticket stands to it, as Jira words it: "is blocked by", "relates to"
+	Blocker  bool   `json:"blocker"`  // it blocks this ticket
+	Type     string `json:"type"`     // its issue type
 }
 
 // PathStep is one cell of the route printed on a box's waybill.
@@ -55,6 +70,8 @@ type Box struct {
 	Reply      *time.Time `json:"reply,omitempty"`     // the requester wrote last, at this time: an answer is due
 	Urgent     bool       `json:"urgent,omitempty"`    // its priority is one the settings call urgent
 	Deploy     string     `json:"deploy,omitempty"`    // when it goes to production: a date ("2026-11-27") or a date-time, as Jira has it
+	Links      []Link     `json:"links,omitempty"`     // the tickets it is linked to, in any project
+	Blocked    bool       `json:"blocked,omitempty"`   // a linked ticket that blocks it is not done yet
 	Targets    []string   `json:"targets,omitempty"`   // the databases it works on, as the settings' target field names them
 	EnteredAt  *time.Time `json:"enteredAt,omitempty"` // when it entered its zone
 	StaleFrom  *time.Time `json:"staleFrom,omitempty"` // what the age is counted from

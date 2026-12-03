@@ -104,6 +104,10 @@ func TestDetail(t *testing.T) {
 		case strings.HasPrefix(r.URL.Path, "/jira/forms/"):
 			http.Error(w, "forms are off", http.StatusForbidden)
 			return
+		case r.URL.Path == "/rest/api/3/issue/A-1/remotelink":
+			io.WriteString(w, `[{"relationship":"관련","application":{"name":"보안 데스크"},"object":{"url":"https://other.example/browse/SEC-1","title":"SEC-1 보안 검토","status":{"resolved":false}}},
+			 {"object":{"url":"javascript:alert(1)","title":"나쁜 것"}}]`)
+			return
 		case r.URL.Path != "/rest/api/3/issue/A-1" || r.URL.Query().Get("expand") != "renderedFields":
 			t.Errorf("%s ? %s", r.URL.Path, r.URL.RawQuery)
 		}
@@ -130,6 +134,10 @@ func TestDetail(t *testing.T) {
 	if c0, c1 := d.Comments[0], d.Comments[1]; c0.Author != "김하늘" || c0.BodyHTML != "<p>첫 댓글</p>" || c0.Internal ||
 		!c1.Internal || c1.Created.Format("15:04") != "10:00" {
 		t.Errorf("comments: %+v", d.Comments)
+	}
+	// links outside the site: web addresses only
+	if len(d.Remote) != 1 || d.Remote[0].Title != "SEC-1 보안 검토" || d.Remote[0].App != "보안 데스크" || d.Remote[0].Resolved == nil || *d.Remote[0].Resolved {
+		t.Errorf("remote: %+v", d.Remote)
 	}
 }
 

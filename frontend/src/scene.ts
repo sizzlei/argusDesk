@@ -88,6 +88,7 @@ export class Scene {
   private dustAt = new Map<string, { x: number; y: number; g: Graphics; tag: Container }>(); // where each monster of this floor stands
   private carry: { sp: Sprite; x: number; y: number; on: boolean } | null = null; // a box being dragged
   private dropMark = new Graphics(); // the room or lane a dragged box would land in
+  private linkLines = new Graphics(); // dashes from the chosen box to the boxes it is linked to
   private space = 0;
   private snap: Snapshot | null = null;
   private spot = ''; // the teammate whose boxes are lit
@@ -152,7 +153,7 @@ export class Scene {
       resolution: Math.min(2, window.devicePixelRatio || 1),
     });
     this.host.appendChild(this.app.canvas);
-    this.world.addChild(this.ground, this.dropMark, this.things, this.lampLayer, this.shows, this.signs);
+    this.world.addChild(this.ground, this.dropMark, this.linkLines, this.things, this.lampLayer, this.shows, this.signs);
     // The building is drawn as one render group: moving, panning and blinking (transforms, tint,
     // alpha) then cost no rebuild of what is drawn; only a shape drawn anew does.
     this.world.enableRenderGroup();
@@ -1519,6 +1520,30 @@ export class Scene {
       sp.body.addChild(badge);
       sp.badge = badge;
     }
+    // Linked tickets: a chain and how many by the box's foot; "차단" while a linked one blocks it.
+    sp.chain?.destroy(GONE);
+    sp.chain = undefined;
+    if (b.links?.length) {
+      const c = new Container();
+      const g = new Graphics();
+      if (b.blocked) {
+        const t = label('차단', 9.5, 0xffffff, '700');
+        g.roundRect(0, 0, t.width + 8, 14, 7).fill(0xd93025);
+        t.position.set(4, (14 - t.height) / 2);
+        c.addChild(g, t);
+      } else {
+        const t = label(String(b.links.length), 9.5, INK, '700');
+        g.roundRect(0, 0, t.width + 22, 14, 7).fill(0xffffff).stroke({ width: 1, color: 0xb8c0cc });
+        // two links of a chain
+        g.roundRect(4, 4.5, 7, 5, 2.5).stroke({ width: 1.4, color: 0x5b6577 });
+        g.roundRect(8, 4.5, 7, 5, 2.5).stroke({ width: 1.4, color: 0x5b6577 });
+        t.position.set(17, (14 - t.height) / 2);
+        c.addChild(g, t);
+      }
+      c.position.set(-BOX - 14, -12);
+      sp.body.addChild(c);
+      sp.chain = c;
+    }
     // An urgent box carries a turning red light on its lid.
     if (b.urgent && !sp.beacon) {
       sp.beacon = makeBeacon();
@@ -1644,8 +1669,33 @@ export class Scene {
     this.reveal();
   }
 
+  /** Dashes from the chosen box to each box it is linked to on this floor (they may be moving). */
+  private drawLinks() {
+    const g = this.linkLines;
+    g.clear();
+    const from = this.sprites.get(this.selected);
+    const keys = from?.box.links?.map((l) => l.key) ?? [];
+    if (!from || !keys.length) return;
+    for (const key of keys) {
+      const to = this.sprites.get(key);
+      if (!to || to.leaving) continue;
+      const blocker = from.box.links!.find((l) => l.key === key)?.blocker;
+      const [x1, y1, x2, y2] = [from.root.x, from.root.y - BOX_H / 2, to.root.x, to.root.y - BOX_H / 2];
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      const step = 9;
+      for (let d = 0; d < len; d += step * 2) {
+        const a = d / len;
+        const b = Math.min(1, (d + step) / len);
+        g.moveTo(x1 + (x2 - x1) * a, y1 + (y2 - y1) * a).lineTo(x1 + (x2 - x1) * b, y1 + (y2 - y1) * b);
+      }
+      g.stroke({ width: 2, color: blocker ? 0xd93025 : ACCENT, alpha: 0.8 });
+      g.circle(x2, y2, 4).fill({ color: blocker ? 0xd93025 : ACCENT, alpha: 0.8 });
+    }
+  }
+
   private animate(ms: number) {
     this.drawSky(ms);
+    this.drawLinks();
     const k = 1 - Math.pow(0.002, ms / 1000); // frame-rate independent easing
     const slide = (this.pushTo - this.push) * k;
     this.world.x += slide;

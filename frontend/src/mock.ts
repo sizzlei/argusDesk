@@ -296,6 +296,20 @@ export function mockBackend(): Backend {
   });
   const today = boxes.filter((b) => b.deploy && new Date(b.deploy).toDateString() === new Date(now).toDateString() && b.zone !== 'dock');
   if (today.length >= 2) today[1].targets = [...(today[1].targets ?? []), today[0].targets![0]];
+  // linked tickets: one blocked by another desk's ticket, a pair inside the centre, one done
+  {
+    const open = boxes.filter((b) => b.space === boxes[0].space && b.zone !== 'dock');
+    const st = (b: Box) => ({ key: b.key, summary: b.summary, status: b.status, category: 'indeterminate', type: b.type });
+    if (open.length > 6) {
+      open[2].links = [
+        { key: 'SEC-412', summary: '개인정보 컬럼 포함 DDL 보안 검토', status: '검토 중', category: 'indeterminate', relation: 'is blocked by', blocker: true, type: '보안 검토' },
+        { ...st(open[5]), relation: 'relates to', blocker: false },
+      ];
+      open[2].blocked = true;
+      open[5].links = [{ ...st(open[2]), relation: 'relates to', blocker: false }];
+      open[6].links = [{ key: 'INFRA-88', summary: '스테이지 RDS 파라미터 변경', status: '완료', category: 'done', relation: 'is blocked by', blocker: true, type: '작업' }];
+    }
+  }
   // a few requesters who answered and wait for the team to reply
   boxes.filter((b) => b.zone === 'review' || b.zone === 'work').filter((_, i) => i % 5 === 1).forEach((b) => (b.reply = new Date(now - 50 * 60000).toISOString()));
   let listeners: ((ev: BoardEvent) => void)[] = [];
@@ -539,6 +553,7 @@ export function mockBackend(): Backend {
 <table><tr><th>항목</th><th>값</th></tr><tr><td>예상 행 수</td><td>1,200만</td></tr><tr><td>희망 시간</td><td>업무 시간 외</td></tr></table>
 <p onclick="alert(1)">참고 문서: <a href="https://example.com/doc">설계 문서</a> <img src="x" alt="구성도"></p><script>alert(1)</script>`,
         comments: thread(key).map((c) => ({ ...c })),
+        remote: b?.links?.length ? [{ title: '인프라팀 변경 요청 #88', url: 'https://infra.example.com/requests/88', relation: '관련', app: '인프라 데스크', resolved: false }] : [],
         attachments: b?.space === 'internal' ? (attached.get(key)?.length ?? 0) : 1,
         files: b?.space === 'internal' ? (attached.get(key) ?? []) : [{ id: 'f0', name: '요청서.pdf', size: 184320, mime: 'application/pdf', author: b?.reporter ?? '', created: new Date(now - 3 * HOUR).toISOString(), url: '' }],
         forms: [

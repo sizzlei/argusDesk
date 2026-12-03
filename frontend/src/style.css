@@ -5487,3 +5487,105 @@ dialog.find-person .people button {
 .comments .c-edit .act-row .emoji-btn {
   margin-right: auto;
 }
+
+/* ---- linked tickets ---- */
+.tw-pills .pill.blocked {
+  border-color: #d93025;
+  background: #d93025;
+  color: #fff;
+  font-weight: 700;
+}
+
+.links {
+  margin: 12px 0;
+}
+
+.links h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+.links h3 .n {
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--line);
+  font-size: 11px;
+}
+
+.links .rel {
+  margin: 6px 0 3px;
+  color: var(--quiet);
+  font-size: 11px;
+}
+
+.links ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.links button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.links button:hover {
+  border-color: var(--accent);
+}
+
+.links button.blocking {
+  border-color: #d93025;
+  background: #fff4f3;
+}
+
+.links button.done .sum {
+  color: var(--quiet);
+  text-decoration: line-through;
+}
+
+.links button .sum {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.links button .ext {
+  padding: 0 5px;
+  border: 1px solid #c7b9ea;
+  border-radius: 4px;
+  color: #4b3596;
+  font-size: 10px;
+}
+
+.links button .cat {
+  flex: none;
+  color: var(--quiet);
+  font-size: 11px;
+}
+
+.links button .cat-indeterminate {
+  color: #3b5bdb;
+}
+
+.links button .cat-done {
+  color: #1d6b48;
+}

@@ -200,7 +200,7 @@ func (e *Engine) Refresh(ctx context.Context) (*model.Snapshot, []model.Change, 
 	if err := e.prepare(ctx); err != nil {
 		return nil, nil, err
 	}
-	fields := []string{"summary", "status", "issuetype", "priority", "assignee", "reporter", "created", "updated", "duedate"}
+	fields := []string{"summary", "status", "issuetype", "priority", "assignee", "reporter", "created", "updated", "duedate", "issuelinks"}
 	for _, id := range e.fieldID {
 		fields = append(fields, id)
 	}
@@ -469,6 +469,7 @@ func toTicket(is jira.Issue) model.Ticket {
 	t.AssigneeID, t.Assignee = named.AccountID, named.DisplayName
 	obj("reporter")
 	t.Reporter, t.ReporterID = named.DisplayName, named.AccountID
+	t.Links = linksOf(is.Fields["issuelinks"])
 
 	for id, raw := range is.Fields {
 		if strings.HasPrefix(id, "customfield_") {
@@ -476,4 +477,61 @@ func toTicket(is jira.Issue) model.Ticket {
 		}
 	}
 	return t
+}
+
+// linksOf reads a ticket's issue links. Jira words each from both ends
+// ("blocks" / "is blocked by"); the end facing this ticket is kept. Links to
+// tickets the user may not see are not sent by Jira at all.
+func linksOf(raw json.RawMessage) []model.Link {
+	var list []struct {
+		Type struct {
+			Name    string `json:"name"`
+			Inward  string `json:"inward"`
+			Outward string `json:"outward"`
+		} `json:"type"`
+		Inward  *linked `json:"inwardIssue"`
+		Outward *linked `json:"outwardIssue"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &list) != nil {
+		return nil
+	}
+	var out []model.Link
+	for _, l := range list {
+		other, relation := l.Outward, l.Type.Outward
+		if l.Inward != nil {
+			// the other ticket is at the inward end: this one "is blocked by" it
+			other, relation = l.Inward, l.Type.Inward
+		}
+		if other == nil || other.Key == "" {
+			continue
+		}
+		blocks := strings.EqualFold(l.Type.Name, "Blocks") || strings.Contains(strings.ToLower(l.Type.Inward), "blocked") || strings.Contains(l.Type.Inward, "차단")
+		out = append(out, model.Link{
+			Key:      other.Key,
+			Summary:  other.Fields.Summary,
+			Status:   other.Fields.Status.Name,
+			Category: other.Fields.Status.Category.Key,
+			Relation: relation,
+			Blocker:  blocks && l.Inward != nil,
+			Type:     other.Fields.Type.Name,
+		})
+	}
+	return out
+}
+
+// linked is the other end of an issue link, as Jira sends it.
+type linked struct {
+	Key    string `json:"key"`
+	Fields struct {
+		Summary string `json:"summary"`
+		Status  struct {
+			Name     string `json:"name"`
+			Category struct {
+				Key string `json:"key"`
+			} `json:"statusCategory"`
+		} `json:"status"`
+		Type struct {
+			Name string `json:"name"`
+		} `json:"issuetype"`
+	} `json:"fields"`
 }

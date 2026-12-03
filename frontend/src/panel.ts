@@ -913,6 +913,7 @@ function renderDetail(w: Win, backend: Backend) {
     hasDescription ? rich(d.descriptionHtml, backend) : forms.length === 0 ? h('p', { class: 'quiet' }, '설명이 없습니다.') : null,
     ...files(w, d, backend),
   );
+  paintRemote(w, d, backend);
   if (!w.talkEl) return;
   fill(
     w.talkEl,
@@ -1128,6 +1129,7 @@ function draw(w: Win, snap: Snapshot, backend: Backend) {
           ),
         )
       : null,
+    linksList(b, snap, backend),
     relatedList(b, snap),
     w.detailEl,
   );
@@ -1159,6 +1161,11 @@ function pills(b: Box, zone: string | undefined, clashes: ReturnType<typeof same
     b.reply ? h('span', { class: 'pill reply', title: dateTime(b.reply) }, '요청자 답변') : null,
     at ? h('span', { class: 'pill deploy', title: '운영 배포 일시' }, `배포 ${at}`) : null,
     clashes.length ? h('span', { class: 'pill samedb', title: `같은 날 같은 DB에 배포: ${clashText(clashes)}` }, `같은 날 같은 DB ${clashes.length}건`) : null,
+    b.blocked
+      ? h('span', { class: 'pill blocked', title: `먼저 끝나야 하는 티켓: ${(b.links ?? []).filter((l) => l.blocker && l.category !== 'done').map((l) => `${l.key} (${l.status})`).join(', ')}` }, '차단됨')
+      : b.links?.length
+        ? h('span', { class: 'pill', title: (b.links ?? []).map((l) => `${l.key} ${l.summary}`).join('\n') }, `연결 ${b.links.length}`)
+        : null,
     route
       ? h(
           'span',
@@ -1179,6 +1186,102 @@ export interface TicketHooks {
 }
 
 let opener: ((key: string) => void) | undefined;
+
+/** How Jira's link words read here; anything else is shown as Jira words it. */
+const RELATION: Record<string, string> = {
+  'is blocked by': '막힘 (선행 필요)',
+  blocks: '막고 있음',
+  'relates to': '관련',
+  clones: '복제함',
+  'is cloned by': '복제됨',
+  duplicates: '중복',
+  'is duplicated by': '중복됨',
+  causes: '원인',
+  'is caused by': '원인 티켓',
+};
+const CATEGORY: Record<string, string> = { new: '할 일', indeterminate: '진행 중', done: '완료' };
+
+/**
+ * The tickets this one is linked to, by how they stand to it: those in the
+ * centre open their window, those elsewhere (another project or service
+ * desk) open in Jira. Links outside the site are filled in with the detail.
+ */
+function linksList(b: Box, snap: Snapshot, backend: Backend) {
+  const links = b.links ?? [];
+  const inCentre = new Set(snap.boxes.map((x) => x.key));
+  const groups = new Map<string, NonNullable<Box['links']>>();
+  // blockers first, then by how Jira words the link
+  for (const l of [...links].sort((x, y) => Number(y.blocker) - Number(x.blocker))) groups.set(l.relation, [...(groups.get(l.relation) ?? []), l]);
+  const browse = (key: string) => b.url.replace(/[^/]+$/, encodeURIComponent(key));
+  return h(
+    'div',
+    { class: 'links', hidden: !links.length || undefined },
+    h('h3', {}, '연결된 티켓', h('span', { class: 'n' }, String(links.length))),
+    ...[...groups].map(([relation, list]) =>
+      h(
+        'div',
+        { class: 'link-group' },
+        h('p', { class: 'rel' }, RELATION[relation.toLowerCase()] ?? relation),
+        h(
+          'ul',
+          {},
+          ...list.map((l) => {
+            const here = inCentre.has(l.key);
+            const open = l.blocker && l.category !== 'done';
+            return h(
+              'li',
+              {},
+              h(
+                'button',
+                {
+                  type: 'button',
+                  class: `${open ? 'blocking' : ''}${l.category === 'done' ? ' done' : ''}`,
+                  title: here ? `${l.key} 창 열기` : `${l.key} Jira에서 열기`,
+                  onclick: () => (here ? opener?.(l.key) : backend.openUrl(browse(l.key))),
+                },
+                h('b', {}, l.key),
+                here ? null : h('span', { class: 'ext' }, '외부'),
+                h('span', { class: 'sum' }, l.summary),
+                h('span', { class: `cat cat-${l.category}`, title: CATEGORY[l.category] ?? '' }, l.status),
+              ),
+            );
+          }),
+        ),
+      ),
+    ),
+    h('div', { class: 'remote' }),
+  );
+}
+
+/** Links outside the Jira site, read with the ticket's detail, under the linked tickets. */
+function paintRemote(w: Win, d: TicketDetail, backend: Backend) {
+  const host = w.el.querySelector<HTMLElement>('.links .remote');
+  const box = w.el.querySelector<HTMLElement>('.links');
+  if (!host || !box) return;
+  const list = d.remote ?? [];
+  if (!list.length) return void host.replaceChildren();
+  box.hidden = false;
+  host.replaceChildren(
+    h('p', { class: 'rel' }, '외부 링크'),
+    h(
+      'ul',
+      {},
+      ...list.map((r) =>
+        h(
+          'li',
+          {},
+          h(
+            'button',
+            { type: 'button', class: r.resolved ? 'done' : '', title: r.url, onclick: () => backend.openUrl(r.url) },
+            h('span', { class: 'sum' }, r.title),
+            r.app || r.relation ? h('span', { class: 'cat' }, [r.relation, r.app].filter(Boolean).join(' · ')) : null,
+            r.resolved === true ? h('span', { class: 'cat cat-done' }, '완료') : null,
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 /** The other open requests on this ticket's databases, each a way to its window. */
 function relatedList(b: Box, snap: Snapshot) {

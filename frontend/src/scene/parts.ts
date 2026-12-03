@@ -26,6 +26,7 @@ export interface Sprite {
   phase: number; // offsets idle motion so boxes do not move in step
   held?: { x: number; y: number }; // being dragged: where the pointer holds it, in world space
   beacon?: Container; // the light that turns on an urgent box: drawn once; its beam turns by scale
+  chain?: Container; // its linked tickets: a chain and how many, or "차단" while one blocks it
 }
 
 /** One stretch of a box's way: through the air in an arc, or flat along the belt. */

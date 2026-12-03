@@ -497,3 +497,31 @@ func TestArrivedJQL(t *testing.T) {
 		t.Error("a floor without a project has a query")
 	}
 }
+
+// Links are read from the end facing the ticket, other projects included;
+// a blocker counts until Jira's category says it is done.
+func TestLinks(t *testing.T) {
+	raw := json.RawMessage(`[
+	 {"type":{"name":"Blocks","inward":"is blocked by","outward":"blocks"},"inwardIssue":{"key":"SEC-412","fields":{"summary":"보안 검토","status":{"name":"검토 중","statusCategory":{"key":"indeterminate"}},"issuetype":{"name":"작업"}}}},
+	 {"type":{"name":"Blocks","inward":"is blocked by","outward":"blocks"},"outwardIssue":{"key":"REQ-9","fields":{"summary":"후속","status":{"name":"대기","statusCategory":{"key":"new"}}}}},
+	 {"type":{"name":"Relates","inward":"relates to","outward":"relates to"},"outwardIssue":{"key":"REQ-2","fields":{"summary":"관련","status":{"name":"완료","statusCategory":{"key":"done"}}}}}
+	]`)
+	got := linksOf(raw)
+	if len(got) != 3 || got[0].Key != "SEC-412" || got[0].Relation != "is blocked by" || !got[0].Blocker || got[0].Category != "indeterminate" {
+		t.Fatalf("first: %+v", got)
+	}
+	if got[1].Relation != "blocks" || got[1].Blocker || got[2].Relation != "relates to" || got[2].Blocker {
+		t.Fatalf("others: %+v", got[1:])
+	}
+	cfg := example(t)
+	tk := toTicket(issue("REQ-1", "10002", "검토 중"))
+	tk.Links = got
+	b := Assemble(Input{Config: cfg, Tickets: map[string][]model.Ticket{cfg.Spaces[0].ID: {tk}}, Me: "u1", Now: now})
+	if !b.Boxes[0].Blocked || len(b.Boxes[0].Links) != 3 {
+		t.Fatalf("box: blocked %v, %d links", b.Boxes[0].Blocked, len(b.Boxes[0].Links))
+	}
+	tk.Links[0].Category = "done"
+	if b := Assemble(Input{Config: cfg, Tickets: map[string][]model.Ticket{cfg.Spaces[0].ID: {tk}}, Me: "u1", Now: now}); b.Boxes[0].Blocked {
+		t.Error("a finished blocker still blocks")
+	}
+}

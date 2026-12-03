@@ -29,6 +29,8 @@ export interface Box {
   urgent?: boolean; // its priority is one the settings call urgent
   deploy?: string; // when it goes to production: a date or a date-time, as Jira has it
   targets?: string[]; // the databases it works on (the settings' target_field)
+  links?: TicketLink[]; // the tickets it is linked to in Jira, in any project
+  blocked?: boolean; // a linked ticket that blocks it is not done yet
   enteredAt?: string;
   staleFrom?: string;
   staleRatio: number;
@@ -260,6 +262,7 @@ export interface TicketDetail {
   files?: TicketFile[];
   forms: TicketForm[];
   formsError: string;
+  remote?: RemoteLink[]; // links outside the site (another site's ticket, a system, a page)
 }
 
 /** One move a ticket can make from its current status. */
@@ -366,6 +369,26 @@ export interface WeekFacts {
   to: string; // the day after the last
   arrived: number; // requests created in the week
   finished: { key: string; space: string; type: string; created: string; at: string }[];
+}
+
+/** A ticket another is linked to, as the one holding the link sees it ("is blocked by SEC-412"). */
+export interface TicketLink {
+  key: string;
+  summary: string;
+  status: string;
+  category: 'new' | 'indeterminate' | 'done' | string; // Jira's status category, the same in every project
+  relation: string; // as Jira words it from this side: "is blocked by", "relates to"
+  blocker: boolean; // it blocks this ticket
+  type: string;
+}
+
+/** A link from a ticket to something outside the Jira site. */
+export interface RemoteLink {
+  title: string;
+  url: string;
+  relation: string;
+  app: string;
+  resolved: boolean | null;
 }
 
 /** One of my holidays. */
