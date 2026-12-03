@@ -2,7 +2,7 @@
 
 import type { Backend } from './backend';
 import { sanitize } from './sanitize';
-import type { Box, EditField, Snapshot, TicketActions, TicketDetail } from './types';
+import type { Box, EditField, Snapshot, TicketActions, TicketComment, TicketDetail } from './types';
 import { filesOf, sendFiles, sizeText } from './attach';
 import { mentions, type Who } from './mention';
 import { clashText, related, sameDayClashes } from './targets';
@@ -126,8 +126,9 @@ function paintViewers(w: Win) {
 let top = 20; // z-index of the window in front
 const MAX_WINDOWS = 6;
 
-// The comment or one of its code blocks is being written in.
-const typing = (w: Win) => !!w.commentBox && document.activeElement instanceof HTMLTextAreaElement && w.commentBox.contains(document.activeElement);
+// Something is being written in the window: the comment, one of its code
+// blocks, or a comment being changed.
+const typing = (w: Win) => document.activeElement instanceof HTMLTextAreaElement && w.el.contains(document.activeElement);
 function flush(w: Win) {
   // Later, so a click on a button next to the box lands before the redraw.
   setTimeout(() => {
@@ -930,14 +931,135 @@ function renderDetail(w: Win, backend: Backend) {
                 { class: 'meta' },
                 h('b', {}, c.author),
                 ` · ${dateTime(c.created)}`,
+                c.edited ? h('span', { class: 'quiet', title: '작성 후 수정된 댓글입니다' }, ' · 수정됨') : null,
                 c.internal ? h('span', { class: 'chip' }, '내부 메모') : null,
+                c.mine ? commentTools(w, c, backend) : null,
               ),
-              rich(c.bodyHtml, backend),
+              edits.get(w.key)?.id === c.id ? commentEditor(w, c, backend) : rich(c.bodyHtml, backend),
             ),
           ),
         )
       : h('p', { class: 'quiet' }, '댓글이 없습니다.'),
   );
+}
+
+// ---- changing and taking back my own comments ----
+
+/** A comment being changed, by ticket: kept apart so a redraw does not lose it. */
+const edits = new Map<string, { id: string; text: string; codes: Snippet[]; mentioned: { id: string; name: string }[] }>();
+
+/**
+ * Splits a comment's text into its prose and the code blocks at its end
+ * (``` fences), as the comment box holds them. null when there is prose after
+ * a code block (a block in the middle): that one is changed as plain text.
+ */
+export function splitCode(text: string): { prose: string; codes: Snippet[] } | null {
+  const prose: string[] = [];
+  const codes: Snippet[] = [];
+  let open: Snippet | null = null;
+  let lines: string[] = [];
+  for (const line of text.split('\n')) {
+    const fence = /^\s*```\s*([\w+#-]*)\s*$/.exec(line);
+    if (open) {
+      if (fence && !fence[1]) {
+        open.code = lines.join('\n');
+        codes.push(open);
+        open = null;
+      } else lines.push(line);
+    } else if (fence) {
+      open = { lang: fence[1].toLowerCase(), code: '' };
+      lines = [];
+    } else if (codes.length) {
+      if (line.trim()) return null; // prose after a block
+    } else prose.push(line);
+  }
+  if (open) return null; // a block never closed
+  return { prose: prose.join('\n').trimEnd(), codes };
+}
+
+/** "수정" and "삭제" beside my own comment. */
+function commentTools(w: Win, c: TicketComment, backend: Backend) {
+  const busy = w.busy || undefined;
+  const change = h(
+    'button',
+    {
+      type: 'button',
+      class: 'c-tool',
+      disabled: busy || !c.text || undefined,
+      title: c.text ? '댓글 수정' : '그림·표·링크·제목이 있는 댓글은 Jira에서 수정합니다',
+      onclick: () => {
+        const split = splitCode(c.text);
+        edits.set(w.key, { id: c.id, text: split ? split.prose : c.text, codes: split ? split.codes.map((x) => ({ ...x })) : [], mentioned: c.mentioned });
+        renderDetail(w, backend);
+        w.talkEl?.querySelector<HTMLTextAreaElement>('.c-edit textarea.c-edit-text')?.focus();
+      },
+    },
+    '수정',
+  );
+  const drop = h(
+    'button',
+    {
+      type: 'button',
+      class: 'c-tool danger',
+      disabled: busy,
+      onclick: async () => {
+        if (!(await confirmAction('댓글을 삭제할까요?', `${dateTime(c.created)}에 쓴 댓글을 Jira에서 지웁니다. 되돌릴 수 없습니다.`, '삭제', true))) return;
+        edits.delete(w.key);
+        void act(w, '댓글을 삭제했습니다.', () => backend.deleteComment(w.key, c.id), () => renderDetail(w, backend));
+      },
+    },
+    '삭제',
+  );
+  return h('span', { class: 'c-tools' }, change, drop);
+}
+
+/** The comment being changed: its text and code blocks as in the comment box, and save or cancel. */
+function commentEditor(w: Win, c: TicketComment, backend: Backend) {
+  const e = edits.get(w.key)!;
+  const text = h('textarea', { class: 'c-edit-text', rows: '3', 'aria-label': '댓글 수정' });
+  text.value = e.text;
+  text.addEventListener('input', () => (e.text = text.value));
+  const blocks = h('div', { class: 'code-edits' });
+  const paint = () =>
+    blocks.replaceChildren(
+      ...e.codes.map((x, i) =>
+        codeEditor(x, false, () => {}, () => {
+          e.codes.splice(i, 1);
+          paint();
+        }),
+      ),
+    );
+  paint();
+  const code = h('button', { type: 'button', class: 'code-btn' }, '</> 코드 블록');
+  code.addEventListener('click', () => {
+    e.codes.push({ lang: 'sql', code: '' });
+    paint();
+    blocks.querySelectorAll<HTMLTextAreaElement>('textarea.code-edit')[e.codes.length - 1]?.focus();
+  });
+  const composed = () =>
+    [e.text.trimEnd(), ...e.codes.filter((x) => x.code.trim()).map((x) => '```' + x.lang + '\n' + x.code.replace(/\s+$/, '') + '\n```')].filter(Boolean).join('\n\n');
+  const cancel = h('button', { type: 'button' }, '취소');
+  cancel.addEventListener('click', () => {
+    edits.delete(w.key);
+    renderDetail(w, backend);
+  });
+  const save = h('button', { type: 'button', class: 'primary' }, '저장');
+  save.addEventListener('click', () => {
+    const body = composed().trim();
+    if (!body) return toast('댓글 내용을 입력해 주세요. 지우려면 삭제를 누르세요.', 'error');
+    edits.delete(w.key);
+    void act(w, '댓글을 수정했습니다.', () => backend.editComment(w.key, c.id, body, e.mentioned.filter((p) => body.includes(`@${p.name}`))), () => renderDetail(w, backend));
+  });
+  text.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      ev.stopPropagation(); // the edit goes, not the window
+      cancel.click();
+    }
+  });
+  const box = h('div', { class: 'c-edit comment-box' }, text, blocks, h('div', { class: 'act-row' }, code, emojiButton(() => text), cancel, save));
+  blocks.addEventListener('focusout', () => flush(w));
+  text.addEventListener('blur', () => flush(w));
+  return box;
 }
 
 /** Draws a window's content for its ticket as it is in this snapshot. */

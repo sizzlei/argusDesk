@@ -267,14 +267,22 @@ func (a *App) Snapshot() *model.Snapshot {
 // box is opened. The content is passed to the screen and not kept.
 func (a *App) TicketDetail(key string) (*jira.Detail, error) {
 	a.mu.Lock()
-	client := a.client
+	client, me := a.client, a.me
 	a.mu.Unlock()
 	if client == nil {
 		return nil, errors.New("먼저 로그인해 주세요")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	return client.Detail(ctx, key)
+	d, err := client.Detail(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	// my own comments can be changed and taken back from the app
+	for i := range d.Comments {
+		d.Comments[i].Mine = me != nil && d.Comments[i].AuthorID != "" && d.Comments[i].AuthorID == me.AccountID
+	}
+	return d, nil
 }
 
 // ---- working on a ticket ----------------------------------------------------
@@ -471,6 +479,32 @@ func (a *App) AddComment(key, text, mode string, mentioned []jira.Person) error 
 	}
 	return a.write(key, func(ctx context.Context, c *jira.Client, _ *jira.User) error {
 		return c.AddComment(ctx, key, text, mode, mentioned)
+	})
+}
+
+// EditComment changes one of the user's own comments: its new text as the
+// comment box writes it, and the people mentioned in it. Jira refuses an edit
+// of someone else's comment (or of one's own, without the permission).
+func (a *App) EditComment(key, id, text string, mentioned []jira.Person) error {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return errors.New("댓글 내용을 입력해 주세요. 지우려면 삭제를 누르세요")
+	}
+	return a.write(key, func(ctx context.Context, c *jira.Client, _ *jira.User) error {
+		if err := c.EditComment(ctx, key, id, text, mentioned); err != nil {
+			return fmt.Errorf("댓글을 수정하지 못했습니다: %w", err)
+		}
+		return nil
+	})
+}
+
+// DeleteComment takes one of the user's own comments away for good.
+func (a *App) DeleteComment(key, id string) error {
+	return a.write(key, func(ctx context.Context, c *jira.Client, _ *jira.User) error {
+		if err := c.DeleteComment(ctx, key, id); err != nil {
+			return fmt.Errorf("댓글을 삭제하지 못했습니다: %w", err)
+		}
+		return nil
 	})
 }
 

@@ -277,10 +277,19 @@ func (c *Client) StatusEnteredAt(ctx context.Context, key, statusID string) (at 
 
 // Comment is one comment on a ticket.
 type Comment struct {
+	ID       string    `json:"id"`
 	Author   string    `json:"author"`
+	AuthorID string    `json:"authorId"`
 	Created  time.Time `json:"created"`
+	Edited   bool      `json:"edited"` // changed after it was written
 	BodyHTML string    `json:"bodyHtml"`
 	Internal bool      `json:"internal"` // a service-desk internal note, not shown to the requester
+	// Text is the comment as the comment box writes it, for changing it in
+	// the app; "" when it holds what that text cannot carry back (then it is
+	// changed in Jira). Mentioned are the people it mentions.
+	Text      string   `json:"text"`
+	Mentioned []Person `json:"mentioned"`
+	Mine      bool     `json:"mine"` // written by the signed-in user (set by the app)
 }
 
 // Answer is one filled-in question of a form.
@@ -406,10 +415,13 @@ func (c *Client) Detail(ctx context.Context, key string) (*Detail, error) {
 				Comments []struct {
 					ID     string `json:"id"`
 					Author struct {
+						AccountID   string `json:"accountId"`
 						DisplayName string `json:"displayName"`
 					} `json:"author"`
-					Created   string `json:"created"`
-					JSDPublic *bool  `json:"jsdPublic"`
+					Created   string          `json:"created"`
+					Updated   string          `json:"updated"`
+					JSDPublic *bool           `json:"jsdPublic"`
+					Body      json.RawMessage `json:"body"`
 				} `json:"comments"`
 			} `json:"comment"`
 			Attachment []struct {
@@ -456,11 +468,24 @@ func (c *Client) Detail(ctx context.Context, key string) (*Detail, error) {
 	}
 	for _, fc := range res.Fields.Comment.Comments {
 		at, _ := ParseTime(fc.Created)
+		changed, _ := ParseTime(fc.Updated)
+		text, people, ok := commentText(fc.Body)
+		if !ok {
+			text, people = "", nil
+		}
+		if people == nil {
+			people = []Person{}
+		}
 		d.Comments = append(d.Comments, Comment{
-			Author:   fc.Author.DisplayName,
-			Created:  at,
-			BodyHTML: body[fc.ID],
-			Internal: fc.JSDPublic != nil && !*fc.JSDPublic,
+			ID:        fc.ID,
+			Author:    fc.Author.DisplayName,
+			AuthorID:  fc.Author.AccountID,
+			Created:   at,
+			Edited:    !changed.IsZero() && changed.Sub(at) > time.Minute,
+			BodyHTML:  body[fc.ID],
+			Internal:  fc.JSDPublic != nil && !*fc.JSDPublic,
+			Text:      text,
+			Mentioned: people,
 		})
 	}
 	return d, nil

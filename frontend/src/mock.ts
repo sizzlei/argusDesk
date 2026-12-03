@@ -2,7 +2,7 @@
 // invented; nothing comes from a real Jira.
 
 import type { Backend } from './backend';
-import type { EditField, TicketFile, AppState, Away, Badge, BoardEvent, Box, Change, CreateForm, GameStats, Member, Note, PathStep, ServerFeed, Snapshot, Tally, Vacations, ZoneView } from './types';
+import type { EditField, TicketFile, AppState, Away, Badge, BoardEvent, Box, Change, CreateForm, GameStats, Member, Note, PathStep, ServerFeed, Snapshot, Tally, TicketComment, Vacations, ZoneView } from './types';
 
 // Made-up Argus notices, with times fixed when the page loads.
 const T0 = Math.floor(Date.now() / 3600000) * 3600000; // the same on a reload
@@ -323,7 +323,27 @@ export function mockBackend(): Backend {
   };
 
   let stamp = 0; // makes every change from the panel a new "updated" time
-  const written = new Map<string, { author: string; created: string; bodyHtml: string; internal: boolean }[]>();
+  const written = new Map<string, TicketComment[]>();
+  /** A comment's text drawn as Jira would: ``` fences as code, mentions as names. */
+  const html = (text: string, mentioned: { id: string; name: string }[]) => {
+    const body = document.createElement('div');
+    text.split(/^```.*$/m).forEach((part, i) => {
+      const el = document.createElement(i % 2 ? 'pre' : 'p');
+      el.textContent = i % 2 ? part.replace(/^\n|\n$/g, '') : part.trim();
+      if (el.textContent) body.append(el);
+    });
+    for (const p of mentioned) body.innerHTML = body.innerHTML.split(`@${p.name}`).join(`<a class="user-hover" href="#">@${p.name}</a>`);
+    return body.outerHTML;
+  };
+  /** A ticket's comments: two to start with, one of them mine; then what is written here. */
+  const thread = (key: string) => {
+    if (!written.has(key))
+      written.set(key, [
+        { id: `${key}-1`, author: '박서준', authorId: 'u3', created: new Date(now - 5 * HOUR).toISOString(), edited: false, bodyHtml: '<p>영향 범위 확인 부탁드립니다.</p>', internal: false, text: '영향 범위 확인 부탁드립니다.', mentioned: [], mine: false },
+        { id: `${key}-2`, author: '김하늘', authorId: 'u1', created: new Date(now - 2 * HOUR).toISOString(), edited: false, bodyHtml: '<p>인덱스 크기 추정 후 진행 예정.</p>', internal: true, text: '인덱스 크기 추정 후 진행 예정.', mentioned: [], mine: true },
+      ]);
+    return written.get(key)!;
+  };
   const zoneOfStatus = (id: string) => Object.keys(statusOf).find((z) => statusOf[z][0] === id) ?? '';
   const find = (key: string) => {
     const b = boxes.find((x) => x.key === key);
@@ -518,11 +538,7 @@ export function mockBackend(): Backend {
 <pre>ALTER TABLE sample_order ADD INDEX idx_created_at (created_at);</pre>
 <table><tr><th>항목</th><th>값</th></tr><tr><td>예상 행 수</td><td>1,200만</td></tr><tr><td>희망 시간</td><td>업무 시간 외</td></tr></table>
 <p onclick="alert(1)">참고 문서: <a href="https://example.com/doc">설계 문서</a> <img src="x" alt="구성도"></p><script>alert(1)</script>`,
-        comments: [
-          { author: '박서준', created: new Date(now - 5 * HOUR).toISOString(), bodyHtml: '<p>영향 범위 확인 부탁드립니다.</p>', internal: false },
-          { author: '김하늘', created: new Date(now - 2 * HOUR).toISOString(), bodyHtml: '<p>인덱스 크기 추정 후 진행 예정.</p>', internal: true },
-          ...(written.get(key) ?? []),
-        ],
+        comments: thread(key).map((c) => ({ ...c })),
         attachments: b?.space === 'internal' ? (attached.get(key)?.length ?? 0) : 1,
         files: b?.space === 'internal' ? (attached.get(key) ?? []) : [{ id: 'f0', name: '요청서.pdf', size: 184320, mime: 'application/pdf', author: b?.reporter ?? '', created: new Date(now - 3 * HOUR).toISOString(), url: '' }],
         forms: [
@@ -678,18 +694,26 @@ export function mockBackend(): Backend {
       await pause();
       await pause();
       const b = find(key);
-      // the prototype draws ``` fences as code, as Jira would
-      const body = document.createElement('div');
-      text.split(/^```.*$/m).forEach((part, i) => {
-        const el = document.createElement(i % 2 ? 'pre' : 'p');
-        el.textContent = i % 2 ? part.replace(/^\n|\n$/g, '') : part.trim();
-        if (el.textContent) body.append(el);
-      });
+      thread(key).push({ id: `c${++stamp}`, author: '김하늘', authorId: 'u1', created: new Date(now).toISOString(), edited: false, bodyHtml: html(text, mentioned), internal: mode === 'internal', text, mentioned, mine: true });
       console.info('comment', JSON.stringify(text));
-      for (const p of mentioned) body.innerHTML = body.innerHTML.split(`@${p.name}`).join(`<a class="user-hover" href="#">@${p.name}</a>`);
-      written.set(key, [...(written.get(key) ?? []), { author: '김하늘', created: new Date(now).toISOString(), bodyHtml: body.outerHTML, internal: mode === 'internal' }]);
       b.updated = new Date(now + ++stamp).toISOString();
       if (mode !== 'internal') b.reply = undefined; // answered
+      publish([{ kind: 'updated', key }]);
+    },
+    editComment: async (key, id, text, mentioned) => {
+      await pause();
+      const c = thread(key).find((x) => x.id === id);
+      if (!c || !c.mine) throw new Error('내가 쓴 댓글만 수정할 수 있습니다');
+      Object.assign(c, { text, mentioned, bodyHtml: html(text, mentioned), edited: true });
+      const b = find(key);
+      b.updated = new Date(now + ++stamp).toISOString();
+      publish([{ kind: 'updated', key }]);
+    },
+    deleteComment: async (key, id) => {
+      await pause();
+      written.set(key, thread(key).filter((x) => x.id !== id));
+      const b = find(key);
+      b.updated = new Date(now + ++stamp).toISOString();
       publish([{ kind: 'updated', key }]);
     },
     openUrl: (url) => console.info('open', url),

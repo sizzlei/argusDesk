@@ -240,6 +240,19 @@ func (c *Client) AddComment(ctx context.Context, key, text, mode string, mention
 	return errors.New("알 수 없는 댓글 종류: " + mode)
 }
 
+// EditComment replaces a comment's text (written as the comment box writes
+// it, with its mentions). Whether the requester sees it stays as it was.
+func (c *Client) EditComment(ctx context.Context, key, id, text string, mentioned []Person) error {
+	doc := adf(text)
+	withMentions(doc, mentioned)
+	return c.do(ctx, http.MethodPut, "/rest/api/3/issue/"+url.PathEscape(key)+"/comment/"+url.PathEscape(id), map[string]any{"body": doc}, nil)
+}
+
+// DeleteComment takes a comment away for good.
+func (c *Client) DeleteComment(ctx context.Context, key, id string) error {
+	return c.do(ctx, http.MethodDelete, "/rest/api/3/issue/"+url.PathEscape(key)+"/comment/"+url.PathEscape(id), nil, nil)
+}
+
 // withMentions turns "@Name" in the text nodes of a document into mention
 // nodes, outside code (a code block, or text marked as code).
 func withMentions(node map[string]any, people []Person) {

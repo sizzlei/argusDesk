@@ -45,6 +45,10 @@ export interface Backend {
   createForm(space: string, type: string): Promise<CreateForm>;
   createTicket(space: string, type: string, values: Record<string, string | string[]>, assignee: string): Promise<string>;
   addComment(key: string, text: string, mode: 'internal' | 'public' | 'plain', mentioned: { id: string; name: string }[]): Promise<void>;
+  /** Changes one of my comments (its whole text, as the comment box writes it). */
+  editComment(key: string, id: string, text: string, mentioned: { id: string; name: string }[]): Promise<void>;
+  /** Takes one of my comments away for good. */
+  deleteComment(key: string, id: string): Promise<void>;
   /** People in Jira whose name holds the text, for the person fields of a waybill. */
   findPeople(query: string): Promise<{ id: string; name: string }[]>;
   /** The team, myself aside: those registered on Argus (without it, those with a ticket in the centre). */
@@ -124,6 +128,8 @@ async function real(): Promise<Backend> {
     createForm: (space, type) => call('CreateForm', space, type),
     createTicket: (space, type, values, assignee) => call('CreateTicket', space, type, values, assignee),
     addComment: (key, text, mode, mentioned) => call('AddComment', key, text, mode, mentioned),
+    editComment: (key, id, text, mentioned) => call('EditComment', key, id, text, mentioned),
+    deleteComment: (key, id) => call('DeleteComment', key, id),
     findPeople: (query) => call('FindPeople', query),
     teamPeople: () => call('TeamPeople'),
     findAssignable: (key, query) => call('FindAssignable', key, query),

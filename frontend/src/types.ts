@@ -216,10 +216,16 @@ export interface UpdateInfo {
 }
 
 export interface TicketComment {
+  id: string;
   author: string;
+  authorId: string;
   created: string;
+  edited: boolean; // changed after it was written
   bodyHtml: string;
   internal: boolean;
+  text: string; // as the comment box writes it, to change it in the app ('' = to be changed in Jira)
+  mentioned: { id: string; name: string }[];
+  mine: boolean; // written by me: it can be changed and taken back
 }
 
 export interface FormAnswer {
