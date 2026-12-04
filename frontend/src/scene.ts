@@ -20,6 +20,10 @@ import { LANE_LEN, LANE_TOP, POOL_COLS, intake, lanePitch, pallet, palletCols, s
 import { Sprite, Leg, BeltTile, Belt, BELT_SPEED, BELT_UP, CALM, easeInOut, SQUASH, GONE } from './scene/parts';
 import { drawBuilding, beltTile } from './scene/building';
 import { drawLodge } from './scene/lodge';
+import { drawRoof, type RoofData } from './scene/roof';
+
+/** The roof garden's floor index (the lodge is -1). */
+export const ROOF = -2;
 
 export { AGE, TAGS, ageStep, shortName } from './scene/palette';
 
@@ -94,6 +98,14 @@ export class Scene {
   private spot = ''; // the teammate whose boxes are lit
   private hidden: ReadonlySet<string> = new Set(); // boxes the view filter hides
   bounds = { x: 0, y: 0, w: 1, h: 1 };
+  roofTick: ((ms: number, T: number) => void) | null = null; // what moves on the roof garden, while it is shown
+  roof: RoofData = { sessions: [], projects: [], queued: [], now: Date.now() }; // what the roof garden shows
+
+  /** New things for the roof garden: drawn again when it is the floor shown. */
+  setRoof(data: RoofData) {
+    this.roof = data;
+    if (this.space === ROOF && this.snap && !document.hidden) this.update(this.snap, []);
+  }
   private selected = '';
   private inset = 0; // screen width kept free on the right (the ticket panel)
   private drag: { x: number; y: number; moved: boolean } | null = null;
@@ -829,6 +841,12 @@ export class Scene {
     }
     this.snap = snap;
     this.hidden = hidden;
+    if (this.space === ROOF) {
+      this.light(this.hours ? hourLight(new Date()) : 'day');
+      this.roofTick = drawRoof(this, snap.spaces.length, this.roof);
+      return;
+    }
+    this.roofTick = null;
     if (this.space < 0) {
       this.light('sleep');
       drawLodge(this);
@@ -1714,6 +1732,7 @@ export class Scene {
       } else a.step(a.ms / a.life, a.g);
     }
     const T = this.clock / 1000;
+    this.roofTick?.(ms, T);
 
     // the season's new things fall into the yard and bounce once
     for (let i = this.drops.length - 1; i >= 0; i--) {

@@ -308,7 +308,7 @@ export function desk(g: Graphics, gx: number, gy: number, kind: 'desk' | 'shelf'
 }
 
 /** A person: body, head and hair as three blocks. */
-export function person(g: Graphics, look: Look, me: boolean, mood = 0) {
+export function person(g: Graphics, look: Look, me: boolean, mood = 0, sweat = true) {
   const colour = look.body;
   g.ellipse(0, 1, 11, 5.5).fill({ color: 0x1b2233, alpha: 0.14 });
   const sit = mood === 2 ? 7 : 0; // resting: seated on a bench, so the body is shorter and the legs point forward
@@ -331,7 +331,7 @@ export function person(g: Graphics, look: Look, me: boolean, mood = 0) {
     default:
       block(g, -0.15, -0.15, 0.3, 0.3, 4, look.hair, 32);
   }
-  if (mood >= 1) {
+  if (mood >= 1 && sweat) {
     // tired: drops of sweat beside the head
     for (const [dx, dy] of mood === 2 ? [[-13, -34], [13, -30], [-10, -24]] : [[-13, -32], [12, -27]]) {
       g.poly([dx, dy - 5, dx + 2.6, dy, dx, dy + 2.6, dx - 2.6, dy]).fill(0x6fb1e6);

@@ -153,7 +153,7 @@ export function renderNotices(snap: Snapshot | null, go: (box: Box) => void, red
               {},
               h(
                 'button',
-                { class: `notice ${f.kind}`, disabled: !box, title: box ? '' : '센터를 떠난 티켓입니다', onclick: () => box && go(box) },
+                { class: `notice ${f.kind}`, disabled: !box, title: box || !f.key ? '' : '센터를 떠난 티켓입니다', onclick: () => box && go(box) },
                 h('span', { class: 'ico', 'aria-hidden': 'true' }, ICON[f.kind]),
                 h('span', { class: 'what' }, h('b', {}, f.title)),
                 h('span', { class: 'quiet' }, `${clock(f.at)} · ${f.body}`),

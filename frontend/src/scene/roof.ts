@@ -1,0 +1,688 @@
+// The roof garden: my own Claude work, seen from above. Each Claude Code
+// session on this computer is a planter with a gardener; each multi-agent
+// project is a beehive whose robot bees are its agents, with a robot dog at
+// the door for the approvals. Only I see it, and only once it is turned on.
+// The sessions are real; the projects are made-up until ArgusClaude moves in.
+
+import { Container, Graphics, type FederatedPointerEvent } from 'pixi.js';
+import type { Scene } from '../scene';
+import type { Look } from '../avatars';
+import type { RoofSession } from '../types';
+import { FRESH, bedsOf, type Bed } from './beds';
+export { waitingSessions } from './beds';
+import { grid, ROW_GAP, PAD, STOREY, iso } from './grid';
+import { INK, TAGS, shade, tint } from './palette';
+import { label, block, shadow, floorPoly, tree, hedge, person } from './props';
+import { GONE, CALM } from './parts';
+import { h } from '../ui';
+
+// ---- what the roof shows ------------------------------------------------------
+
+export type SessionState = RoofSession['state'];
+
+/** What the roof shows: my sessions, and (later) my projects. */
+export interface RoofData {
+  sessions: RoofSession[];
+  projects: RoofProject[];
+  queued: string[];
+  now: number;
+}
+
+export type BeeState = 'think' | 'tool' | 'wait' | 'idle';
+export interface RoofAgent {
+  role: string;
+  short: string; // a few letters, on its tag
+  colour: keyof typeof TAGS;
+  lead?: boolean;
+  state: BeeState;
+  task?: number; // the task (its flower) it works on
+}
+export type TaskState = 'planned' | 'running' | 'done' | 'blocked';
+export interface RoofTask {
+  code: string;
+  title: string;
+  state: TaskState;
+  role: string;
+}
+export interface RoofProject {
+  id: string;
+  name: string;
+  template: string;
+  agents: RoofAgent[];
+  tasks: RoofTask[];
+  budget: number; // 0..1 used
+  gate?: { tool: string; why: string; by: string }; // an approval waiting for me
+}
+
+/** Made-up projects, for the prototype until the multi-agent part moves in. */
+export const PROJECTS_MOCK: { projects: RoofProject[]; queued: string[] } = {
+  projects: [
+    {
+      id: 'p1',
+      name: '슬로우 쿼리 점검',
+      template: '성능 튜닝',
+      budget: 0.62,
+      gate: { tool: 'Bash', why: 'EXPLAIN ANALYZE 실행 (스테이지 DB)', by: '실행자' },
+      agents: [
+        { role: '조사관', short: '조사', colour: 'navy', lead: true, state: 'think' },
+        { role: '실행자', short: '실행', colour: 'orange', state: 'wait', task: 2 },
+        { role: '분석가', short: '분석', colour: 'teal', state: 'tool', task: 1 },
+      ],
+      tasks: [
+        { code: 'T1', title: '느린 쿼리 상위 10개 모으기', state: 'done', role: '조사관' },
+        { code: 'T2', title: '실행 계획 비교', state: 'running', role: '분석가' },
+        { code: 'T3', title: '스테이지에서 실측', state: 'blocked', role: '실행자' },
+        { code: 'T4', title: '인덱스 후보 정리', state: 'planned', role: '분석가' },
+        { code: 'T5', title: '보고서로 합치기', state: 'planned', role: '조사관' },
+      ],
+    },
+    {
+      id: 'p2',
+      name: '주간 변경 요약',
+      template: '조사·정리',
+      budget: 0.28,
+      agents: [
+        { role: '리서처', short: '조사', colour: 'purple', lead: true, state: 'tool', task: 1 },
+        { role: '작성자', short: '작성', colour: 'green', state: 'think' },
+      ],
+      tasks: [
+        { code: 'T1', title: '이번 주 DDL 배포 모으기', state: 'done', role: '리서처' },
+        { code: 'T2', title: '계정 요청 흐름 정리', state: 'running', role: '리서처' },
+        { code: 'T3', title: '요약문 쓰기', state: 'planned', role: '작성자' },
+      ],
+    },
+  ],
+  queued: ['인덱스 정리 제안'],
+};
+
+const SESSION_TEXT: Record<SessionState, string> = { think: '생각 중', tool: '도구 실행', wait: '입력 대기', idle: '쉬는 중' };
+const BEE_TEXT: Record<BeeState, string> = { think: '생각 중', tool: '작업 중', wait: '기다림', idle: '쉬는 중' };
+const TASK_TEXT: Record<TaskState, string> = { planned: '계획', running: '진행', done: '완료', blocked: '막힘' };
+
+// ---- the card a click opens ------------------------------------------------------
+
+let card: HTMLElement | null = null;
+const shut = () => {
+  card?.remove();
+  card = null;
+};
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && shut());
+  document.addEventListener('pointerdown', (e) => card && !card.contains(e.target as Node) && shut(), true);
+}
+function open(e: FederatedPointerEvent, ...body: (HTMLElement | null)[]) {
+  shut();
+  card = h('div', { class: 'roof-card', role: 'dialog' }, h('button', { class: 'close', 'aria-label': '닫기', onclick: shut }, '×'), ...body);
+  document.body.append(card);
+  const r = card.getBoundingClientRect();
+  card.style.left = `${Math.min(window.innerWidth - r.width - 12, Math.max(12, e.clientX + 14))}px`;
+  card.style.top = `${Math.min(window.innerHeight - r.height - 12, Math.max(12, e.clientY - 20))}px`;
+}
+
+const ago = (ms: number) => (ms < 60_000 ? '방금' : ms < 3600_000 ? `${Math.round(ms / 60_000)}분 전` : ms < 86400_000 ? `${Math.round(ms / 3600_000)}시간 전` : `${Math.round(ms / 86400_000)}일 전`);
+const clockOf = (iso: string) => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
+const kTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+
+function bedCard(e: FederatedPointerEvent, bed: Bed, now: number) {
+  open(
+    e,
+    h('h3', {}, bed.folder),
+    h('p', { class: 'quiet' }, `Claude Code 세션 ${bed.sessions.length}개 · 읽기 전용`),
+    h(
+      'ul',
+      { class: 'roof-list' },
+      ...bed.sessions.map((x) => {
+        const fresh = now - Date.parse(x.last) < FRESH;
+        return h(
+          'li',
+          {},
+          h('b', {}, fresh ? SESSION_TEXT[x.state] + (x.tool && x.state !== 'wait' ? ` · ${x.tool}` : '') : '멈춤'),
+          h('span', { class: 'quiet' }, `${clockOf(x.started)} 시작 · ${ago(now - Date.parse(x.last))} · 컨텍스트 ${kTokens(x.context)}${x.helpers ? ' · 하위 에이전트' : ''}`),
+        );
+      }),
+    ),
+    h('p', { class: 'quiet' }, '대화 내용은 보여 주지 않습니다. 세션은 터미널에서 이어 갑니다.'),
+  );
+}
+
+function projectCard(e: FederatedPointerEvent, p: RoofProject) {
+  const done = p.tasks.filter((t) => t.state === 'done').length;
+  open(
+    e,
+    h('h3', {}, p.name),
+    h('p', { class: 'quiet' }, `${p.template} · Task ${done}/${p.tasks.length} · 예산 ${Math.round(p.budget * 100)}%`),
+    p.gate
+      ? h(
+          'div',
+          { class: 'roof-gate' },
+          h('b', {}, `승인 대기 · ${p.gate.by}`),
+          h('span', {}, `${p.gate.tool}: ${p.gate.why}`),
+          h('div', { class: 'buttons' }, h('button', { class: 'primary' }, '승인'), h('button', {}, '반려')),
+        )
+      : null,
+    h('h4', {}, '에이전트'),
+    h('ul', { class: 'roof-list' }, ...p.agents.map((a) => h('li', {}, h('span', { class: `dot tag-${a.colour}` }), `${a.role}${a.lead ? ' (리드)' : ''}`, h('span', { class: 'quiet' }, BEE_TEXT[a.state])))),
+    h('h4', {}, 'Task'),
+    h('ul', { class: 'roof-list' }, ...p.tasks.map((t) => h('li', {}, h('b', {}, t.code), t.title, h('span', { class: `quiet task-${t.state}` }, `${t.role} · ${TASK_TEXT[t.state]}`)))),
+    h('p', { class: 'quiet' }, '목업: 실제 프로젝트 창에는 메시지 흐름, 질문 답하기, 메시지 보내기, 중지가 들어갑니다.'),
+  );
+}
+
+// ---- drawing ------------------------------------------------------------------------
+
+const W = 25; // the roof, in tiles
+const D = 14;
+const DECK = 0xe6e2d9;
+const TURF = 0xd5e8c9;
+const WOOD = 0xb98a5a;
+const SOIL = 0x6b4a33;
+const HIVE = 0xf1d38a;
+const METAL = 0xb7bfcc;
+
+/** Draws the roof garden. Returns what moves on it, called every frame. */
+export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number, T: number) => void {
+  s.ground.removeChildren().forEach((c) => c.destroy(GONE));
+  s.signs.removeChildren().forEach((c) => c.destroy(GONE));
+  s.things.children.filter((c) => c.label === 'prop').forEach((c) => c.destroy(GONE));
+  s.truck = null;
+  s.people = [];
+  s.belts = [];
+  s.belt = null;
+  s.lamps = [];
+  s.lampLayer.removeChildren().forEach((c) => c.destroy(GONE));
+  grid.rowDepths = [D];
+  grid.rowGap = ROW_GAP;
+
+  slab(s, floors);
+  const add = (gx: number, gy: number, draw: (g: Graphics) => void, tap?: (e: FederatedPointerEvent) => void) => {
+    const g = new Graphics();
+    draw(g);
+    g.label = 'prop';
+    g.zIndex = (gx + gy) * 100;
+    if (tap) {
+      g.eventMode = 'static';
+      g.cursor = 'pointer';
+      g.on('pointertap', tap);
+    }
+    s.things.addChild(g);
+    return g;
+  };
+  const moving: ((ms: number, T: number) => void)[] = [];
+
+  // the back: stairs up, solar panels, a water tank and the cargo lift
+  add(1.5, 1.5, (g) => {
+    shadow(g, 0.3, 0.3, 2.6, 2.2);
+    block(g, 0.3, 0.3, 2.6, 2.2, 54, 0xeef1f5);
+    block(g, 0.2, 0.2, 2.8, 2.4, 5, 0xd5dbe5, 54);
+    const a = iso(0.9, 2.5);
+    const b = iso(1.9, 2.5);
+    g.poly([a.x, a.y, b.x, b.y, b.x, b.y - 36, a.x, a.y - 36]).fill(0x8fa3c2); // the door
+  });
+  for (let i = 0; i < 4; i++) add(5.6 + i * 2.1, 0.9, (g) => solar(g, 4.6 + i * 2.1, 0.3));
+  add(14.2, 1.2, (g) => tank(g, 13.6, 0.5));
+  add(23, 1.6, (g) => {
+    shadow(g, 21.7, 0.3, 2.6, 2.4);
+    block(g, 21.7, 0.3, 2.6, 2.4, 6, 0x9aa3b5); // the platform
+    for (const [x, y] of [[21.7, 0.3], [24.1, 0.3], [21.7, 2.5], [24.1, 2.5]]) block(g, x, y, 0.2, 0.2, 60, 0x7d8799, 6);
+    block(g, 21.7, 0.3, 2.6, 2.4, 4, 0xf0a54a, 62); // the top frame
+    block(g, 22.3, 0.9, 0.9, 0.9, 24, 0xd9a866, 6); // a ticket box on its way up
+  });
+  s.tag('계단', 1.6, 2.6, 66, false);
+  s.tag('화물 리프트 · 티켓 맡기기', 23, 2.8, 78, false);
+  s.tag('태양광 · 오늘 토큰 1.2M', 8.6, 1.4, 40, false);
+
+  // the left: one planter for each folder Claude Code works in
+  s.tag('내 Claude Code 세션', 3.0, 13.5, 2, true);
+  const { beds, shelved } = bedsOf(data.sessions, data.now);
+  if (!beds.length) s.tag('지난 하루 동안 Claude Code 세션이 없습니다', 4.9, 8.2, 20, false);
+  beds.forEach((bed, i) => {
+    const gx = 0.6 + (i % 2) * 4.7;
+    const gy = 4.0 + Math.floor(i / 2) * 3.1;
+    const tap = (e: FederatedPointerEvent) => bedCard(e, bed, data.now);
+    const working = bed.sessions.filter((x) => data.now - Date.parse(x.last) < FRESH);
+    add(gx + 1.6, gy + 0.7, (g) => planter(g, gx, gy, !working.length), tap);
+    // the folder's name on a sign above the bed; a bed nobody tends now says since when
+    const name = bed.folder + (bed.sessions.length > 1 ? ` · ${bed.sessions.length}` : '') + (working.length ? '' : ` · ${ago(data.now - Date.parse(bed.sessions[0].last))}`);
+    const sign = s.tag(name, gx + 0.9, gy + 0.2, 40, false);
+    if (!working.length) {
+      sign.alpha = 0.7;
+      return;
+    }
+    // a gardener for each session at work: at the bed's right end, then along its front
+    const spots = [
+      { gx: gx + 3.65, gy: gy + 0.8 },
+      { gx: gx + 0.9, gy: gy + 1.75 },
+      { gx: gx + 2.2, gy: gy + 1.75 },
+    ];
+    working.slice(0, 3).forEach((ses, k) => {
+      const spot = spots[k];
+      const at = iso(spot.gx, spot.gy);
+      const look: Look = { body: [0x3f9c63, 0x2f9a9a, 0xc79a2a, 0x5d6b7e][(i + k) % 4], hair: 0x2b3550, style: 'cap' };
+      const sits = ses.state === 'idle';
+      const who = add(spot.gx, spot.gy, (g) => {
+        if (sits) block(g, -0.16, -0.16, 0.32, 0.32, 7, WOOD); // a stool
+        person(g, look, false, sits ? 2 : 0, false); // seated, not tired
+      }, tap);
+      who.zIndex = (spot.gx + spot.gy) * 100 + 50;
+      who.position.set(at.x, at.y);
+      const kit = new Graphics();
+      kit.label = 'prop';
+      kit.position.set(at.x, at.y);
+      kit.zIndex = who.zIndex + 1;
+      s.things.addChild(kit);
+      if (ses.state === 'wait') {
+        // the question mark in its bubble: drawn once, the bubble pulses under it
+        const q = label('?', 12, 0xc7352f, '700');
+        q.position.set(22 - q.width / 2, -58 - q.height / 2);
+        kit.addChild(q);
+      }
+      const text = SESSION_TEXT[ses.state] + (ses.tool && ses.state === 'tool' ? ` · ${ses.tool}` : '');
+      const said = s.tag(text, spot.gx, spot.gy, 0, ses.state === 'wait');
+      said.position.set(at.x - said.width / 2, at.y - (sits ? 66 : 80));
+      const phase = i * 1.7 + k;
+      moving.push((_ms, T) => gardener(kit, ses.state, T + phase));
+    });
+    if (working.length > 3) s.tag(`+${working.length - 3}`, gx + 0.3, gy + 1.9, 30, false);
+  });
+  if (shelved) {
+    add(8.9, 12.9, (g) => seedlings(g, 8.4, 12.5));
+    s.tag(`모종 선반 · ${shelved}곳 더`, 8.9, 12.9, 40, false);
+  }
+
+  // the right: a beehive for each project, its flowers its tasks
+  s.tag('멀티 에이전트 프로젝트', 20.6, 11.9, 2, true);
+  data.projects.forEach((p, i) => {
+    const hx = 12.6 + i * 6.2;
+    const hy = 6.6;
+    const tap = (e: FederatedPointerEvent) => projectCard(e, p);
+    add(hx, hy, (g) => {
+      g.poly(floorPoly(hx - 2.6, hy - 2.4, 5.6, 5.4)).fill(TURF);
+      g.poly(floorPoly(hx - 2.4, hy - 2.2, 5.2, 5.0)).fill(tint(TURF, 0.25));
+    }).zIndex = -1;
+    // the flowers round the hive: a bud, a flower open, a honey jar, a wilted one
+    const spots = flowerSpots(hx, hy, p.tasks.length);
+    p.tasks.forEach((t, k) => add(spots[k].gx, spots[k].gy, (g) => flower(g, spots[k].gx, spots[k].gy, t.state, TAGS[p.agents.find((a) => a.role === t.role)?.colour ?? 'gray']), tap));
+    add(hx + 0.6, hy + 0.6, (g) => hive(g, hx, hy), tap);
+    add(hx + 2.4, hy + 2.0, (g) => honey(g, hx + 2.2, hy + 1.8, p.budget), tap);
+    const done = p.tasks.filter((t) => t.state === 'done').length;
+    s.tag(`${p.name} · ${done}/${p.tasks.length}`, hx + 0.6, hy + 0.6, 70, false);
+    s.tag(`예산 ${Math.round(p.budget * 100)}%`, hx + 2.45, hy + 2.05, 44, false);
+    // the robot dog at the door: lying down, or up and calling when an approval waits
+    const dogAt = iso(hx - 0.6, hy + 2.6);
+    const dog = add(hx - 0.6, hy + 2.6, () => {}, tap);
+    dog.position.set(dogAt.x, dogAt.y);
+    dog.zIndex = (hx + hy + 2) * 100;
+    if (p.gate) {
+      const call = s.tag('승인 대기', hx - 0.6, hy + 2.6, 0, true);
+      call.position.set(dogAt.x - call.width / 2, dogAt.y - 52);
+    }
+    moving.push((_ms, T) => robotDog(dog, !!p.gate, T));
+    // the bees
+    const beeLayer = new Container();
+    beeLayer.label = 'prop';
+    beeLayer.zIndex = 1e6;
+    s.things.addChild(beeLayer);
+    const top = iso(hx + 0.6, hy + 0.6);
+    const door = iso(hx + 0.6, hy + 1.25);
+    const bees = p.agents.map((a, k) => {
+      const b = robotBee(a);
+      b.eventMode = 'static';
+      b.cursor = 'pointer';
+      b.on('pointertap', tap);
+      beeLayer.addChild(b);
+      const f = a.task !== undefined ? spots[a.task] : null;
+      const home = a.state === 'tool' && f ? iso(f.gx, f.gy) : a.state === 'wait' ? door : top;
+      return { b, a, home, phase: k * 2.1 + i };
+    });
+    // now and then one bee carries a message to another: a dotted trail behind it
+    const trail = new Graphics();
+    beeLayer.addChild(trail);
+    let flight = { from: 0, to: 1, t: 0, next: 2.5 + i * 1.5 };
+    const placeOf = (k: number, T: number) => {
+      const { a, home, phase } = bees[k];
+      if (a.state === 'think') return { x: home.x + Math.cos(T * 0.8 + phase) * 30, y: home.y - 70 + Math.sin(T * 1.3 + phase) * 8 };
+      if (a.state === 'tool') return { x: home.x, y: home.y - 44 + Math.sin(T * 5 + phase) * 1.2 };
+      return { x: home.x + (k - 1) * 10, y: home.y - 18 };
+    };
+    moving.push((ms, T) => {
+      flight.next -= ms / 1000;
+      if (flight.next <= 0 && flight.t === 0 && bees.length > 1) {
+        const from = Math.floor(Math.random() * bees.length);
+        flight = { from, to: (from + 1 + Math.floor(Math.random() * (bees.length - 1))) % bees.length, t: 0.0001, next: 0 };
+      }
+      trail.clear();
+      bees.forEach((x, k) => {
+        let p = placeOf(k, T);
+        if (k === flight.from && flight.t > 0) {
+          // out to the other bee and back
+          flight.t = Math.min(1, flight.t + ms / 2600);
+          const q = placeOf(flight.to, T);
+          const u = flight.t < 0.5 ? flight.t * 2 : 2 - flight.t * 2;
+          const lift = Math.sin(u * Math.PI) * 40;
+          const at = (v: number) => ({ x: p.x + (q.x - p.x) * v, y: p.y + (q.y - p.y) * v - Math.sin(v * Math.PI) * 40 });
+          for (let v = 0; v < u; v += 0.06) {
+            const d = at(v);
+            trail.circle(d.x, d.y, 1.4).fill({ color: TAGS[x.a.colour], alpha: 0.7 * (1 - Math.abs(flight.t - 0.5)) });
+          }
+          p = { x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u - lift };
+          if (flight.t >= 1) flight = { from: 0, to: 1, t: 0, next: 3 + Math.random() * 3 };
+        }
+        x.b.position.set(p.x, p.y);
+        const wings = x.b.getChildByLabel('wings');
+        const flying = x.a.state === 'think' || (k === flight.from && flight.t > 0);
+        if (wings) wings.scale.y = CALM ? 1 : flying || x.a.state === 'tool' ? 0.45 + 0.55 * Math.abs(Math.sin(T * 38 + k)) : 0.35;
+      });
+    });
+  });
+
+  if (!data.projects.length) {
+    // the multi-agent part has not moved in yet: one empty hive waits for it
+    add(15.4, 7.2, (g) => {
+      g.poly(floorPoly(12.8, 4.6, 5.6, 5.4)).fill(TURF);
+      hive(g, 14.8, 6.6, true);
+    });
+    s.tag('멀티 에이전트 프로젝트 · 준비 중', 15.4, 7.2, 60, false);
+  }
+  // a project waiting its turn: an empty hive with no bees yet
+  data.queued.forEach((name, i) => {
+    const qx = 22.8;
+    const qy = 9.6 + i * 2;
+    add(qx, qy, (g) => hive(g, qx, qy, true));
+    s.tag(`대기 · ${name}`, qx + 0.6, qy + 0.6, 52, false);
+  });
+
+  // the front: a table under a parasol, hedges and trees along the rail
+  add(11.2, 12.2, (g) => parasol(g, 10.6, 11.6));
+  add(7.5, 13.3, (g) => hedge(g, 5.2, 13.2, 'x', 4.4));
+  add(0.4, 13, (g) => tree(g, 0.1, 12.6));
+  add(24.4, 13.2, (g) => tree(g, 24.1, 12.8));
+  add(19.6, 13.4, (g) => hedge(g, 17.4, 13.3, 'x', 4.0));
+
+  s.plate('R 옥상 정원', 18.6, 0.1);
+  const corners = [iso(-PAD, -PAD), iso(W + PAD, -PAD), iso(W + PAD, D + PAD), iso(-PAD, D + PAD)];
+  const xs = corners.map((c) => c.x);
+  const ys = corners.map((c) => c.y);
+  s.bounds = { x: Math.min(...xs), y: Math.min(...ys) - 120, w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) + 150 };
+  s.refit();
+  return (ms, T) => moving.forEach((m) => m(ms, T));
+}
+
+/** The roof slab with the floors below it, a low parapet behind and a rail in front. */
+function slab(s: Scene, floors: number) {
+  const g = new Graphics();
+  const x0 = -PAD;
+  const y0 = -PAD;
+  const x1 = W + PAD;
+  const y1 = D + PAD;
+  const fl = iso(x0, y1);
+  const fr = iso(x1, y1);
+  const rr = iso(x1, y0);
+  g.poly(floorPoly(x0 + 0.5, y0 + 0.5, x1 - x0, y1 - y0)).fill({ color: 0x1b2233, alpha: 0.08 });
+  const WALLC = 0xf6f8fb;
+  for (let k = floors; k >= 1; k--) {
+    const top = 12 + (k - 1) * STOREY;
+    g.poly([fl.x, fl.y + top, fr.x, fr.y + top, fr.x, fr.y + top + STOREY, fl.x, fl.y + top + STOREY]).fill(shade(WALLC, 0.16));
+    g.poly([fr.x, fr.y + top, rr.x, rr.y + top, rr.x, rr.y + top + STOREY, fr.x, fr.y + top + STOREY]).fill(shade(WALLC, 0.3));
+    for (const [p, q] of [[fl, fr], [fr, rr]] as const) {
+      const at = (t: number, dy: number) => [p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t + top + dy];
+      for (let t = 0.06; t < 0.9; t += 0.115) g.poly([...at(t, 8), ...at(t + 0.07, 8), ...at(t + 0.07, STOREY - 12), ...at(t, STOREY - 12)]).fill({ color: 0xcfe1f7, alpha: 0.75 });
+    }
+  }
+  g.poly([fl.x, fl.y, fr.x, fr.y, fr.x, fr.y + 12, fl.x, fl.y + 12]).fill(shade(DECK, 0.14));
+  g.poly([fr.x, fr.y, rr.x, rr.y, rr.x, rr.y + 12, fr.x, fr.y + 12]).fill(shade(DECK, 0.28));
+  g.poly(floorPoly(x0, y0, x1 - x0, y1 - y0)).fill(DECK);
+  // paving lines, and a wooden deck under the planters
+  for (let i = 1; i < W; i += 2) {
+    const a = iso(i, y0);
+    const b = iso(i, y1);
+    g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 1, color: 0x8a7a5a, alpha: 0.08 });
+  }
+  g.poly(floorPoly(0.2, 3.6, 9.6, 9.6)).fill(0xe3cfae);
+  for (let y = 3.9; y < 13.2; y += 0.6) {
+    const a = iso(0.2, y);
+    const b = iso(9.8, y);
+    g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 1, color: 0x8a6a4a, alpha: 0.14 });
+  }
+  // a low parapet behind
+  const P = 14;
+  const back = iso(x0, y0);
+  g.poly([back.x, back.y, rr.x, rr.y, rr.x, rr.y - P, back.x, back.y - P]).fill(0xeceff4);
+  g.poly([back.x, back.y, fl.x, fl.y, fl.x, fl.y - P, back.x, back.y - P]).fill(shade(0xeceff4, 0.06));
+  s.ground.addChild(g);
+  // a rail along the front edges, in front of everything
+  const rail = new Graphics();
+  rail.label = 'prop';
+  rail.zIndex = 1e5 * 9;
+  for (const [a, b] of [[fl, fr], [fr, rr]] as const) {
+    const n = 26;
+    for (let i = 0; i <= n; i++) {
+      const x = a.x + ((b.x - a.x) * i) / n;
+      const y = a.y + ((b.y - a.y) * i) / n;
+      rail.moveTo(x, y).lineTo(x, y - 18).stroke({ width: 1.5, color: 0x9aa3b5, alpha: 0.7 });
+    }
+    rail.moveTo(a.x, a.y - 18).lineTo(b.x, b.y - 18).stroke({ width: 2.5, color: 0x8a93a6, alpha: 0.8 });
+  }
+  s.things.addChild(rail);
+}
+
+function solar(g: Graphics, gx: number, gy: number) {
+  shadow(g, gx, gy, 1.8, 1.1);
+  block(g, gx + 0.1, gy + 0.8, 0.1, 0.1, 10, 0x8a93a6);
+  block(g, gx + 1.6, gy + 0.8, 0.1, 0.1, 10, 0x8a93a6);
+  const a = iso(gx, gy);
+  const b = iso(gx + 1.8, gy);
+  const c = iso(gx + 1.8, gy + 1.0);
+  const d = iso(gx, gy + 1.0);
+  // tilted towards the sky: the back edge higher
+  g.poly([a.x, a.y - 26, b.x, b.y - 26, c.x, c.y - 10, d.x, d.y - 10]).fill(0x34477f);
+  for (let t = 1; t < 4; t++) {
+    const p = { x: a.x + ((b.x - a.x) * t) / 4, y: a.y - 26 + ((b.y - a.y) * t) / 4 };
+    const q = { x: d.x + ((c.x - d.x) * t) / 4, y: d.y - 10 + ((c.y - d.y) * t) / 4 };
+    g.moveTo(p.x, p.y).lineTo(q.x, q.y).stroke({ width: 1, color: 0x7d93cc, alpha: 0.7 });
+  }
+  g.moveTo((a.x + d.x) / 2, (a.y + d.y) / 2 - 18).lineTo((b.x + c.x) / 2, (b.y + c.y) / 2 - 18).stroke({ width: 1, color: 0x7d93cc, alpha: 0.7 });
+}
+
+function tank(g: Graphics, gx: number, gy: number) {
+  shadow(g, gx, gy, 1.3, 1.3);
+  block(g, gx, gy, 1.3, 1.3, 6, 0x8a93a6);
+  block(g, gx + 0.05, gy + 0.05, 1.2, 1.2, 40, 0xf4f6f9, 6);
+  block(g, gx + 0.35, gy + 0.35, 0.5, 0.5, 4, 0xc3cad6, 46);
+}
+
+function planter(g: Graphics, gx: number, gy: number, done: boolean) {
+  shadow(g, gx, gy, 3.2, 1.4);
+  block(g, gx, gy, 3.2, 1.4, 16, WOOD);
+  block(g, gx + 0.1, gy + 0.1, 3.0, 1.2, 2, SOIL, 16);
+  // rows of greens; a finished session's bed has been harvested
+  for (let x = 0.35; x < 3.0; x += 0.55) {
+    for (const y of [0.4, 0.95]) {
+      const c = iso(gx + x, gy + y);
+      const up = 18;
+      if (done) {
+        g.circle(c.x, c.y - up + 2, 2).fill(0x8a6a4a);
+        continue;
+      }
+      g.poly([c.x - 7, c.y - up, c.x, c.y - up + 3, c.x, c.y - up - 12]).fill(0x5cb37a);
+      g.poly([c.x + 7, c.y - up, c.x, c.y - up + 3, c.x, c.y - up - 12]).fill(0x3f9460);
+      if ((x * 10) % 3 < 1) g.circle(c.x + 3, c.y - up - 6, 2.2).fill(0xe0704f);
+    }
+  }
+}
+
+/** The tool in a gardener's hands, drawn again each frame. */
+function gardener(g: Graphics, state: SessionState, T: number) {
+  g.clear();
+  if (state === 'think') {
+    // a watering can, tipped, and drops falling into the bed
+    const tip = CALM ? 0.3 : 0.25 + Math.sin(T * 2) * 0.12;
+    const x = 9;
+    const y = -18;
+    g.roundRect(x, y - 6, 10, 8, 2).fill(0x6fa0d8);
+    g.moveTo(x + 10, y - 3).lineTo(x + 17, y - 7 - tip * 10).stroke({ width: 2, color: 0x6fa0d8 });
+    for (let k = 0; k < 3; k++) {
+      const u = (T * 1.4 + k / 3) % 1;
+      g.circle(x + 18 + k, y - 6 - tip * 10 + u * 18, 1.3).fill({ color: 0x6fb1e6, alpha: 1 - u });
+    }
+  } else if (state === 'tool') {
+    // a shovel going in and out
+    const dig = CALM ? 0 : Math.max(0, Math.sin(T * 4)) * 6;
+    g.moveTo(10, -30 + dig).lineTo(14, -6 + dig).stroke({ width: 2, color: 0x8a6a4a });
+    g.poly([11, -4 + dig, 17, -6 + dig, 17, 2 + dig, 13, 3 + dig]).fill(0x9aa3b5);
+  } else if (state === 'wait') {
+    // a hand up and a question, pulsing
+    g.rect(8, -46, 4, 16).fill(0xf3d2b3);
+    const r = CALM ? 9 : 9 + Math.sin(T * 4) * 1.5;
+    g.circle(22, -58, r).fill(0xffffff).stroke({ width: 1.5, color: 0xc7352f });
+    g.moveTo(17, -49).lineTo(14, -44).lineTo(20, -50).fill(0xffffff);
+  }
+}
+
+/** Where a project's flowers stand: round the hive, leaving its door free. */
+function flowerSpots(hx: number, hy: number, n: number) {
+  const out: { gx: number; gy: number }[] = [];
+  for (let k = 0; k < n; k++) {
+    const a = Math.PI * (0.55 + (1.45 * k) / Math.max(1, n - 1)); // from the front-left, round the back, to the right
+    out.push({ gx: hx + 0.6 + Math.cos(a) * 2.1, gy: hy + 0.6 + Math.sin(a) * 2.1 });
+  }
+  return out;
+}
+
+function flower(g: Graphics, gx: number, gy: number, state: TaskState, colour: number) {
+  const c = iso(gx, gy);
+  g.ellipse(c.x, c.y, 8, 4).fill({ color: 0x1b2233, alpha: 0.1 });
+  if (state === 'done') {
+    // a jar of honey: the task is finished
+    block(g, gx - 0.15, gy - 0.15, 0.3, 0.3, 16, 0xe9a23b);
+    block(g, gx - 0.17, gy - 0.17, 0.34, 0.34, 4, 0xf4f6f9, 16);
+    return;
+  }
+  if (state === 'blocked') {
+    // wilted: the stem bends over and the petals have browned
+    g.moveTo(c.x, c.y).quadraticCurveTo(c.x + 2, c.y - 22, c.x + 10, c.y - 16).stroke({ width: 2, color: 0x8a8f6a });
+    for (const [dx, dy] of [[9, -13], [13, -15], [11, -11]]) g.circle(c.x + dx, c.y + dy, 3).fill(0xa8835a);
+    return;
+  }
+  g.moveTo(c.x, c.y).lineTo(c.x, c.y - 30).stroke({ width: 2.4, color: 0x3f9460 });
+  g.poly([c.x, c.y - 12, c.x - 9, c.y - 17, c.x, c.y - 16]).fill(0x5cb37a);
+  g.poly([c.x, c.y - 18, c.x + 8, c.y - 22, c.x, c.y - 21]).fill(0x3f9460);
+  if (state === 'planned') {
+    g.ellipse(c.x, c.y - 35, 4.5, 6.5).fill(0x7cc48f); // a bud
+    g.ellipse(c.x - 1.5, c.y - 37, 1.6, 3).fill(tint(colour, 0.35));
+    return;
+  }
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    g.ellipse(c.x + Math.cos(a) * 7.5, c.y - 37 + Math.sin(a) * 4.8, 5.5, 4).fill(tint(colour, 0.2));
+  }
+  g.circle(c.x, c.y - 37, 4).fill(0xf2c14e);
+}
+
+/** A beehive: a stand, two boxes and a lid. An empty one waits for its project. */
+function hive(g: Graphics, gx: number, gy: number, empty = false) {
+  const body = empty ? 0xd9dde4 : HIVE;
+  shadow(g, gx, gy, 1.2, 1.2);
+  block(g, gx + 0.05, gy + 0.05, 1.1, 1.1, 6, 0x8a6a4a);
+  block(g, gx + 0.1, gy + 0.1, 1.0, 1.0, 17, body, 6);
+  block(g, gx + 0.1, gy + 0.1, 1.0, 1.0, 17, shade(body, 0.04), 24);
+  block(g, gx, gy, 1.2, 1.2, 6, empty ? 0xc3cad6 : 0xe9edf2, 41); // the lid
+  // the door, low on the front-left face
+  const a = iso(gx + 0.35, gy + 1.1);
+  const b = iso(gx + 0.85, gy + 1.1);
+  g.poly([a.x, a.y - 8, b.x, b.y - 8, b.x, b.y - 12, a.x, a.y - 12]).fill(0x3a2a20);
+  if (!empty) {
+    // a little antenna with a light on the lid: these are robot bees
+    const t = iso(gx + 0.6, gy + 0.6);
+    g.moveTo(t.x, t.y - 47).lineTo(t.x, t.y - 60).stroke({ width: 1.5, color: METAL });
+    g.circle(t.x, t.y - 61, 2.2).fill(0x3fd08a);
+  }
+}
+
+/** The project's budget: a jar of honey that empties as it is spent. */
+function honey(g: Graphics, gx: number, gy: number, used: number) {
+  shadow(g, gx, gy, 0.5, 0.5);
+  const H = 30;
+  block(g, gx, gy, 0.5, 0.5, H, 0xeef4f8);
+  block(g, gx + 0.04, gy + 0.04, 0.42, 0.42, Math.max(2, (H - 4) * (1 - used)), 0xe9a23b, 1);
+  block(g, gx - 0.03, gy - 0.03, 0.56, 0.56, 4, 0xc79a2a, H);
+}
+
+function parasol(g: Graphics, gx: number, gy: number) {
+  shadow(g, gx, gy, 1.2, 1.2);
+  block(g, gx + 0.2, gy + 0.2, 0.8, 0.8, 4, 0xf4f6f9, 14);
+  block(g, gx + 0.55, gy + 0.55, 0.1, 0.1, 14, 0x8a93a6);
+  const c = iso(gx + 0.6, gy + 0.6);
+  g.moveTo(c.x, c.y - 18).lineTo(c.x, c.y - 62).stroke({ width: 2, color: 0x8a93a6 });
+  g.poly([c.x - 46, c.y - 52, c.x, c.y - 74, c.x + 46, c.y - 52, c.x, c.y - 40]).fill(0xf08c3a);
+  g.poly([c.x - 46, c.y - 52, c.x, c.y - 74, c.x, c.y - 40]).fill(tint(0xf08c3a, 0.25));
+  for (const [dx, dy] of [[-34, 6], [34, 6]]) block(g, gx + 0.6 + dx / 64, gy + 0.6 + dy / 32, 0.35, 0.35, 10, 0x7f95c9);
+}
+
+/** A robot bee: a striped body in its role's colour, wings and a tag. The lead is bigger, with a lamp. */
+function robotBee(a: RoofAgent) {
+  const c = new Container();
+  const colour = TAGS[a.colour];
+  const shadowG = new Graphics().ellipse(0, 30, 7, 2.5).fill({ color: 0x1b2233, alpha: 0.12 });
+  const wings = new Graphics();
+  wings.label = 'wings';
+  wings.ellipse(-5, -9, 6, 4).fill({ color: 0xdfeeff, alpha: 0.85 }).stroke({ width: 1, color: 0x9fb8d8 });
+  wings.ellipse(5, -9, 6, 4).fill({ color: 0xdfeeff, alpha: 0.85 }).stroke({ width: 1, color: 0x9fb8d8 });
+  wings.pivot.set(0, -4);
+  wings.position.set(0, -4);
+  const body = new Graphics();
+  body.ellipse(0, 0, 9, 6).fill(0xf2c14e);
+  body.rect(-3.5, -5.6, 2.6, 11.2).fill(colour);
+  body.rect(2, -5.2, 2.6, 10.4).fill(colour);
+  body.circle(-9, -1, 4.2).fill(0x3a4256); // the head
+  body.circle(-10.2, -2, 1.3).fill(0xffffff); // its eye
+  if (a.lead) {
+    body.moveTo(-10, -5).lineTo(-12, -12).stroke({ width: 1.2, color: 0x3a4256 });
+    body.circle(-12, -13, 2).fill(0xf08c3a);
+  }
+  const t = label(a.short, 10, INK, '600');
+  const tagG = new Graphics().roundRect(0, 0, t.width + 8, 15, 7.5).fill(0xffffff).stroke({ width: 1, color: colour });
+  const tag = new Container();
+  tag.addChild(tagG, t);
+  t.position.set(4, (15 - t.height) / 2);
+  tag.position.set(-(t.width + 8) / 2, -30);
+  c.addChild(shadowG, body, wings, tag);
+  if (a.lead) c.scale.set(1.25);
+  return c;
+}
+
+/** The robot dog at a hive's door. With an approval waiting it stands and its lamp blinks. */
+function robotDog(g: Graphics, calling: boolean, T: number) {
+  g.clear();
+  const steel = 0xc3cad6;
+  const dark = shade(steel, 0.35);
+  g.ellipse(0, 1, 14, 5).fill({ color: 0x1b2233, alpha: 0.14 });
+  const up = calling ? 8 : 2; // standing, or lying down
+  if (calling) for (const lx of [-9, -4, 4, 9]) g.rect(lx, -up, 2.6, up).fill(dark);
+  g.roundRect(-12, -up - 10, 22, 10, 3).fill(steel);
+  g.rect(-12, -up - 4, 22, 4).fill(shade(steel, 0.15));
+  // the head, at the front, with a lamp on top
+  const bob = calling && !CALM ? Math.sin(T * 9) * 1.5 : 0;
+  g.roundRect(8, -up - 17 + bob, 11, 9, 2.5).fill(steel);
+  g.rect(15, -up - 14 + bob, 4, 3).fill(0x3a4256); // its visor
+  const on = !calling || CALM || Math.sin(T * 7) > 0;
+  g.circle(13, -up - 19 + bob, 2.4).fill(calling ? (on ? 0xc7352f : 0x7a2a2a) : 0x3fd08a);
+  g.moveTo(-12, -up - 8).lineTo(-17, -up - 13 - (calling && !CALM ? Math.abs(Math.sin(T * 12)) * 3 : 0)).stroke({ width: 2.4, color: steel }); // the tail
+  if (calling) {
+    // barking: two arcs before the head
+    const k = CALM ? 1 : (T * 2) % 1;
+    for (const r of [6, 11]) g.arc(20, -up - 13 + bob, r + k * 3, -0.5, 0.5).stroke({ width: 1.5, color: 0xc7352f, alpha: 1 - k * 0.6 });
+  }
+}
+
+/** The seedling shelf: the folders that have no planter now. */
+function seedlings(g: Graphics, gx: number, gy: number) {
+  shadow(g, gx, gy, 1.0, 0.6);
+  block(g, gx, gy, 1.0, 0.6, 4, WOOD, 10);
+  block(g, gx, gy, 1.0, 0.6, 4, WOOD, 24);
+  for (const [x, up] of [[0.2, 14], [0.5, 14], [0.8, 14], [0.3, 28], [0.7, 28]]) {
+    block(g, gx + x - 0.08, gy + 0.22, 0.16, 0.16, 6, 0xb7795a, up);
+    const c = iso(gx + x, gy + 0.3);
+    g.poly([c.x - 4, c.y - up - 8, c.x, c.y - up - 6, c.x, c.y - up - 15]).fill(0x5cb37a);
+    g.poly([c.x + 4, c.y - up - 8, c.x, c.y - up - 6, c.x, c.y - up - 15]).fill(0x3f9460);
+  }
+}

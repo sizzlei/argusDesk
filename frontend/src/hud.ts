@@ -31,6 +31,8 @@ export interface HudHooks {
   deploys: { mine: number; all: number; open(mine: boolean): void };
   notices: { approvals: number; unread: number; urgent: number; open: boolean; toggle(): void };
   setSpace(index: number): void;
+  /** The roof garden (my Claude work) is on: its floor button shows on top, with what waits for me. */
+  roof?: { waiting: number };
   game: GameStats | null;
   gameOpen: boolean;
   toggleGame(): void;
@@ -156,6 +158,16 @@ export function renderHud(state: AppState, snap: Snapshot | null, space: number,
   floors.hidden = !snap;
   fill(
     floors,
+    // the roof garden, above every floor: my own Claude work
+    snap && hooks.roof
+      ? h(
+          'button',
+          { class: space === -2 ? 'on roof' : 'roof', 'aria-pressed': String(space === -2), 'aria-label': '옥상 정원', 'data-tip': '옥상 정원 · 내 Claude 작업', onclick: () => hooks.setSpace(-2) },
+          h('b', {}, 'R'),
+          h('span', { class: 'count' }, hooks.roof.waiting ? String(hooks.roof.waiting) : '옥상'),
+          hooks.roof.waiting ? h('span', { class: 'old-dot', title: 'Claude가 기다리는 세션 있음' }) : null,
+        )
+      : null,
     ...(snap?.spaces ?? [])
       .map((s, i) =>
         h(

@@ -7,10 +7,11 @@ import { initKeys, keyLabel, openKeySettings } from './keys';
 import { renderHud } from './hud';
 import { addNotes, noticeCount, noticesOpen, renderNotices, seenTicket, setServerFeed, toggleNotices } from './notices';
 import { setViewers, closeFront, closeTickets, onAnswered, openTicket, openTickets, setStrength, syncTickets } from './panel';
-import { AGE, Scene, TAGS } from './scene';
+import { AGE, ROOF, Scene, TAGS } from './scene';
+import { PROJECTS_MOCK, waitingSessions } from './scene/roof';
 import { type ProfileAction, profileOpen, renderProfile, toggleProfile } from './profile';
 import { renderSetup } from './setup';
-import type { Presence, WeatherNow, AppState, Box, Change, GameStats, Snapshot } from './types';
+import type { Presence, WeatherNow, AppState, Box, Change, GameStats, RoofSession, Snapshot } from './types';
 import { checkForUpdates, initUpdates } from './update';
 import { showBriefing, watchPresence } from './briefing';
 import { arrived, seasonYear } from './growth';
@@ -189,6 +190,59 @@ async function boot() {
     draw([]);
     hud();
   };
+  // The roof garden: my Claude Code sessions, for whoever turns it on (the prototype has it on).
+  const ROOF_KEY = 'argusdesk.roof';
+  let roofOn = backend.mock;
+  try {
+    const kept = localStorage.getItem(ROOF_KEY);
+    if (kept) roofOn = kept === 'on';
+  } catch {
+    // not readable: as it starts
+  }
+  let roofSeen = '';
+  let roofWaiting = new Set<string>();
+  const roofLook = async () => {
+    if (!roofOn || document.hidden) return;
+    let list: RoofSession[];
+    try {
+      list = await backend.roofSessions();
+    } catch {
+      return; // tried again in a moment
+    }
+    const now = Date.now();
+    // a session that has just started waiting on a question: one note
+    const waiting = waitingSessions(list, now);
+    const fresh = waiting.filter((x) => !roofWaiting.has(x.id));
+    const changed = waiting.length !== roofWaiting.size || fresh.length > 0;
+    roofWaiting = new Set(waiting.map((x) => x.id));
+    if (fresh.length) addNotes(fresh.map((x) => ({ key: '', kind: 'summary' as const, title: 'Claude가 기다립니다', body: `${x.folder} · 질문에 답해 주세요` })), new Date(now).toISOString());
+    // drawn again when something changed, and once a minute for the "n분 전" signs
+    const seen = JSON.stringify([Math.floor(now / 60_000), list.map((x) => [x.id, x.state, x.tool, x.last])]);
+    if (seen !== roofSeen) {
+      roofSeen = seen;
+      scene.setRoof({ sessions: list, ...(backend.mock ? PROJECTS_MOCK : { projects: [], queued: [] }), now });
+    }
+    if (changed) hud();
+  };
+  window.setInterval(() => void roofLook(), 5000);
+  window.setTimeout(() => void roofLook(), 1500);
+  const setRoof = (on: boolean) => {
+    roofOn = on;
+    try {
+      localStorage.setItem(ROOF_KEY, on ? 'on' : 'off');
+    } catch {
+      // it stays for this run only
+    }
+    roofSeen = '';
+    roofWaiting = new Set();
+    if (!on && space === ROOF) {
+      space = 0;
+      scene.setSpace(0);
+      legend();
+    }
+    if (on) void roofLook();
+    hud();
+  };
   initRailTips();
   document.getElementById('legend-toggle')!.append(icon('legend'));
   document.getElementById('zoom-in')!.addEventListener('click', () => scene.zoom(1.25));
@@ -320,6 +374,10 @@ async function boot() {
           { label: '단축키 설정', run: () => openKeySettings(), note: `송장 쓰기 ${keyLabel('write') || '없음'} · 상자 찾기 ${keyLabel('search') || '없음'} · Esc 창 닫기` },
           openTickets() > 1 && { label: `티켓 창 모두 닫기 (${openTickets()})`, run: () => closeTickets(tickets) },
         ],
+      },
+      {
+        title: '옥상 정원',
+        items: [{ label: roofOn ? '옥상 정원 끄기' : '옥상 정원 켜기', run: () => setRoof(!roofOn), note: '이 PC의 Claude Code 세션을 옥상에서 봅니다. 나만 보이고, 폴더 이름과 상태만 읽습니다' }],
       },
       {
         title: '알림',
@@ -505,6 +563,7 @@ async function boot() {
         hud();
         legend();
       },
+      roof: roofOn ? { waiting: roofWaiting.size } : undefined,
     });
   };
   let legendOpen = false;

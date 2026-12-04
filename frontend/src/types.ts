@@ -416,3 +416,16 @@ export interface Vacations {
   offline: boolean; // the server could not be asked: what was saved on this computer
   calendar?: string; // how putting them on the team calendar went: '' none, 'ok', or why it failed
 }
+
+/** A Claude Code session on this computer, for the roof garden (only its folder and state). */
+export interface RoofSession {
+  id: string;
+  place: string; // its folder, as Claude Code names it: groups the sessions of one folder
+  folder: string; // the folder's last part
+  state: 'think' | 'tool' | 'wait' | 'idle';
+  tool?: string;
+  started: string;
+  last: string; // when it last wrote anything
+  context: number; // tokens in its context at its last answer
+  helpers: number; // 1 when it ran sub-agents in the last minutes
+}

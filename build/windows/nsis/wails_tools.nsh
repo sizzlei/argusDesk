@@ -14,7 +14,7 @@
     !define INFO_PRODUCTNAME "ArgusDesk"
 !endif
 !ifndef INFO_PRODUCTVERSION
-    !define INFO_PRODUCTVERSION "1.0.32"
+    !define INFO_PRODUCTVERSION "1.0.33"
 !endif
 !ifndef INFO_COPYRIGHT
     !define INFO_COPYRIGHT "© 2026 sizzlei"

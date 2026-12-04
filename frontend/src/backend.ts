@@ -4,7 +4,7 @@
 // In mock mode (npm run dev:mock) the same interface is served by mock.ts
 // with made-up data, so the screen runs in a plain browser.
 
-import type { AppState, BoardError, BoardEvent, CreateForm, GameStats, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
+import type { AppState, BoardError, BoardEvent, CreateForm, GameStats, Presence, Release, RoofSession, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
 
 export interface Backend {
   mock: boolean;
@@ -57,6 +57,8 @@ export interface Backend {
   findAssignable(key: string, query: string): Promise<{ id: string; name: string }[]>;
   /** Where the app stands and what it did lately, as text. */
   diagnostics(): Promise<string>;
+  /** Claude Code sessions on this computer that worked within the last day (the roof garden). */
+  roofSessions(): Promise<RoofSession[]>;
   attachFile(key: string, name: string, base64: string): Promise<void>;
   /** Saves an attached file in the Downloads folder; resolves to where it is. */
   saveAttachment(id: string): Promise<string>;
@@ -134,6 +136,7 @@ async function real(): Promise<Backend> {
     teamPeople: () => call('TeamPeople'),
     findAssignable: (key, query) => call('FindAssignable', key, query),
     diagnostics: () => call('Diagnostics'),
+    roofSessions: () => call('RoofSessions'),
     attachFile: (key, name, base64) => call('AttachFile', key, name, base64),
     saveAttachment: (id) => call('SaveAttachment', id),
     revealFile: (path) => call('RevealFile', path),
