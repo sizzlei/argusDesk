@@ -21,6 +21,14 @@ export function addNotes(notes: Note[] | undefined, at: string) {
   return true;
 }
 
+/**
+ * A ticket's window was opened: its notes have done their job and leave the
+ * list, so what stays there is what has not been looked at yet.
+ */
+export function seenTicket(key: string) {
+  for (let i = feed.length - 1; i >= 0; i--) if (feed[i].key === key) feed.splice(i, 1);
+}
+
 let feed0: ServerFeed | null = null; // what the team server last said
 
 // Argus notices I have read, by id with the time each last changed: one that
@@ -153,7 +161,7 @@ export function renderNotices(snap: Snapshot | null, go: (box: Box) => void, red
             );
           }),
         )
-      : h('p', { class: 'quiet' }, '아직 알림이 없습니다. 새 상자, 내 상자의 이동, 승인 요청이 여기에 쌓입니다.'),
+      : h('p', { class: 'quiet' }, '새 알림이 없습니다. 새 상자, 내 상자의 이동, 승인 요청이 여기에 쌓이고, 티켓 창을 열면 그 티켓의 알림은 사라집니다.'),
   );
 }
 

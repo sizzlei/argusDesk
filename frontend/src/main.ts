@@ -5,7 +5,7 @@ import { filtersOpen, renderFilters, toggleFilters } from './filters';
 import { finderOpen, initFinder, openFinder, toggleFinder } from './finder';
 import { initKeys, keyLabel, openKeySettings } from './keys';
 import { renderHud } from './hud';
-import { addNotes, noticeCount, noticesOpen, renderNotices, setServerFeed, toggleNotices } from './notices';
+import { addNotes, noticeCount, noticesOpen, renderNotices, seenTicket, setServerFeed, toggleNotices } from './notices';
 import { setViewers, closeFront, closeTickets, onAnswered, openTicket, openTickets, setStrength, syncTickets } from './panel';
 import { AGE, Scene, TAGS } from './scene';
 import { type ProfileAction, profileOpen, renderProfile, toggleProfile } from './profile';
@@ -135,7 +135,11 @@ async function boot() {
     onDrop: (box, zone, to) => void dropBox(box, zone, to),
     onSelect: (box) => {
       selected = box;
-      if (box && snap) openTicket(box, snap, backend, tickets);
+      if (box && snap) {
+        openTicket(box, snap, backend, tickets);
+        seenTicket(box.key);
+        hud();
+      }
       requestAnimationFrame(() => tellPresence());
     },
     onZoom: (scale) => {
@@ -251,6 +255,7 @@ async function boot() {
     }
     selected = box;
     openTicket(box, snap, backend, tickets);
+    seenTicket(box.key);
     scene.focus(box.key);
     scene.walkTo(box.key);
     hud();
