@@ -32,6 +32,7 @@ export default defineConfig(({ mode }) => ({
   base: './',
   define: { __MOCK__: JSON.stringify(mode === 'mock') },
   build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
-  server: { port: 9245, strictPort: true },
+  // 127.0.0.1, not localhost: Node may bind localhost to ::1 alone, and wails3 dev proxies to 127.0.0.1
+  server: { host: '127.0.0.1', port: 9245, strictPort: true },
   plugins: mode === 'mock' && !process.env.ARGUSDESK_CSP_TEST ? [] : [csp()],
 }));
