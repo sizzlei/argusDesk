@@ -49,6 +49,10 @@ type Actions struct {
 	// production, whether that is settled), filled in by the app.
 	Fields      []EditField `json:"fields"`
 	FieldsError string      `json:"fieldsError"`
+	// Approvers are the person fields that say who approves it, from the
+	// settings (approver_fields), changed from the window.
+	Approvers      []EditField `json:"approvers"`
+	ApproversError string      `json:"approversError"`
 }
 
 // Actions reads the moves and pending approvals of one ticket. Jira returns
@@ -74,7 +78,7 @@ func (c *Client) Actions(ctx context.Context, key string) (*Actions, error) {
 	if err := c.do(ctx, http.MethodGet, path, nil, &tr); err != nil {
 		return nil, err
 	}
-	out := &Actions{Key: key, Transitions: []Transition{}, Approvals: []Approval{}}
+	out := &Actions{Key: key, Transitions: []Transition{}, Approvals: []Approval{}, Approvers: []EditField{}}
 	for _, t := range tr.Transitions {
 		needs := []string{}
 		for _, f := range t.Fields {

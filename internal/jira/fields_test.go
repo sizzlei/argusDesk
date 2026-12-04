@@ -97,3 +97,55 @@ func TestFieldAnswers(t *testing.T) {
 		t.Fatalf("got  %v\nwant %v", got, want)
 	}
 }
+
+func TestPersonFields(t *testing.T) {
+	var put map[string]any
+	c := server(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/editmeta"):
+			_, _ = io.WriteString(w, `{"fields":{
+				"customfield_7":{"name":"업무 승인자","schema":{"type":"user"}},
+				"customfield_8":{"name":"요청부서 승인자","schema":{"type":"array","items":"user"}},
+				"customfield_9":{"name":"참조자","schema":{"type":"array","items":"user"}}}}`)
+		case r.Method == http.MethodGet:
+			_, _ = io.WriteString(w, `{"fields":{
+				"customfield_7":{"accountId":"a1","displayName":"한지우"},
+				"customfield_8":[{"accountId":"a2","displayName":"오세린"},{"accountId":"a3","displayName":"류태양"}],
+				"customfield_9":null,
+				"customfield_10":[{"accountId":"a4","displayName":"강민"}]},"names":{"customfield_10":"보기 전용"}}`)
+		case r.Method == http.MethodPut:
+			b, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(b, &put)
+			w.WriteHeader(http.StatusNoContent)
+		}
+	})
+	ctx := context.Background()
+	got, err := c.EditFields(ctx, "A-1", []string{"customfield_7", "customfield_8", "customfield_9", "customfield_10"}, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := got[0]; f.Kind != "user" || !f.Editable || len(f.People) != 1 || f.People[0].Name != "한지우" || f.Chosen[0] != "a1" {
+		t.Errorf("one person = %+v", f)
+	}
+	if f := got[1]; f.Kind != "users" || len(f.People) != 2 || f.Chosen[1] != "a3" {
+		t.Errorf("people = %+v", f)
+	}
+	if f := got[2]; f.Kind != "users" || len(f.People) != 0 || !f.Editable {
+		t.Errorf("empty = %+v", f)
+	}
+	if f := got[3]; f.Editable || f.Kind != "users" || f.People[0].ID != "a4" {
+		t.Errorf("not on the edit screen = %+v", f)
+	}
+	if err := c.SetField(ctx, "A-1", "customfield_8", "users", "", []string{"a2", "a5"}, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := json.Marshal(put); string(b) != `{"fields":{"customfield_8":[{"accountId":"a2"},{"accountId":"a5"}]}}` {
+		t.Errorf("put = %s", b)
+	}
+	if err := c.SetField(ctx, "A-1", "customfield_7", "user", "", []string{"a5"}, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := json.Marshal(put); string(b) != `{"fields":{"customfield_7":{"accountId":"a5"}}}` {
+		t.Errorf("put = %s", b)
+	}
+}

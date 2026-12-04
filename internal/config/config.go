@@ -134,14 +134,17 @@ type Space struct {
 	// offers a form to make one. Without it the space only receives.
 	Create bool `yaml:"create"`
 	// Attach lets files be added to this space's tickets from the app.
-	Attach      bool                `yaml:"attach"`
-	DeployField string              `yaml:"deploy_field"` // when a ticket goes to production, for every type of the floor ("" = none)
-	TargetField string              `yaml:"target_field"` // the databases a ticket works on, for every type of the floor ("" = none)
-	JQL         string              `yaml:"jql"`          // optional; replaces the generated query
-	Zones       []Zone              `yaml:"zones"`
-	StatusZones map[string]string   `yaml:"status_zones"` // status id -> zone id
-	Workflows   map[string]Workflow `yaml:"workflows"`
-	Types       map[string]Type     `yaml:"types"` // issue type name -> settings
+	Attach      bool   `yaml:"attach"`
+	DeployField string `yaml:"deploy_field"` // when a ticket goes to production, for every type of the floor ("" = none)
+	TargetField string `yaml:"target_field"` // the databases a ticket works on, for every type of the floor ("" = none)
+	// ApproverFields are person fields that say who approves a ticket: the
+	// team changes them from the ticket's window. For every type of the floor.
+	ApproverFields []string            `yaml:"approver_fields"`
+	JQL            string              `yaml:"jql"` // optional; replaces the generated query
+	Zones          []Zone              `yaml:"zones"`
+	StatusZones    map[string]string   `yaml:"status_zones"` // status id -> zone id
+	Workflows      map[string]Workflow `yaml:"workflows"`
+	Types          map[string]Type     `yaml:"types"` // issue type name -> settings
 }
 
 // Zone is an area of the room. Zones are laid out in file order.
@@ -184,6 +187,8 @@ type Type struct {
 	Unscheduled *Unscheduled `yaml:"unscheduled"`
 	DeployField string       `yaml:"deploy_field"` // when it goes to production: "duedate" or a field name ("" = the floor's)
 	TargetField string       `yaml:"target_field"` // the databases it works on: a field name ("" = the floor's)
+	// ApproverFields replace the floor's for this type (none = the floor's).
+	ApproverFields []string `yaml:"approver_fields"`
 	// Fields are the fields of this kind the team looks at: shown in the
 	// ticket's window in this order ("요청 항목"), and, marked create, asked
 	// for on the waybill. Without them the waybill follows Jira's create
@@ -279,7 +284,13 @@ func (c *Config) FieldNames() []string {
 	for _, s := range c.Spaces {
 		add(s.DeployField)
 		add(s.TargetField)
+		for _, n := range s.ApproverFields {
+			add(n)
+		}
 		for _, t := range s.Types {
+			for _, n := range t.ApproverFields {
+				add(n)
+			}
 			add(t.StaleField)
 			add(t.DeployField)
 			add(t.TargetField)
@@ -318,6 +329,15 @@ func Parse(b []byte) (*Config, error) {
 }
 
 var durRe = regexp.MustCompile(`^(\d+)([mhd])$`)
+
+// Approvers lists the approver fields of a type of this floor: the type's
+// own, or else the floor's.
+func (s *Space) Approvers(typeName string) []string {
+	if t, ok := s.Types[typeName]; ok && len(t.ApproverFields) > 0 {
+		return t.ApproverFields
+	}
+	return s.ApproverFields
+}
 
 // ParseDuration reads "30m", "3h" or "5d".
 func ParseDuration(s string) (time.Duration, error) {

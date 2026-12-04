@@ -60,6 +60,9 @@ Object.assign(statusOf, {
   'i-returns': ['20005', '업무 취소'],
 });
 const order2 = ['i-wait', 'i-approval', 'i-work', 'i-done'];
+const approverPicks = new Map<string, string[]>(); // approver fields changed in this session, by ticket and field
+const chosenOf = (key: string, field: string, first: string[]) => approverPicks.get(`${key}|${field}`) ?? first;
+const directory = new Map<string, string>([['u1', '김하늘'], ['u2', '이도윤'], ['u3', '박서준'], ['u4', '최지우'], ['u8', '오세린 내부통제'], ['u9', '한지우 인프라'], ['u10', '한서연 플랫폼'], ['u11', '정민서 커머스'], ['u12', '문가은 데이터']]);
 const attached = new Map<string, TicketFile[]>(); // files added in this session, by ticket
 const types2: [string, string][] = [
   ['[INT] 내부 업무', 'navy'],
@@ -617,13 +620,21 @@ export function mockBackend(): Backend {
       const local = (v?: string) => (v && v.length > 10 ? new Date(v).toLocaleString('sv-SE').slice(0, 16).replace(' ', 'T') : v ?? '');
       const fields: EditField[] = [{ id: 'customfield_1', name: 'DT_작업완료요청일시', kind: 'datetime', options: [], value: local(b.deploy), chosen: [], editable: true, role: 'deploy', yes: '', no: '' }];
       if (b.type.includes('스키마')) fields.push({ id: 'customfield_2', name: 'DT_EDD_운영배포일정확정여부', kind: 'option', options: [{ id: '34927', name: '배포 일정 확정' }, { id: '34928', name: '배포 일정 미정' }], value: '', chosen: [settled.has(key) ? '34927' : '34928'], editable: true, role: 'confirm', yes: '34927', no: '34928' });
-      return { key, transitions: transitions.map((t) => ({ ...t, toZone: zoneOfStatus(t.toId) })), approvals, serviceDesk: b.space === 'requests', approvalsError: '', fields };
+      // who approves it: the desk has two lists of people, the internal floor one person
+      const named = (ids: string[]) => ids.map((id) => ({ id, name: directory.get(id) ?? id }));
+      const mark = (id: string, name: string, kind: 'user' | 'users', ids: string[]): EditField => ({ id, name, kind, options: [], value: '', chosen: ids, people: named(ids), editable: true, role: '', yes: '', no: '' });
+      const approvers =
+        b.space === 'internal'
+          ? [mark('cf-lead', '[INT]업무 승인자', 'user', chosenOf(key, 'cf-lead', ['u9']))]
+          : [mark('cf-dept', 'REQ_요청부서승인자', 'users', chosenOf(key, 'cf-dept', ['u11'])), mark('cf-team', 'REQ_인프라엔지니어링_승인자', 'users', chosenOf(key, 'cf-team', ['u1', 'u3']))];
+      return { key, transitions: transitions.map((t) => ({ ...t, toZone: zoneOfStatus(t.toId) })), approvals, serviceDesk: b.space === 'requests', approvalsError: '', fields, approvers };
     },
     setTicketField: async (key, id, _kind, value, chosen) => {
       await pause();
       const b = find(key);
       if (id === 'customfield_1') b.deploy = value ? new Date(value).toISOString() : undefined;
       if (id === 'customfield_2') chosen.includes('34927') ? settled.add(key) : settled.delete(key);
+      if (id.startsWith('cf-')) approverPicks.set(`${key}|${id}`, [...chosen]);
       b.updated = new Date(now + ++stamp).toISOString();
       publish([{ kind: 'updated', key }]);
     },

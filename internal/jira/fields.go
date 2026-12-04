@@ -31,10 +31,11 @@ func SaysNo(name string) bool {
 type EditField struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
-	Kind     string   `json:"kind"`     // "date" | "datetime" | "checkbox" | "option" | "other"
+	Kind     string   `json:"kind"`     // "date" | "datetime" | "checkbox" | "option" | "user" | "users" | "other"
 	Options  []Option `json:"options"`  // for checkbox and option
 	Value    string   `json:"value"`    // date "2026-11-27", date-time "2026-11-27T14:00" (local), "" = empty
-	Chosen   []string `json:"chosen"`   // option ids ticked
+	Chosen   []string `json:"chosen"`   // option ids ticked; for a person field the account ids in it
+	People   []Person `json:"people"`   // for a person field: who is in it now
 	Editable bool     `json:"editable"` // false: Jira does not let this user change it here
 	// Role is what the field means to the centre, filled in by the app:
 	// "deploy" (when it goes to production), "date" (another date of the
@@ -80,7 +81,7 @@ func (c *Client) EditFields(ctx context.Context, key string, ids []string, loc *
 	}
 	out := make([]EditField, 0, len(ids))
 	for _, id := range ids {
-		f := EditField{ID: id, Name: now.Names[id], Kind: "other", Options: []Option{}, Chosen: []string{}}
+		f := EditField{ID: id, Name: now.Names[id], Kind: "other", Options: []Option{}, Chosen: []string{}, People: []Person{}}
 		m, editable := meta.Fields[id]
 		if editable {
 			f.Editable = true
@@ -92,6 +93,10 @@ func (c *Client) EditFields(ctx context.Context, key string, ids []string, loc *
 				f.Kind = "date"
 			case m.Schema.Type == "datetime":
 				f.Kind = "datetime"
+			case m.Schema.Type == "user":
+				f.Kind = "user"
+			case m.Schema.Type == "array" && m.Schema.Items == "user":
+				f.Kind = "users"
 			case m.Schema.Type == "array" && m.Schema.Items == "option":
 				f.Kind = "checkbox"
 			case m.Schema.Type == "option":
@@ -106,6 +111,21 @@ func (c *Client) EditFields(ctx context.Context, key string, ids []string, loc *
 			}
 		}
 		raw := now.Fields[id]
+		if people, ok := personValue(raw); ok {
+			if f.Kind == "other" {
+				f.Kind = "users" // shown, not changed: Jira's edit screen does not have it
+			}
+			f.People = people
+			for _, p := range people {
+				f.Chosen = append(f.Chosen, p.ID)
+			}
+			out = append(out, f)
+			continue
+		}
+		if f.Kind == "user" || f.Kind == "users" {
+			out = append(out, f) // empty
+			continue
+		}
 		var s string
 		if json.Unmarshal(raw, &s) == nil && s != "" {
 			if t, err := ParseTime(s); err == nil {
@@ -152,6 +172,28 @@ func (c *Client) EditFields(ctx context.Context, key string, ids []string, loc *
 	return out, nil
 }
 
+// personValue reads a person field's value: one person or a list of them.
+// ok is false when the value is not people (an empty list is people).
+func personValue(raw json.RawMessage) ([]Person, bool) {
+	type user struct {
+		AccountID   string `json:"accountId"`
+		DisplayName string `json:"displayName"`
+	}
+	var one user
+	if json.Unmarshal(raw, &one) == nil && one.AccountID != "" {
+		return []Person{{ID: one.AccountID, Name: one.DisplayName}}, true
+	}
+	var many []user
+	if json.Unmarshal(raw, &many) != nil || len(many) == 0 || many[0].AccountID == "" {
+		return nil, false
+	}
+	out := make([]Person, 0, len(many))
+	for _, u := range many {
+		out = append(out, Person{ID: u.AccountID, Name: u.DisplayName})
+	}
+	return out, true
+}
+
 // SetField writes one field of a ticket. value is a date ("2026-11-27"), a
 // local date-time ("2026-11-27T14:00", read in loc) or "" to clear; chosen are
 // option ids for a checkbox or select field.
@@ -183,6 +225,18 @@ func (c *Client) SetField(ctx context.Context, key, id, kind, value string, chos
 		if len(chosen) > 0 {
 			v = map[string]string{"id": chosen[0]}
 		}
+	case "user":
+		if len(chosen) > 0 && chosen[0] != "" {
+			v = map[string]string{"accountId": chosen[0]}
+		}
+	case "users":
+		list := []any{}
+		for _, p := range chosen {
+			if p != "" {
+				list = append(list, map[string]string{"accountId": p})
+			}
+		}
+		v = list
 	default:
 		return errors.New("이 필드는 앱에서 바꿀 수 없습니다. Jira에서 바꿔 주세요")
 	}

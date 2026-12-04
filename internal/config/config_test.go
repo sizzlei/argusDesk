@@ -146,3 +146,30 @@ func TestTypeFields(t *testing.T) {
 		}
 	}
 }
+
+func TestApproverFields(t *testing.T) {
+	example, err := os.ReadFile("../../config/example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.ReplaceAll(string(example), "\r\n", "\n")
+	const at = "      \"[REQ] 기타\":\n        workflow: simple"
+	text = strings.Replace(text, at, at+"\n        approver_fields: [업무 승인자]", 1)
+	text = strings.Replace(text, "    project: REQ\n", "    project: REQ\n    approver_fields: [요청부서 승인자, 팀 승인자]\n", 1)
+	c, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp := &c.Spaces[0]
+	if got := sp.Approvers("[REQ] 기타"); !slices.Equal(got, []string{"업무 승인자"}) {
+		t.Errorf("the type's own = %v", got)
+	}
+	if got := sp.Approvers("[REQ] 스키마 변경"); !slices.Equal(got, []string{"요청부서 승인자", "팀 승인자"}) {
+		t.Errorf("the floor's = %v", got)
+	}
+	for _, n := range []string{"업무 승인자", "팀 승인자"} {
+		if !slices.Contains(c.FieldNames(), n) {
+			t.Errorf("%s is not looked up", n)
+		}
+	}
+}

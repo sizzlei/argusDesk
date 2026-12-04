@@ -8,6 +8,7 @@ import (
 	argusdesk "github.com/sizzlei/argusDesk"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -410,6 +411,26 @@ func (a *App) TicketActions(key string) (*jira.Actions, error) {
 							acts.Transitions[i].ToKind, acts.Transitions[i].ToZone = z.Kind, z.ID
 						}
 					}
+					// who approves it: the person fields the settings name
+					var ids []string
+					for _, n := range sp.Approvers(b.Type) {
+						if id := engine.FieldID(n); id != "" && !slices.Contains(ids, id) {
+							ids = append(ids, id)
+						}
+					}
+					if len(ids) > 0 {
+						people, perr := c.EditFields(ctx, key, ids, cfg.Location())
+						if perr != nil {
+							acts.ApproversError = perr.Error()
+						} else {
+							// a field this type does not use (not on its screen, nobody in it) is left out
+							for _, f := range people {
+								if f.Editable || len(f.People) > 0 {
+									acts.Approvers = append(acts.Approvers, f)
+								}
+							}
+						}
+					}
 					// the deployment date and whether it is settled: changed from here as in Jira
 					if ids, roles := scheduleFields(sp, b.Type, engine); len(ids) > 0 {
 						fields, ferr := c.EditFields(ctx, key, ids, cfg.Location())
@@ -462,7 +483,7 @@ func scheduleFields(sp *config.Space, typeName string, engine *board.Engine) (id
 
 // SetTicketField changes one of the fields TicketActions lists. value is a
 // date, a local date-time ("2026-11-27T14:00") or "" to clear; chosen are
-// option ids.
+// option ids, or account ids for a person field.
 func (a *App) SetTicketField(key, id, kind, value string, chosen []string) error {
 	a.mu.Lock()
 	loc := time.Local

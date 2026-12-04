@@ -303,16 +303,19 @@ export interface TicketActions {
   approvalsError: string;
   fields?: EditField[]; // its schedule: the deployment date, whether it is settled
   fieldsError?: string;
+  approvers?: EditField[]; // the person fields that say who approves it (approver_fields)
+  approversError?: string;
 }
 
 /** A field of a ticket the team may change from its window. */
 export interface EditField {
   id: string;
   name: string;
-  kind: 'date' | 'datetime' | 'checkbox' | 'option' | 'other';
+  kind: 'date' | 'datetime' | 'checkbox' | 'option' | 'user' | 'users' | 'other';
   options: { id: string; name: string }[];
   value: string; // "2026-11-27", or "2026-11-27T14:00" in the centre's time zone; "" = empty
-  chosen: string[]; // option ids ticked
+  chosen: string[]; // option ids ticked; for a person field the account ids in it
+  people?: { id: string; name: string }[]; // a person field: who is in it now
   editable: boolean;
   role: 'deploy' | 'date' | 'confirm' | ''; // what it means to the centre
   yes: string; // a yes-or-no field: the option that says yes ("배포 일정 확정")

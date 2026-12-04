@@ -26,6 +26,20 @@ const FIND = '__find__';
  * one picked, or null.
  */
 function findPerson(backend: Backend, key: string, skip: string): Promise<{ id: string; name: string } | null> {
+  return pickPerson('담당자 찾기', `${key}의 프로젝트에서 배정할 수 있는 사람(서비스데스크 담당자)만 나옵니다.`, (q) => backend.findAssignable(key, q), [skip], '배정할 수 있는 사람 중에 찾은 사람이 없습니다.');
+}
+
+/**
+ * The small window that finds one person by name. `search` is asked with what
+ * is typed ("" at first); `skip` are left out of what it finds.
+ */
+function pickPerson(
+  title: string,
+  about: string,
+  search: (q: string) => Promise<{ id: string; name: string }[]>,
+  skip: string[],
+  none: string,
+): Promise<{ id: string; name: string } | null> {
   return new Promise((resolve) => {
     const dlg = h('dialog', { class: 'confirm find-person' }) as HTMLDialogElement;
     const input = h('input', { type: 'search', placeholder: '이름 일부', 'aria-label': '찾을 이름' });
@@ -45,9 +59,9 @@ function findPerson(backend: Backend, key: string, skip: string): Promise<{ id: 
       asked = q;
       note.textContent = '찾는 중…';
       try {
-        const found = (await backend.findAssignable(key, q)).filter((p) => p.id !== skip);
+        const found = (await search(q)).filter((p) => !skip.includes(p.id));
         if (asked !== q) return; // a later search is on its way
-        note.textContent = found.length ? (q ? '' : '이름을 입력해 좁힐 수 있습니다.') : '배정할 수 있는 사람 중에 찾은 사람이 없습니다.';
+        note.textContent = found.length ? (q ? '' : '이름을 입력해 좁힐 수 있습니다.') : q ? none : '이름을 입력해 찾습니다.';
         list.replaceChildren(...found.map((p) => h('li', {}, h('button', { type: 'button', onclick: () => end(p) }, p.name))));
       } catch (e) {
         note.textContent = errText(e);
@@ -58,8 +72,8 @@ function findPerson(backend: Backend, key: string, skip: string): Promise<{ id: 
       timer = window.setTimeout(() => void look(input.value.trim()), 250);
     });
     dlg.append(
-      h('h3', {}, '담당자 찾기'),
-      h('p', { class: 'quiet' }, `${key}의 프로젝트에서 배정할 수 있는 사람(서비스데스크 담당자)만 나옵니다.`),
+      h('h3', {}, title),
+      h('p', { class: 'quiet' }, about),
       input,
       note,
       list,
@@ -230,6 +244,80 @@ const fieldDrafts = new Map<string, string>();
 const confirming = new Set<string>();
 
 /**
+ * Who approves the ticket: the person fields the settings name
+ * (approver_fields). A field of several people takes one more or one less; a
+ * field of one person is swapped. Each change goes to Jira at once.
+ */
+function approvers(w: Win, a: TicketActions | undefined, redraw: () => void, backend: Backend, team: { id: string; name: string }[]): HTMLElement[] {
+  const fields = a?.approvers ?? [];
+  if (!fields.length && !a?.approversError) return [];
+  const b = w.box;
+  // Jira names carry the project's prefix (DT_…, [DBA]…): the row shows the rest, the full name on hover
+  const label = (f: EditField) => f.name.replace(/^\[[^\]]*\]\s*/, '').replace(/^[A-Z]+_/, '').replace(/_/g, ' ') || f.name;
+  const find = (f: EditField, then: (p: { id: string; name: string }) => void) => {
+    // the team first, anyone else by name
+    const search = async (q: string) => {
+      const near = team.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
+      if (!q) return near;
+      const far = await backend.findPeople(q);
+      return [...near, ...far.filter((p) => !near.some((n) => n.id === p.id))];
+    };
+    void pickPerson(`${label(f)} ${f.kind === 'users' ? '추가' : '바꾸기'}`, '팀원이 먼저 나오고, 이름을 입력하면 Jira 전체에서 찾습니다.', search, f.chosen, '찾은 사람이 없습니다.').then((p) => p && then(p));
+  };
+  const rows = fields.map((f) => {
+    const people = f.people ?? [];
+    const save = (ids: string[], done: string) => act(w, done, () => backend.setTicketField(b.key, f.id, f.kind, '', ids), redraw);
+    const changeable = f.editable && (f.kind === 'user' || f.kind === 'users');
+    const chips = people.map((p) =>
+      h(
+        'span',
+        { class: 'chip person' },
+        p.name,
+        changeable && f.kind === 'users'
+          ? h('button', {
+              type: 'button',
+              class: 'chip-x',
+              'aria-label': `${p.name} 빼기`,
+              disabled: w.busy || undefined,
+              onclick: async () => {
+                if (await confirmAction(`${label(f)}에서 빼기`, `${b.key}의 ${label(f)}에서 ${p.name}을(를) 뺍니다. Jira에 바로 저장됩니다.`, '빼기', true))
+                  void save(f.chosen.filter((id) => id !== p.id), `${label(f)}에서 ${p.name}을(를) 뺐습니다.`);
+              },
+            }, '×')
+          : null,
+      ),
+    );
+    const add = changeable
+      ? h(
+          'button',
+          {
+            type: 'button',
+            disabled: w.busy || undefined,
+            onclick: () =>
+              find(f, (p) =>
+                f.kind === 'users'
+                  ? void save([...f.chosen, p.id], `${label(f)}에 ${p.name}을(를) 넣었습니다.`)
+                  : void save([p.id], `${label(f)}을(를) ${p.name}(으)로 바꿨습니다.`),
+              ),
+          },
+          f.kind === 'users' ? '+ 추가' : people.length ? '바꾸기' : '+ 지정',
+        )
+      : null;
+    return h(
+      'div',
+      { class: 'act approver' },
+      h('span', { class: 'act-name', title: f.name }, label(f)),
+      h('div', { class: 'act-row' }, ...chips, people.length ? null : h('span', { class: 'quiet' }, '없음'), add, changeable ? null : h('span', { class: 'quiet' }, 'Jira에서만 바꿀 수 있습니다')),
+    );
+  });
+  return [
+    h('div', { class: 'act-sep' }, '승인자'),
+    ...rows,
+    ...(a?.approversError ? [h('p', { class: 'quiet' }, `승인자 필드를 읽지 못했습니다: ${a.approversError}`)] : []),
+  ];
+}
+
+/**
  * The ticket's schedule, changed here as a developer asks. Where the type has
  * a "settled" box, the deployment date is chosen only once it is ticked, and
  * the two are saved together; unticking it is saved at once. Other dates wait
@@ -395,6 +483,7 @@ function renderActions(w: Win, snap: Snapshot, backend: Backend) {
   const known = new Map<string, string>();
   if (team.list) for (const p of team.list) known.set(p.id, p.name);
   else for (const m of snap.members) if (!m.me) known.set(m.id, m.name);
+  const everyone = [...known].map(([id, name]) => ({ id, name })).sort((x, y) => x.name.localeCompare(y.name, 'ko'));
   known.delete(b.assigneeId);
   const others = [...known].map(([id, name]) => ({ id, name })).sort((x, y) => x.name.localeCompare(y.name, 'ko'));
   const pick = h('select', { 'aria-label': '다른 담당자에게 배정', disabled: off }, h('option', { value: '' }, '다른 사람에게…'));
@@ -647,6 +736,7 @@ function renderActions(w: Win, snap: Snapshot, backend: Backend) {
     host,
     h('h3', {}, '처리', busy ? h('span', { class: 'chip' }, 'Jira에 반영 중') : null),
     h('div', { class: 'act' }, h('span', { class: 'act-name' }, '담당자'), assign),
+    ...approvers(w, a, redraw, backend, everyone),
     ...schedule(w, a, redraw, backend),
     ...approvals,
     stepApproval,
