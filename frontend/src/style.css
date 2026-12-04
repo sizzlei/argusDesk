@@ -6070,3 +6070,46 @@ dialog.confirm.roof-chat[open] {
 .roof-chat textarea {
   font: inherit;
 }
+
+/* the roof's small windows: even spacing, no word split inside a button or a sentence */
+.roof-new p.quiet {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.roof-new .rn-row {
+  margin-top: 0;
+}
+.roof-new .rn-row select,
+.roof-new .rn-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.roof-new .rn-row button,
+.roof-new .buttons button {
+  flex: none;
+  white-space: nowrap;
+}
+.roof-new .rn-dir {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.roof-new .buttons {
+  margin-top: 20px;
+}
+.roof-new p.error {
+  margin: 10px 0 0;
+}
+.roof-new textarea {
+  font: inherit;
+}
+.roof-new select,
+.roof-new input[type='text'],
+.roof-new input[type='number'] {
+  min-height: 34px;
+  box-sizing: border-box;
+}
+.roof-new > input[type='text'] {
+  width: 100%;
+}
