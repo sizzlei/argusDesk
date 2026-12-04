@@ -2,6 +2,7 @@
 // invented; nothing comes from a real Jira.
 
 import type { Backend } from './backend';
+import { roofMock } from './roofmock';
 import type { EditField, TicketFile, AppState, Away, Badge, BoardEvent, Box, Change, CreateForm, GameStats, Member, Note, PathStep, RoofSession, ServerFeed, Snapshot, Tally, TicketComment, Vacations, ZoneView } from './types';
 
 // Made-up Argus notices, with times fixed when the page loads.
@@ -274,6 +275,7 @@ function notesFor(snap: Snapshot, changes: Change[]): Note[] {
 }
 
 export function mockBackend(): Backend {
+  const roof = roofMock();
   const slowLoad = new URLSearchParams(location.search).has('slowload');
   const loadWatchers: ((f: number) => void)[] = [];
   let loaded = false;
@@ -668,6 +670,20 @@ export function mockBackend(): Backend {
       const all = [...people.map(([id, name]) => ({ id, name })), { id: 'u8', name: '오세린 내부통제' }, { id: 'u9', name: '한지우 인프라' }, { id: 'u10', name: '한서연 플랫폼' }, { id: 'u11', name: '정민서 커머스' }, { id: 'u12', name: '문가은 데이터' }];
       return all.filter((p) => p.name.toLowerCase().includes(query.toLowerCase()));
     },
+    // the roof garden's multi-agent projects: a made-up event stream
+    roofOpen: async () => ({ ready: true, dbPath: '~/.argusdesk/roof/roof.db', claudeBin: 'claude', running: true, agents: 5, canStart: true }),
+    roofClose: async () => {},
+    roofHistory: () => roof.history(),
+    onRoofItem: (cb) => roof.on(cb),
+    roofPending: () => roof.pending(),
+    roofTemplates: () => roof.templates(),
+    roofSettings: () => roof.settings(),
+    roofStart: (template, goal) => roof.start(template, goal),
+    roofStop: (run) => roof.stop(run),
+    roofDecide: (gate, approve, note) => roof.decide(gate, approve, note),
+    roofAnswer: (ask, text) => roof.answer(ask, text),
+    roofSend: (run, to, text) => roof.send(run, to, text),
+    chooseFolder: async () => '/Users/me/work/order-api',
     // the roof garden: Claude Code sessions in made-up folders, one of them busy in turn
     roofSessions: async () => {
       const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();

@@ -1,0 +1,511 @@
+// Package app is the desktop app's core, independent of Wails: it owns the
+// store, the bus and the running team, and hands UI items to an emit
+// function. The Wails layer (cmd/argusclaude-app) only forwards calls and
+// events, so everything here is testable without a window.
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/sizzlei/argusDesk/internal/claude/commmcp"
+	"github.com/sizzlei/argusDesk/internal/claude/config"
+	"github.com/sizzlei/argusDesk/internal/claude/crypto"
+	"github.com/sizzlei/argusDesk/internal/claude/domain"
+	"github.com/sizzlei/argusDesk/internal/claude/event"
+	"github.com/sizzlei/argusDesk/internal/claude/feed"
+	"github.com/sizzlei/argusDesk/internal/claude/human"
+	"github.com/sizzlei/argusDesk/internal/claude/keychain"
+	"github.com/sizzlei/argusDesk/internal/claude/mcpreg"
+	"github.com/sizzlei/argusDesk/internal/claude/notify"
+	"github.com/sizzlei/argusDesk/internal/claude/roles"
+	"github.com/sizzlei/argusDesk/internal/claude/store/sqlite"
+	"github.com/sizzlei/argusDesk/internal/claude/team"
+)
+
+// Status is what the top bar shows.
+type Status struct {
+	Ready     bool     `json:"ready"`
+	Error     string   `json:"error,omitempty"`
+	DBPath    string   `json:"dbPath"`
+	ClaudeBin string   `json:"claudeBin"`
+	Running   bool     `json:"running"`          // any run going
+	RunIDs    []string `json:"runIds,omitempty"` // runs going, oldest first
+	Agents    int      `json:"agents"`           // agents of running runs
+	CanStart  bool     `json:"canStart"`         // under both limits
+	Limit     string   `json:"limit,omitempty"`  // why not, when CanStart is false
+	Queued    []string `json:"queued,omitempty"` // waiting runs, next first
+}
+
+// queuedRun is a project waiting for a free slot. Everything is prepared
+// when it is queued, so starting it later cannot fail on input.
+type queuedRun struct {
+	id, goal, model, dir string
+	tpl                  roles.Template
+	members              []team.Member
+}
+
+// runState is one running project.
+type runState struct {
+	id      string
+	cancel  context.CancelFunc
+	done    chan struct{}
+	roles   []string
+	dir     string
+	started time.Time
+}
+
+// Controller is one app instance.
+type Controller struct {
+	cfg   config.Config
+	store *sqlite.Store
+	bus   *event.Bus
+	feed  *feed.Feed
+	lib   *roles.Library
+	stop  func()
+
+	// People: approvals and questions wait here. Notifier is the OS
+	// notification sink (notify.System() by default).
+	broker   *human.Broker
+	mcp      *mcpreg.Registry
+	Notifier notify.Notifier
+	// KeySource is shown in settings (set by the caller that resolved the key).
+	KeySource KeySource
+
+	mu      sync.Mutex
+	runs    map[string]*runState // running projects
+	queue   []*queuedRun         // waiting projects, FIFO
+	closing bool                 // StopAll in progress: start nothing new
+
+	settings   Settings
+	lastBackup string
+
+	bud     *budgets
+	budStop func()
+}
+
+// Open opens the encrypted store and starts forwarding every event to emit.
+func Open(cfg config.Config, master crypto.Key, emit func(feed.Item)) (*Controller, error) {
+	st, err := sqlite.Open(cfg.DBPath, master, sqlite.Options{BusyTimeoutMS: cfg.BusyTimeoutMS})
+	if err != nil {
+		return nil, err
+	}
+	bus := event.New(st)
+	c := &Controller{cfg: cfg, store: st, bus: bus, feed: &feed.Feed{Store: st, Bus: bus}, lib: &roles.Library{Store: st}, Notifier: notify.System(), runs: map[string]*runState{}, bud: newBudgets()}
+	c.mcp = &mcpreg.Registry{Store: st, Keychain: keychain.System()}
+	c.broker = &human.Broker{
+		Timeout:   time.Duration(cfg.GateReminderMinutes) * time.Minute,
+		OnRequest: c.notifyRequest,
+	}
+	if err := c.loadSettings(context.Background()); err != nil {
+		st.Close()
+		return nil, err
+	}
+	if err := c.closeOrphans(context.Background()); err != nil {
+		st.Close()
+		return nil, err
+	}
+	if err := c.watchBudgets(context.Background()); err != nil {
+		st.Close()
+		return nil, err
+	}
+	if emit != nil {
+		c.stop = c.feed.Watch("", emit)
+	}
+	return c, nil
+}
+
+// closeOrphans ends runs a previous session left open (the app was killed
+// while they ran or waited), so they do not look live forever.
+func (c *Controller) closeOrphans(ctx context.Context) error {
+	items, err := c.feed.Since(ctx, "", 0, 0)
+	if err != nil {
+		return err
+	}
+	open := map[string]string{} // runID -> last lifecycle type
+	var order []string
+	for _, it := range items {
+		switch it.Type {
+		case string(domain.EventRunQueued), string(domain.EventRunStarted):
+			if _, ok := open[it.RunID]; !ok {
+				order = append(order, it.RunID)
+			}
+			open[it.RunID] = it.Type
+		case string(domain.EventRunEnded):
+			open[it.RunID] = ""
+		}
+	}
+	for _, id := range order {
+		why := "앱이 종료되어 중단되었습니다"
+		switch open[id] {
+		case "":
+			continue
+		case string(domain.EventRunQueued):
+			why = "앱이 종료되어 대기가 취소되었습니다"
+		}
+		e := domain.NewEvent(domain.EventRunEnded, id, "system", "", map[string]any{"reason": "canceled"})
+		e.Payload = []byte(why)
+		if _, err := c.bus.Publish(ctx, e); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Status reports the current state.
+func (c *Controller) Status() Status {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st := Status{Ready: true, DBPath: c.cfg.DBPath, ClaudeBin: c.settings.ClaudeBin, Running: len(c.runs) > 0}
+	list := make([]*runState, 0, len(c.runs))
+	for _, r := range c.runs {
+		list = append(list, r)
+		st.Agents += len(r.roles)
+	}
+	slices.SortFunc(list, func(a, b *runState) int { return a.started.Compare(b.started) })
+	for _, r := range list {
+		st.RunIDs = append(st.RunIDs, r.id)
+	}
+	for _, q := range c.queue {
+		st.Queued = append(st.Queued, q.id)
+	}
+	st.Limit = c.limitLocked(0)
+	if st.Limit == "" && len(c.queue) > 0 {
+		st.Limit = fmt.Sprintf("대기 중인 프로젝트 %d개가 먼저 시작합니다", len(c.queue))
+	}
+	st.CanStart = st.Limit == ""
+	return st
+}
+
+// limitLocked says why one more run with n agents cannot start ("" = it
+// can). n = 0 checks only whether anything more fits. Caller holds c.mu.
+func (c *Controller) limitLocked(n int) string {
+	agents := 0
+	for _, r := range c.runs {
+		agents += len(r.roles)
+	}
+	switch {
+	case len(c.runs) >= c.settings.MaxProjects:
+		return fmt.Sprintf("동시 진행 %d개가 모두 찼습니다", c.settings.MaxProjects)
+	case agents+max(n, 1) > c.settings.MaxAgents:
+		return fmt.Sprintf("동시 에이전트 %d명 중 %d명이 일하고 있습니다", c.settings.MaxAgents, agents)
+	}
+	return ""
+}
+
+// History returns the last limit items (all runs), oldest first.
+func (c *Controller) History(ctx context.Context, limit int) ([]feed.Item, error) {
+	items, err := c.feed.Since(ctx, "", 0, 0)
+	if err != nil {
+		return nil, err
+	}
+	if limit > 0 && len(items) > limit {
+		items = items[len(items)-limit:]
+	}
+	return items, nil
+}
+
+// ErrLimit is returned when another run would pass the concurrency limits.
+var ErrLimit = errors.New("동시 실행 한도")
+
+// Templates lists team templates (builtins first).
+func (c *Controller) Templates(ctx context.Context) ([]roles.Template, error) {
+	return c.lib.List(ctx)
+}
+
+// SaveTemplate validates and stores a template.
+func (c *Controller) SaveTemplate(ctx context.Context, t roles.Template) (roles.Template, error) {
+	return c.lib.Save(ctx, t)
+}
+
+// DeleteTemplate removes a user template or resets a builtin.
+func (c *Controller) DeleteTemplate(ctx context.Context, id string) error {
+	return c.lib.Delete(ctx, id)
+}
+
+// ToolGroups is the permission table Role Studio shows.
+func (c *Controller) ToolGroups() []roles.ToolGroup { return roles.ToolGroups }
+
+// StartTeam starts a project from a template in dir, a folder the user
+// picked. It returns at once; progress arrives as events.
+func (c *Controller) StartTeam(ctx context.Context, templateID, goal, model, dir string) (string, error) {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return "", errors.New("작업 폴더를 먼저 선택하세요")
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return "", errors.New("작업 폴더를 찾을 수 없습니다: " + dir)
+	}
+	tpl, err := c.lib.Get(ctx, templateID)
+	if err != nil {
+		return "", err
+	}
+	members, err := roles.Members(tpl, goal)
+	if err != nil {
+		return "", err
+	}
+	if err := c.attachMCP(ctx, tpl, members); err != nil {
+		return "", err
+	}
+
+	if why := c.overDaily(); why != "" {
+		return "", fmt.Errorf("%w: %s", ErrLimit, why)
+	}
+	runID := "run_" + strings.ToLower(domain.NewID())
+	q := &queuedRun{id: runID, goal: strings.TrimSpace(goal), model: model, dir: filepath.Clean(dir), tpl: tpl, members: members}
+
+	c.mu.Lock()
+	if n := len(members); n > c.settings.MaxAgents {
+		c.mu.Unlock()
+		return "", fmt.Errorf("%w: 이 팀은 %d명이라 동시 에이전트 한도 %d명을 넘습니다. 설정에서 한도를 올리세요", ErrLimit, n, c.settings.MaxAgents)
+	}
+	if c.closing {
+		c.mu.Unlock()
+		return "", errors.New("앱을 종료하는 중입니다")
+	}
+	if len(c.queue) == 0 && c.limitLocked(len(members)) == "" {
+		c.launchLocked(q)
+		c.mu.Unlock()
+		return runID, nil
+	}
+	defer c.mu.Unlock()
+	// The UI shows the project as waiting until run.started arrives.
+	// Published under the lock so it always comes before run.started.
+	lead := tpl.Lead
+	if lead == "" {
+		lead = commmcp.DefaultLead
+	}
+	e := domain.NewEvent(domain.EventRunQueued, runID, "system", "", map[string]any{
+		"roles": strings.Join(memberRoles(members), ","), "dir": q.dir, "model": model,
+		"lead": lead, "template": tpl.Name, "members": memberInfo(members),
+	})
+	e.Payload = []byte(q.goal)
+	if _, err := c.bus.Publish(ctx, e); err != nil {
+		return "", err
+	}
+	c.queue = append(c.queue, q)
+	return runID, nil
+}
+
+// launchLocked starts q. Caller holds c.mu.
+func (c *Controller) launchLocked(q *queuedRun) {
+	runCtx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	rs := &runState{id: q.id, cancel: cancel, done: make(chan struct{}), dir: q.dir, started: time.Now(), roles: memberRoles(q.members)}
+	c.runs[q.id] = rs
+	tm := &team.Team{
+		RunID: q.id, Title: q.goal, Template: q.tpl.Name, Lead: q.tpl.Lead,
+		Dir: q.dir, ClaudeBin: c.settings.ClaudeBin, Model: q.model,
+		Members: q.members,
+		Pub:     c.bus, Events: c.store, Human: c.broker.Human, Asker: c.broker,
+		LeadOnlyBroadcast: c.cfg.LeadOnlyBroadcast,
+	}
+	go func() {
+		defer close(rs.done)
+		if _, err := tm.Run(runCtx); err != nil {
+			// Run failed before any agent started (bad folder, no port):
+			// record it so the UI shows why.
+			e := domain.NewEvent(domain.EventRunEnded, q.id, "system", "", map[string]any{"reason": "error"})
+			e.Payload = []byte(err.Error())
+			_, _ = c.bus.Publish(context.Background(), e)
+		}
+		c.mu.Lock()
+		cancel()
+		delete(c.runs, q.id)
+		c.drainLocked()
+		c.mu.Unlock()
+	}()
+}
+
+// drainLocked starts waiting runs, oldest first, while they fit. The head
+// of the queue is never skipped, so a big team is not starved by small
+// ones behind it. Caller holds c.mu.
+func (c *Controller) drainLocked() {
+	for !c.closing && len(c.queue) > 0 && c.limitLocked(len(c.queue[0].members)) == "" {
+		q := c.queue[0]
+		c.queue = c.queue[1:]
+		c.launchLocked(q)
+	}
+}
+
+// dequeueLocked removes a waiting run. Caller holds c.mu.
+func (c *Controller) dequeueLocked(runID string) bool {
+	for i, q := range c.queue {
+		if q.id == runID {
+			c.queue = slices.Delete(c.queue, i, i+1)
+			return true
+		}
+	}
+	return false
+}
+
+// endQueued records that a waiting run will not start.
+func (c *Controller) endQueued(runID, why string) {
+	e := domain.NewEvent(domain.EventRunEnded, runID, "system", "", map[string]any{"reason": "canceled"})
+	e.Payload = []byte(why)
+	_, _ = c.bus.Publish(context.Background(), e)
+}
+
+func memberRoles(ms []team.Member) []string {
+	out := make([]string, len(ms))
+	for i, m := range ms {
+		out[i] = m.Role
+	}
+	return out
+}
+
+// memberInfo is the display part of members, same shape as run.started.
+func memberInfo(ms []team.Member) []map[string]string {
+	out := make([]map[string]string, len(ms))
+	for i, m := range ms {
+		out[i] = map[string]string{"id": m.Role, "name": m.Name, "abbr": m.Abbr, "color": m.Color}
+	}
+	return out
+}
+
+// Pending lists approvals and questions waiting for the user.
+func (c *Controller) Pending() []human.Request { return c.broker.Pending() }
+
+// Decide answers an approval. note goes to the agent (the reason for a
+// rejection, or what to change).
+func (c *Controller) Decide(gateID string, approve bool, note string) error {
+	return c.broker.Resolve(gateID, human.Answer{Approve: approve, Text: strings.TrimSpace(note)})
+}
+
+// Answer replies to an ask_user question.
+func (c *Controller) Answer(askID, text string) error {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return errors.New("답을 적어 주세요")
+	}
+	return c.broker.Resolve(askID, human.Answer{Text: text})
+}
+
+func (c *Controller) notifyRequest(r human.Request) {
+	n := c.Notifier
+	if n == nil {
+		return
+	}
+	s := c.Settings()
+	switch r.Kind {
+	case human.KindGate:
+		if !s.NotifyGate {
+			return
+		}
+		sub := "승인 요청 · " + notify.ToolLabel(r.Tool)
+		if r.Risk == "high" {
+			sub += " (위험 높음)"
+		}
+		_ = n.Notify("옥상 정원", sub, r.Role+"이(가) "+notify.ToolLabel(r.Tool)+"을(를) 하려고 합니다. 앱에서 실행될 내용을 확인해 주세요.")
+	case human.KindAsk:
+		if !s.NotifyAsk {
+			return
+		}
+		_ = n.Notify("옥상 정원", r.Role+"의 질문", "답이 필요합니다. 앱에서 확인해 주세요.")
+	}
+}
+
+// UserRole is the sender name of messages typed by the user.
+const UserRole = "user"
+
+// SendToAgent delivers the user's message to one agent (or "all") of the
+// running project. Agents see it the next time they read their inbox.
+func (c *Controller) SendToAgent(ctx context.Context, runID, to, text string) (string, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", errors.New("보낼 내용을 적어 주세요")
+	}
+	if utf8.RuneCountInString(text) > commmcp.MaxTextChars {
+		return "", fmt.Errorf("메시지는 %d자까지입니다", commmcp.MaxTextChars)
+	}
+	c.mu.Lock()
+	rs := c.runs[runID]
+	var roles []string
+	if rs != nil {
+		roles = append(roles, rs.roles...)
+	}
+	c.mu.Unlock()
+	if rs == nil {
+		return "", errors.New("진행 중인 프로젝트에만 보낼 수 있습니다")
+	}
+	if to != commmcp.ToAll && !slices.Contains(roles, to) {
+		return "", fmt.Errorf("%q는 이 프로젝트의 역할이 아닙니다", to)
+	}
+	kind := domain.MessageDM
+	if to == commmcp.ToAll {
+		kind = domain.MessageBroadcast
+	}
+	e := domain.NewEvent(domain.EventMessageSent, runID, UserRole, "", map[string]any{
+		"from": UserRole, "to": to, "kind": string(kind),
+	})
+	e.Payload = []byte(text)
+	e, err := c.bus.Publish(ctx, e)
+	if err != nil {
+		return "", err
+	}
+	return e.ID, nil
+}
+
+// Stop cancels one run and waits for its agents to exit. A waiting run
+// is taken off the queue.
+func (c *Controller) Stop(runID string) error {
+	c.mu.Lock()
+	rs := c.runs[runID]
+	queued := rs == nil && c.dequeueLocked(runID)
+	c.mu.Unlock()
+	if queued {
+		c.endQueued(runID, "대기 중에 취소했습니다")
+		return nil
+	}
+	if rs == nil {
+		return errors.New("진행 중이거나 대기 중인 프로젝트가 아닙니다")
+	}
+	rs.cancel()
+	<-rs.done
+	return nil
+}
+
+// StopAll drops the queue, cancels every run and waits for them.
+func (c *Controller) StopAll() {
+	c.mu.Lock()
+	c.closing = true
+	waiting := c.queue
+	c.queue = nil
+	list := make([]*runState, 0, len(c.runs))
+	for _, r := range c.runs {
+		list = append(list, r)
+	}
+	c.mu.Unlock()
+	for _, q := range waiting {
+		c.endQueued(q.id, "앱을 종료해 대기를 취소했습니다")
+	}
+	for _, r := range list {
+		r.cancel()
+	}
+	for _, r := range list {
+		<-r.done
+	}
+	c.mu.Lock()
+	c.closing = false
+	c.mu.Unlock()
+}
+
+// Close stops every run and closes the store.
+func (c *Controller) Close() error {
+	c.StopAll()
+	if c.stop != nil {
+		c.stop()
+	}
+	if c.budStop != nil {
+		c.budStop()
+	}
+	c.bus.Close()
+	return c.store.Close()
+}

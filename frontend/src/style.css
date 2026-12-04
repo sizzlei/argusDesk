@@ -5722,3 +5722,75 @@ dialog.find-person .people button {
 #floors button.roof b {
   color: #3f9c63;
 }
+
+/* the roof garden: a project's card and the new-project window */
+.roof-pre {
+  max-height: 160px;
+  overflow: auto;
+  margin: 4px 0;
+  padding: 6px 8px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.roof-gate input,
+.roof-send input {
+  flex: 1;
+  min-width: 0;
+}
+.roof-gate.ask {
+  border-color: #c9d6f5;
+  background: #f1f5fe;
+}
+.roof-gate.ask b {
+  color: var(--accent);
+}
+.roof-card .buttons {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.roof-card button.danger {
+  color: var(--old);
+}
+.roof-list.msgs li {
+  display: block;
+}
+.roof-list.msgs .msg {
+  display: block;
+  color: var(--quiet);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.roof-list .tag-pink { background: #d9629a; }
+.roof-list .tag-blue { background: #3d85c6; }
+.roof-list .tag-yellow { background: #d9b02f; }
+.roof-new {
+  width: 460px;
+}
+.roof-new label {
+  display: block;
+  margin: 10px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--quiet);
+}
+.roof-new select,
+.roof-new textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.roof-new .rn-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.roof-new .rn-dir {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

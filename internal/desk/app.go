@@ -64,6 +64,8 @@ type App struct {
 	notify notifier
 	tray   *tray // the menu bar / notification area icon (nil in tests)
 
+	roof roofCore // the roof garden's multi-agent part, opened when the roof is turned on
+
 	gameStats *game.Stats
 	// The season's finished tickets, kept between reads (see seasonDones).
 	dones      map[string]game.Done
@@ -153,6 +155,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 
 // ServiceShutdown stops the polling loop, and tells the server the user left.
 func (a *App) ServiceShutdown() error {
+	_ = a.RoofClose() // agents stop with the app
 	a.leave()
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -1049,6 +1052,10 @@ func (a *App) NotesToShow() string {
 // of the running app. Progress is emitted as "update:progress" [done, total].
 // The new version starts with RestartApp.
 func (a *App) InstallUpdate(tag string) error {
+	if a.roofBusy() {
+		// installing restarts the app, which would cut the agents off mid-work
+		return errors.New("옥상 정원에서 프로젝트가 진행 중이거나 대기 중입니다. 끝난 뒤에 업데이트해 주세요")
+	}
 	if !a.updating.CompareAndSwap(false, true) {
 		return errors.New("이미 업데이트 중입니다")
 	}

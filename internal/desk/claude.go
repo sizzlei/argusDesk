@@ -1,0 +1,228 @@
+package desk
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"github.com/sizzlei/argusDesk/internal/board"
+	capp "github.com/sizzlei/argusDesk/internal/claude/app"
+	"github.com/sizzlei/argusDesk/internal/claude/config"
+	"github.com/sizzlei/argusDesk/internal/claude/feed"
+	"github.com/sizzlei/argusDesk/internal/claude/human"
+	"github.com/sizzlei/argusDesk/internal/claude/keychain"
+	"github.com/sizzlei/argusDesk/internal/claude/notify"
+	"github.com/sizzlei/argusDesk/internal/claude/roles"
+)
+
+// RoofItemEvent carries one change of the multi-agent projects (a feed item)
+// to the screen.
+const RoofItemEvent = "roof:item"
+
+// roofCore is the multi-agent part of the roof garden (what was ArgusClaude):
+// its encrypted store, its runs and the people they wait for. It is opened
+// only when the screen asks, that is once the roof is turned on, so nothing
+// of it runs, and no data or key is made, for anyone who does not use it.
+type roofCore struct {
+	mu   sync.Mutex
+	ctrl *capp.Controller
+	err  error
+}
+
+var errRoofClosed = errors.New("옥상 정원의 멀티 에이전트 저장소가 열려 있지 않습니다")
+
+func (a *App) roofCtrl() (*capp.Controller, error) {
+	a.roof.mu.Lock()
+	defer a.roof.mu.Unlock()
+	if a.roof.ctrl == nil {
+		if a.roof.err != nil {
+			return nil, a.roof.err
+		}
+		return nil, errRoofClosed
+	}
+	return a.roof.ctrl, nil
+}
+
+// RoofOpen opens the multi-agent store (made on first use, its key in the
+// OS keychain) and reports where it stands. Called when the roof is turned
+// on; calling it again does nothing more.
+func (a *App) RoofOpen() capp.Status {
+	a.roof.mu.Lock()
+	defer a.roof.mu.Unlock()
+	if a.roof.ctrl == nil {
+		a.roof.ctrl, a.roof.err = a.openRoofCore()
+	}
+	if a.roof.ctrl == nil {
+		msg := "알 수 없는 오류"
+		if a.roof.err != nil {
+			msg = a.roof.err.Error()
+		}
+		return capp.Status{Error: msg}
+	}
+	return a.roof.ctrl.Status()
+}
+
+func (a *App) openRoofCore() (*capp.Controller, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, err
+	}
+	master, source, err := capp.ResolveMasterKey(cfg, keychain.System())
+	if err != nil {
+		return nil, err
+	}
+	emit := func(it feed.Item) {
+		if a.app != nil {
+			a.app.Event.Emit(RoofItemEvent, it)
+		}
+	}
+	c, err := capp.Open(cfg, master, emit)
+	if err != nil {
+		return nil, err
+	}
+	c.KeySource = source
+	// its notifications go out as the app's own (Mac and Windows); they say
+	// what kind of decision waits, never the command or the question
+	c.Notifier = notify.Func(func(title, subtitle, body string) error {
+		text := body
+		if subtitle != "" {
+			text = subtitle + " · " + body
+		}
+		a.notify.send([]board.Note{{Kind: "approval", Title: title, Body: text}})
+		return nil
+	})
+	a.note("옥상 정원: 멀티 에이전트 저장소 열림 (%s)", cfg.DBPath)
+	return c, nil
+}
+
+// RoofClose stops every running project and closes the store: the roof was
+// turned off.
+func (a *App) RoofClose() error {
+	a.roof.mu.Lock()
+	c := a.roof.ctrl
+	a.roof.ctrl, a.roof.err = nil, nil
+	a.roof.mu.Unlock()
+	if c == nil {
+		return nil
+	}
+	return c.Close()
+}
+
+// roofBusy tells whether a project is running or waiting to start (an update
+// would restart the app and cut its agents off).
+func (a *App) roofBusy() bool {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return false
+	}
+	s := c.Status()
+	return s.Running || len(s.Queued) > 0
+}
+
+// RoofStatus is where the multi-agent part stands: running projects, limits.
+func (a *App) RoofStatus() (capp.Status, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return capp.Status{}, err
+	}
+	return c.Status(), nil
+}
+
+// RoofHistory is the last changes across projects, oldest first.
+func (a *App) RoofHistory(limit int) ([]feed.Item, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return nil, err
+	}
+	return c.History(context.Background(), limit)
+}
+
+// RoofTemplates lists the team templates a project can start from.
+func (a *App) RoofTemplates() ([]roles.Template, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return nil, err
+	}
+	return c.Templates(context.Background())
+}
+
+// RoofStart starts a project (or queues it, over the limits) in the folder dir.
+func (a *App) RoofStart(templateID, goal, model, dir string) (string, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return "", err
+	}
+	return c.StartTeam(context.Background(), templateID, goal, model, dir)
+}
+
+// RoofStop stops a running or queued project.
+func (a *App) RoofStop(runID string) error {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return err
+	}
+	return c.Stop(runID)
+}
+
+// RoofPending lists the approvals and questions waiting for me.
+func (a *App) RoofPending() ([]human.Request, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return nil, err
+	}
+	return c.Pending(), nil
+}
+
+// RoofDecide approves or refuses a gated tool call; note goes to the agent.
+func (a *App) RoofDecide(gateID string, approve bool, note string) error {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return err
+	}
+	return c.Decide(gateID, approve, note)
+}
+
+// RoofAnswer answers a lead's question.
+func (a *App) RoofAnswer(askID, text string) error {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return err
+	}
+	return c.Answer(askID, text)
+}
+
+// RoofSend sends my message to one agent (or "all") of a running project.
+func (a *App) RoofSend(runID, to, text string) (string, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return "", err
+	}
+	return c.SendToAgent(context.Background(), runID, to, text)
+}
+
+// RoofSettings are the multi-agent settings (claude path, budgets, limits).
+func (a *App) RoofSettings() (capp.Settings, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return capp.Settings{}, err
+	}
+	return c.Settings(), nil
+}
+
+// RoofSaveSettings saves them.
+func (a *App) RoofSaveSettings(s capp.Settings) (capp.Settings, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return capp.Settings{}, err
+	}
+	return c.SaveSettings(context.Background(), s)
+}
+
+// RoofClaudeVersion runs claude --version (bin "" = the saved path).
+func (a *App) RoofClaudeVersion(bin string) (string, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return "", err
+	}
+	return c.ClaudeVersion(context.Background(), bin)
+}

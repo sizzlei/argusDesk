@@ -9,6 +9,7 @@ import type { Scene } from '../scene';
 import type { Look } from '../avatars';
 import type { RoofSession } from '../types';
 import { FRESH, bedsOf, type Bed } from './beds';
+import { type BeeState, type HiveView, type RunView, clock, kTok, nowLine } from '../roofmodel';
 export { waitingSessions } from './beds';
 import { grid, ROW_GAP, PAD, STOREY, iso } from './grid';
 import { INK, TAGS, shade, tint } from './palette';
@@ -20,84 +21,29 @@ import { h } from '../ui';
 
 export type SessionState = RoofSession['state'];
 
-/** What the roof shows: my sessions, and (later) my projects. */
+/** What the roof shows: my sessions, and my multi-agent projects. */
 export interface RoofData {
   sessions: RoofSession[];
-  projects: RoofProject[];
-  queued: string[];
+  hives: HiveView[]; // running projects
+  queued: RunView[]; // waiting for a free slot
+  done: RunView[]; // finished, newest first
+  ready: boolean; // the multi-agent part is open
+  problem?: string; // why it is not
   now: number;
 }
 
-export type BeeState = 'think' | 'tool' | 'wait' | 'idle';
-export interface RoofAgent {
-  role: string;
-  short: string; // a few letters, on its tag
-  colour: keyof typeof TAGS;
-  lead?: boolean;
-  state: BeeState;
-  task?: number; // the task (its flower) it works on
-}
-export type TaskState = 'planned' | 'running' | 'done' | 'blocked';
-export interface RoofTask {
-  code: string;
-  title: string;
-  state: TaskState;
-  role: string;
-}
-export interface RoofProject {
-  id: string;
-  name: string;
-  template: string;
-  agents: RoofAgent[];
-  tasks: RoofTask[];
-  budget: number; // 0..1 used
-  gate?: { tool: string; why: string; by: string }; // an approval waiting for me
-}
-
-/** Made-up projects, for the prototype until the multi-agent part moves in. */
-export const PROJECTS_MOCK: { projects: RoofProject[]; queued: string[] } = {
-  projects: [
-    {
-      id: 'p1',
-      name: '슬로우 쿼리 점검',
-      template: '성능 튜닝',
-      budget: 0.62,
-      gate: { tool: 'Bash', why: 'EXPLAIN ANALYZE 실행 (스테이지 DB)', by: '실행자' },
-      agents: [
-        { role: '조사관', short: '조사', colour: 'navy', lead: true, state: 'think' },
-        { role: '실행자', short: '실행', colour: 'orange', state: 'wait', task: 2 },
-        { role: '분석가', short: '분석', colour: 'teal', state: 'tool', task: 1 },
-      ],
-      tasks: [
-        { code: 'T1', title: '느린 쿼리 상위 10개 모으기', state: 'done', role: '조사관' },
-        { code: 'T2', title: '실행 계획 비교', state: 'running', role: '분석가' },
-        { code: 'T3', title: '스테이지에서 실측', state: 'blocked', role: '실행자' },
-        { code: 'T4', title: '인덱스 후보 정리', state: 'planned', role: '분석가' },
-        { code: 'T5', title: '보고서로 합치기', state: 'planned', role: '조사관' },
-      ],
-    },
-    {
-      id: 'p2',
-      name: '주간 변경 요약',
-      template: '조사·정리',
-      budget: 0.28,
-      agents: [
-        { role: '리서처', short: '조사', colour: 'purple', lead: true, state: 'tool', task: 1 },
-        { role: '작성자', short: '작성', colour: 'green', state: 'think' },
-      ],
-      tasks: [
-        { code: 'T1', title: '이번 주 DDL 배포 모으기', state: 'done', role: '리서처' },
-        { code: 'T2', title: '계정 요청 흐름 정리', state: 'running', role: '리서처' },
-        { code: 'T3', title: '요약문 쓰기', state: 'planned', role: '작성자' },
-      ],
-    },
-  ],
-  queued: ['인덱스 정리 제안'],
+/** What the cards' buttons do: given by the screen. */
+export const roofActions = {
+  create: () => {},
+  decide: (_gate: string, _approve: boolean, _note: string): Promise<void> => Promise.resolve(),
+  answer: (_ask: string, _text: string): Promise<void> => Promise.resolve(),
+  stop: (_run: string): Promise<void> => Promise.resolve(),
+  send: (_run: string, _to: string, _text: string): Promise<void> => Promise.resolve(),
 };
 
 const SESSION_TEXT: Record<SessionState, string> = { think: '생각 중', tool: '도구 실행', wait: '입력 대기', idle: '쉬는 중' };
 const BEE_TEXT: Record<BeeState, string> = { think: '생각 중', tool: '작업 중', wait: '기다림', idle: '쉬는 중' };
-const TASK_TEXT: Record<TaskState, string> = { planned: '계획', running: '진행', done: '완료', blocked: '막힘' };
+const TASK_TEXT: Record<HiveView['tasks'][number]['state'], string> = { planned: '계획', running: '진행', done: '완료', blocked: '막힘' };
 
 // ---- the card a click opens ------------------------------------------------------
 
@@ -145,26 +91,97 @@ function bedCard(e: FederatedPointerEvent, bed: Bed, now: number) {
   );
 }
 
-function projectCard(e: FederatedPointerEvent, p: RoofProject) {
+function projectCard(e: FederatedPointerEvent, p: HiveView) {
+  const v = p.run;
   const done = p.tasks.filter((t) => t.state === 'done').length;
+  const busy = (el: HTMLButtonElement, run: () => Promise<void>) => {
+    el.disabled = true;
+    void run().then(shut, () => (el.disabled = false));
+  };
+  // the approval: what will run, in full (the person approving must see all of it)
+  let gate: HTMLElement | null = null;
+  if (p.gate) {
+    const g = p.gate;
+    const note = h('input', { type: 'text', placeholder: '반려할 때 에이전트에게 남길 말 (선택)' }) as HTMLInputElement;
+    const yes = h('button', { class: 'primary' }, '승인') as HTMLButtonElement;
+    const no = h('button', {}, '반려') as HTMLButtonElement;
+    yes.onclick = () => busy(yes, () => roofActions.decide(g.id, true, ''));
+    no.onclick = () => busy(no, () => roofActions.decide(g.id, false, note.value.trim()));
+    gate = h(
+      'div',
+      { class: 'roof-gate' },
+      h('b', {}, `승인 요청 · ${g.by} · ${g.tool}`),
+      h('span', { class: 'quiet' }, g.label),
+      h('pre', { class: 'roof-pre' }, g.body + (g.cut ? '\n…(잘림)' : '')),
+      note,
+      h('div', { class: 'buttons' }, yes, no),
+    );
+  }
+  // the lead's question
+  let ask: HTMLElement | null = null;
+  if (p.ask) {
+    const q = p.ask;
+    const text = h('input', { type: 'text', placeholder: '답' }) as HTMLInputElement;
+    const send = h('button', { class: 'primary' }, '답하기') as HTMLButtonElement;
+    send.onclick = () => text.value.trim() && busy(send, () => roofActions.answer(q.id, text.value.trim()));
+    ask = h(
+      'div',
+      { class: 'roof-gate ask' },
+      h('b', {}, `질문 · ${v.agents.find((a) => a.role === q.role)?.name ?? q.role}`),
+      h('span', {}, q.question),
+      q.options.length ? h('div', { class: 'buttons' }, ...q.options.map((o) => h('button', { onclick: (ev: Event) => busy(ev.currentTarget as HTMLButtonElement, () => roofActions.answer(q.id, o)) }, o))) : null,
+      h('div', { class: 'buttons' }, text, send),
+    );
+  }
+  // a message from me to one of them, or all
+  const to = h('select', { 'aria-label': '받는 에이전트' }, h('option', { value: 'all' }, '모두'), ...p.agents.map((a) => h('option', { value: a.role }, a.name))) as HTMLSelectElement;
+  const msg = h('input', { type: 'text', placeholder: '에이전트에게 메시지' }) as HTMLInputElement;
+  const send = h('button', {}, '보내기') as HTMLButtonElement;
+  send.onclick = () => msg.value.trim() && busy(send, () => roofActions.send(v.id, to.value, msg.value.trim()));
+  const stop = h('button', { class: 'danger' }, '프로젝트 중지') as HTMLButtonElement;
+  stop.onclick = () => window.confirm(`"${p.name}"을(를) 중지할까요? 에이전트가 모두 멈춥니다.`) && busy(stop, () => roofActions.stop(v.id));
+  const recent = v.messages.slice(-5);
   open(
     e,
     h('h3', {}, p.name),
-    h('p', { class: 'quiet' }, `${p.template} · Task ${done}/${p.tasks.length} · 예산 ${Math.round(p.budget * 100)}%`),
-    p.gate
+    h('p', { class: 'quiet' }, `${p.template || '팀'} · Task ${done}/${p.tasks.length} · 예산 ${Math.round(p.budget * 100)}% · ${clock(v.startedAt)} 시작`),
+    h('p', {}, nowLine(v)),
+    gate,
+    ask,
+    h('h4', {}, '에이전트'),
+    h('ul', { class: 'roof-list' }, ...p.agents.map((a) => h('li', {}, h('span', { class: `dot tag-${a.colour}` }), `${a.name}${a.lead ? ' (리드)' : ''}`, h('span', { class: 'quiet' }, BEE_TEXT[a.state])))),
+    p.tasks.length ? h('h4', {}, 'Task') : null,
+    p.tasks.length ? h('ul', { class: 'roof-list' }, ...p.tasks.map((t) => h('li', {}, h('b', {}, t.code), t.title, h('span', { class: `quiet task-${t.state}` }, `${v.agents.find((a) => a.role === t.role)?.name ?? t.role} · ${TASK_TEXT[t.state]}`)))) : null,
+    recent.length ? h('h4', {}, '최근 메시지') : null,
+    recent.length
       ? h(
-          'div',
-          { class: 'roof-gate' },
-          h('b', {}, `승인 대기 · ${p.gate.by}`),
-          h('span', {}, `${p.gate.tool}: ${p.gate.why}`),
-          h('div', { class: 'buttons' }, h('button', { class: 'primary' }, '승인'), h('button', {}, '반려')),
+          'ul',
+          { class: 'roof-list msgs' },
+          ...recent.map((m) => {
+            const from = String(m.meta?.from ?? m.role ?? '');
+            const dest = String(m.meta?.to ?? '');
+            const who = (r: string) => (r === 'user' ? '나' : r === 'all' ? '모두' : v.agents.find((a) => a.role === r)?.name ?? r);
+            return h('li', {}, h('b', {}, `${who(from)} → ${who(dest)}`), h('span', { class: 'msg' }, (m.text ?? '').split('\n')[0]));
+          }),
         )
       : null,
-    h('h4', {}, '에이전트'),
-    h('ul', { class: 'roof-list' }, ...p.agents.map((a) => h('li', {}, h('span', { class: `dot tag-${a.colour}` }), `${a.role}${a.lead ? ' (리드)' : ''}`, h('span', { class: 'quiet' }, BEE_TEXT[a.state])))),
-    h('h4', {}, 'Task'),
-    h('ul', { class: 'roof-list' }, ...p.tasks.map((t) => h('li', {}, h('b', {}, t.code), t.title, h('span', { class: `quiet task-${t.state}` }, `${t.role} · ${TASK_TEXT[t.state]}`)))),
-    h('p', { class: 'quiet' }, '목업: 실제 프로젝트 창에는 메시지 흐름, 질문 답하기, 메시지 보내기, 중지가 들어갑니다.'),
+    h('div', { class: 'buttons roof-send' }, to, msg, send),
+    h('div', { class: 'buttons' }, stop),
+  );
+}
+
+/** The finished projects, from the honey store. */
+function storeCard(e: FederatedPointerEvent, done: RunView[]) {
+  const why: Record<string, string> = { done: '완료', canceled: '중지', error: '오류' };
+  open(
+    e,
+    h('h3', {}, '꿀 창고'),
+    h('p', { class: 'quiet' }, `끝난 프로젝트 ${done.length}개`),
+    h(
+      'ul',
+      { class: 'roof-list' },
+      ...done.slice(0, 30).map((v) => h('li', {}, h('b', {}, v.title || '이름 없는 프로젝트'), h('span', { class: `quiet ${v.ended === 'done' ? '' : 'task-blocked'}` }, `${why[v.ended ?? ''] ?? v.ended} · ${clock(v.startedAt)} · ${kTok(v.tokens)} 토큰`))),
+    ),
   );
 }
 
@@ -289,34 +306,35 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
     s.tag(`모종 선반 · ${shelved}곳 더`, 8.9, 12.9, 40, false);
   }
 
-  // the right: a beehive for each project, its flowers its tasks
-  s.tag('멀티 에이전트 프로젝트', 20.6, 11.9, 2, true);
-  data.projects.forEach((p, i) => {
-    const hx = 12.6 + i * 6.2;
-    const hy = 6.6;
+  // the right: a beehive for each project, its flowers its tasks (four slots: the running limit)
+  s.tag('멀티 에이전트 프로젝트', 16.8, 12.9, 2, true);
+  const slot = (i: number) => ({ hx: 11.8 + (i % 2) * 5.6, hy: 4.4 + Math.floor(i / 2) * 4.8 });
+  data.hives.slice(0, HIVES).forEach((p, i) => {
+    const { hx, hy } = slot(i);
     const tap = (e: FederatedPointerEvent) => projectCard(e, p);
     add(hx, hy, (g) => {
-      g.poly(floorPoly(hx - 2.6, hy - 2.4, 5.6, 5.4)).fill(TURF);
-      g.poly(floorPoly(hx - 2.4, hy - 2.2, 5.2, 5.0)).fill(tint(TURF, 0.25));
+      g.poly(floorPoly(hx - 2.0, hy - 1.8, 4.6, 4.4)).fill(TURF);
+      g.poly(floorPoly(hx - 1.8, hy - 1.6, 4.2, 4.0)).fill(tint(TURF, 0.25));
     }).zIndex = -1;
     // the flowers round the hive: a bud, a flower open, a honey jar, a wilted one
     const spots = flowerSpots(hx, hy, p.tasks.length);
     p.tasks.forEach((t, k) => add(spots[k].gx, spots[k].gy, (g) => flower(g, spots[k].gx, spots[k].gy, t.state, TAGS[p.agents.find((a) => a.role === t.role)?.colour ?? 'gray']), tap));
     add(hx + 0.6, hy + 0.6, (g) => hive(g, hx, hy), tap);
-    add(hx + 2.4, hy + 2.0, (g) => honey(g, hx + 2.2, hy + 1.8, p.budget), tap);
+    add(hx + 2.1, hy + 1.8, (g) => honey(g, hx + 1.9, hy + 1.6, p.budget), tap);
     const done = p.tasks.filter((t) => t.state === 'done').length;
-    s.tag(`${p.name} · ${done}/${p.tasks.length}`, hx + 0.6, hy + 0.6, 70, false);
-    s.tag(`예산 ${Math.round(p.budget * 100)}%`, hx + 2.45, hy + 2.05, 44, false);
-    // the robot dog at the door: lying down, or up and calling when an approval waits
-    const dogAt = iso(hx - 0.6, hy + 2.6);
-    const dog = add(hx - 0.6, hy + 2.6, () => {}, tap);
+    s.tag(`${p.name.length > 18 ? p.name.slice(0, 17) + '…' : p.name}${p.tasks.length ? ` · ${done}/${p.tasks.length}` : ''}`, hx + 0.6, hy + 0.6, 70, false);
+    s.tag(`예산 ${Math.round(p.budget * 100)}%`, hx + 2.15, hy + 1.85, 44, false);
+    // the robot dog at the door: lying down, or up and calling when an approval or a question waits
+    const calling = !!p.gate || !!p.ask;
+    const dogAt = iso(hx - 0.6, hy + 2.3);
+    const dog = add(hx - 0.6, hy + 2.3, () => {}, tap);
     dog.position.set(dogAt.x, dogAt.y);
-    dog.zIndex = (hx + hy + 2) * 100;
-    if (p.gate) {
-      const call = s.tag('승인 대기', hx - 0.6, hy + 2.6, 0, true);
+    dog.zIndex = (hx + hy + 1.7) * 100;
+    if (calling) {
+      const call = s.tag(p.gate ? '승인 대기' : '질문', hx - 0.6, hy + 2.3, 0, true);
       call.position.set(dogAt.x - call.width / 2, dogAt.y - 52);
     }
-    moving.push((_ms, T) => robotDog(dog, !!p.gate, T));
+    moving.push((_ms, T) => robotDog(dog, calling, T));
     // the bees
     const beeLayer = new Container();
     beeLayer.label = 'prop';
@@ -375,24 +393,33 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
     });
   });
 
-  if (!data.projects.length) {
-    // the multi-agent part has not moved in yet: one empty hive waits for it
-    add(15.4, 7.2, (g) => {
-      g.poly(floorPoly(12.8, 4.6, 5.6, 5.4)).fill(TURF);
-      hive(g, 14.8, 6.6, true);
-    });
-    s.tag('멀티 에이전트 프로젝트 · 준비 중', 15.4, 7.2, 60, false);
+  // the next free slot: where a new project is started (or why it cannot be)
+  if (data.hives.length < HIVES) {
+    const { hx, hy } = slot(data.hives.length);
+    const tap = data.ready ? () => roofActions.create() : undefined;
+    add(hx, hy, (g) => {
+      g.poly(floorPoly(hx - 2.0, hy - 1.8, 4.6, 4.4)).fill({ color: TURF, alpha: 0.55 });
+      hive(g, hx, hy, true);
+    }, tap);
+    s.tag(data.ready ? '＋ 새 프로젝트' : `준비 중 · ${data.problem ?? '여는 중'}`, hx + 0.6, hy + 0.6, 60, data.ready);
   }
-  // a project waiting its turn: an empty hive with no bees yet
-  data.queued.forEach((name, i) => {
-    const qx = 22.8;
-    const qy = 9.6 + i * 2;
+  // projects waiting their turn: empty hives with no bees yet
+  data.queued.slice(0, 3).forEach((v, i) => {
+    const qx = 23.0;
+    const qy = 4.6 + i * 2;
     add(qx, qy, (g) => hive(g, qx, qy, true));
-    s.tag(`대기 · ${name}`, qx + 0.6, qy + 0.6, 52, false);
+    s.tag(`대기 ${i + 1} · ${(v.title || '프로젝트').slice(0, 12)}`, qx + 0.6, qy + 0.6, 52, false);
   });
+  if (data.queued.length > 3) s.tag(`대기 +${data.queued.length - 3}`, 23.6, 10.4, 20, false);
+  // the honey store: finished projects
+  if (data.done.length) {
+    const tap = (e: FederatedPointerEvent) => storeCard(e, data.done);
+    add(21.4, 12.0, (g) => shed(g, 20.6, 11.3), tap);
+    s.tag(`꿀 창고 · ${data.done.length}`, 21.4, 12.0, 46, false);
+  }
 
   // the front: a table under a parasol, hedges and trees along the rail
-  add(11.2, 12.2, (g) => parasol(g, 10.6, 11.6));
+  add(5.8, 2.6, (g) => parasol(g, 5.2, 2.0));
   add(7.5, 13.3, (g) => hedge(g, 5.2, 13.2, 'x', 4.4));
   add(0.4, 13, (g) => tree(g, 0.1, 12.6));
   add(24.4, 13.2, (g) => tree(g, 24.1, 12.8));
@@ -543,12 +570,12 @@ function flowerSpots(hx: number, hy: number, n: number) {
   const out: { gx: number; gy: number }[] = [];
   for (let k = 0; k < n; k++) {
     const a = Math.PI * (0.55 + (1.45 * k) / Math.max(1, n - 1)); // from the front-left, round the back, to the right
-    out.push({ gx: hx + 0.6 + Math.cos(a) * 2.1, gy: hy + 0.6 + Math.sin(a) * 2.1 });
+    out.push({ gx: hx + 0.6 + Math.cos(a) * 1.75, gy: hy + 0.6 + Math.sin(a) * 1.75 });
   }
   return out;
 }
 
-function flower(g: Graphics, gx: number, gy: number, state: TaskState, colour: number) {
+function flower(g: Graphics, gx: number, gy: number, state: HiveView['tasks'][number]['state'], colour: number) {
   const c = iso(gx, gy);
   g.ellipse(c.x, c.y, 8, 4).fill({ color: 0x1b2233, alpha: 0.1 });
   if (state === 'done') {
@@ -619,7 +646,7 @@ function parasol(g: Graphics, gx: number, gy: number) {
 }
 
 /** A robot bee: a striped body in its role's colour, wings and a tag. The lead is bigger, with a lamp. */
-function robotBee(a: RoofAgent) {
+function robotBee(a: HiveView['agents'][number]) {
   const c = new Container();
   const colour = TAGS[a.colour];
   const shadowG = new Graphics().ellipse(0, 30, 7, 2.5).fill({ color: 0x1b2233, alpha: 0.12 });
@@ -685,4 +712,18 @@ function seedlings(g: Graphics, gx: number, gy: number) {
     g.poly([c.x - 4, c.y - up - 8, c.x, c.y - up - 6, c.x, c.y - up - 15]).fill(0x5cb37a);
     g.poly([c.x + 4, c.y - up - 8, c.x, c.y - up - 6, c.x, c.y - up - 15]).fill(0x3f9460);
   }
+}
+
+/** Four hives at most: as many projects as may run at once by default. */
+const HIVES = 4;
+
+/** The honey store: a small shed where finished projects are kept. */
+function shed(g: Graphics, gx: number, gy: number) {
+  shadow(g, gx, gy, 1.6, 1.4);
+  block(g, gx, gy, 1.6, 1.4, 30, 0xe9d3a6);
+  block(g, gx - 0.1, gy - 0.1, 1.8, 1.6, 5, 0xc79a2a, 30);
+  const a = iso(gx + 0.5, gy + 1.4);
+  const b = iso(gx + 1.1, gy + 1.4);
+  g.poly([a.x, a.y, b.x, b.y, b.x, b.y - 20, a.x, a.y - 20]).fill(0x8a6a4a); // the door
+  for (const x of [0.2, 1.25]) block(g, gx + x, gy + 1.45, 0.25, 0.25, 9, 0xe9a23b); // jars outside
 }

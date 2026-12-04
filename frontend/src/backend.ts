@@ -4,6 +4,7 @@
 // In mock mode (npm run dev:mock) the same interface is served by mock.ts
 // with made-up data, so the screen runs in a plain browser.
 
+import type { Item, PendingReq, RoofSettings, RoofStatus, RoofTemplate } from './roofmodel';
 import type { AppState, BoardError, BoardEvent, CreateForm, GameStats, Presence, Release, RoofSession, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
 
 export interface Backend {
@@ -59,6 +60,21 @@ export interface Backend {
   diagnostics(): Promise<string>;
   /** Claude Code sessions on this computer that worked within the last day (the roof garden). */
   roofSessions(): Promise<RoofSession[]>;
+  // the roof garden's multi-agent projects (opened only when the roof is on)
+  roofOpen(): Promise<RoofStatus>;
+  roofClose(): Promise<void>;
+  roofHistory(limit: number): Promise<Item[]>;
+  onRoofItem(cb: (it: Item) => void): void;
+  roofPending(): Promise<PendingReq[]>;
+  roofTemplates(): Promise<RoofTemplate[]>;
+  roofSettings(): Promise<RoofSettings>;
+  roofStart(template: string, goal: string, model: string, dir: string): Promise<string>;
+  roofStop(run: string): Promise<void>;
+  roofDecide(gate: string, approve: boolean, note: string): Promise<void>;
+  roofAnswer(ask: string, text: string): Promise<void>;
+  roofSend(run: string, to: string, text: string): Promise<string>;
+  /** Asks for a folder on this computer ("" = none chosen). */
+  chooseFolder(title: string): Promise<string>;
   attachFile(key: string, name: string, base64: string): Promise<void>;
   /** Saves an attached file in the Downloads folder; resolves to where it is. */
   saveAttachment(id: string): Promise<string>;
@@ -97,7 +113,7 @@ export interface Backend {
 const SERVICE = 'github.com/sizzlei/argusDesk/internal/desk.App';
 
 async function real(): Promise<Backend> {
-  const { Call, Events, Browser, Clipboard } = await import('@wailsio/runtime');
+  const { Call, Events, Browser, Clipboard, Dialogs } = await import('@wailsio/runtime');
   const call = <T>(method: string, ...args: unknown[]) => Call.ByName(`${SERVICE}.${method}`, ...args) as Promise<T>;
   return {
     mock: false,
@@ -137,6 +153,22 @@ async function real(): Promise<Backend> {
     findAssignable: (key, query) => call('FindAssignable', key, query),
     diagnostics: () => call('Diagnostics'),
     roofSessions: () => call('RoofSessions'),
+    roofOpen: () => call('RoofOpen'),
+    roofClose: () => call('RoofClose'),
+    roofHistory: (limit) => call<Item[] | null>('RoofHistory', limit).then((r) => r ?? []),
+    onRoofItem: (cb) => void Events.On('roof:item', (ev: { data: Item }) => cb(ev.data)),
+    roofPending: () => call<PendingReq[] | null>('RoofPending').then((r) => r ?? []),
+    roofTemplates: () => call<RoofTemplate[] | null>('RoofTemplates').then((r) => r ?? []),
+    roofSettings: () => call('RoofSettings'),
+    roofStart: (template, goal, model, dir) => call('RoofStart', template, goal, model, dir),
+    roofStop: (run) => call('RoofStop', run),
+    roofDecide: (gate, approve, note) => call('RoofDecide', gate, approve, note),
+    roofAnswer: (ask, text) => call('RoofAnswer', ask, text),
+    roofSend: (run, to, text) => call('RoofSend', run, to, text),
+    chooseFolder: async (title) => {
+      const r = await Dialogs.OpenFile({ Title: title, CanChooseDirectories: true, CanChooseFiles: false, CanCreateDirectories: true });
+      return (Array.isArray(r) ? r[0] : r) ?? '';
+    },
     attachFile: (key, name, base64) => call('AttachFile', key, name, base64),
     saveAttachment: (id) => call('SaveAttachment', id),
     revealFile: (path) => call('RevealFile', path),
