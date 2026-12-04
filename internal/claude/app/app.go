@@ -51,6 +51,7 @@ type Status struct {
 // when it is queued, so starting it later cannot fail on input.
 type queuedRun struct {
 	id, goal, model, dir string
+	title, ticket        string // shown name ("" = the goal); the ticket it came from
 	tpl                  roles.Template
 	members              []team.Member
 }
@@ -271,6 +272,27 @@ func (c *Controller) ToolGroups() []roles.ToolGroup { return roles.ToolGroups }
 // StartTeam starts a project from a template in dir, a folder the user
 // picked. It returns at once; progress arrives as events.
 func (c *Controller) StartTeam(ctx context.Context, templateID, goal, model, dir string) (string, error) {
+	return c.start(ctx, templateID, "", goal, model, dir, "")
+}
+
+// StartTicket starts a project for a ticket (the cargo lift): title is what
+// the hive is called, goal holds the ticket's text for the lead. The run
+// remembers the ticket so its result can be put back as an internal note.
+func (c *Controller) StartTicket(ctx context.Context, templateID, ticket, title, goal, model, dir string) (string, error) {
+	ticket = strings.TrimSpace(ticket)
+	if ticket == "" {
+		return "", errors.New("티켓이 없습니다")
+	}
+	return c.start(ctx, templateID, strings.TrimSpace(title), goal, model, dir, ticket)
+}
+
+// MaxGoalChars caps a goal (a ticket's text can be long).
+const MaxGoalChars = 12000
+
+func (c *Controller) start(ctx context.Context, templateID, title, goal, model, dir, ticket string) (string, error) {
+	if utf8.RuneCountInString(goal) > MaxGoalChars {
+		return "", fmt.Errorf("목표는 %d자까지입니다", MaxGoalChars)
+	}
 	dir = strings.TrimSpace(dir)
 	if dir == "" {
 		return "", errors.New("작업 폴더를 먼저 선택하세요")
@@ -304,7 +326,7 @@ func (c *Controller) StartTeam(ctx context.Context, templateID, goal, model, dir
 			_ = os.RemoveAll(c.pluginDir(runID))
 		}
 	}()
-	q := &queuedRun{id: runID, goal: strings.TrimSpace(goal), model: model, dir: filepath.Clean(dir), tpl: tpl, members: members}
+	q := &queuedRun{id: runID, goal: strings.TrimSpace(goal), title: title, ticket: ticket, model: model, dir: filepath.Clean(dir), tpl: tpl, members: members}
 
 	c.mu.Lock()
 	if n := len(members); n > c.settings.MaxAgents {
@@ -332,7 +354,10 @@ func (c *Controller) StartTeam(ctx context.Context, templateID, goal, model, dir
 		"roles": strings.Join(memberRoles(members), ","), "dir": q.dir, "model": model,
 		"lead": lead, "template": tpl.Name, "members": memberInfo(members),
 	})
-	e.Payload = []byte(q.goal)
+	if ticket != "" {
+		e.Meta["ticket"] = ticket
+	}
+	e.Payload = []byte(q.name())
 	if _, err := c.bus.Publish(ctx, e); err != nil {
 		return "", err
 	}
@@ -346,8 +371,12 @@ func (c *Controller) launchLocked(q *queuedRun) {
 	runCtx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	rs := &runState{id: q.id, cancel: cancel, done: make(chan struct{}), dir: q.dir, started: time.Now(), roles: memberRoles(q.members)}
 	c.runs[q.id] = rs
+	var extra map[string]any
+	if q.ticket != "" {
+		extra = map[string]any{"ticket": q.ticket}
+	}
 	tm := &team.Team{
-		RunID: q.id, Title: q.goal, Template: q.tpl.Name, Lead: q.tpl.Lead,
+		RunID: q.id, Title: q.name(), Template: q.tpl.Name, Lead: q.tpl.Lead, Extra: extra,
 		Dir: q.dir, ClaudeBin: c.settings.ClaudeBin, Model: q.model,
 		Members: q.members,
 		Pub:     c.bus, Events: c.store, Human: c.broker.Human, Asker: c.broker,
@@ -585,4 +614,22 @@ func (c *Controller) attachSkills(tpl roles.Template, members []team.Member, run
 		m.PluginDir = dir
 	}
 	return nil
+}
+
+// name is what the project is called: its title, or its goal.
+func (q *queuedRun) name() string {
+	if q.title != "" {
+		return q.title
+	}
+	return q.goal
+}
+
+// MarkHandoff records that a ticket project's result went onto the ticket
+// as an internal note (the screen posts it, then says so here).
+func (c *Controller) MarkHandoff(ctx context.Context, runID, ticket string) error {
+	if runID == "" || strings.TrimSpace(ticket) == "" {
+		return errors.New("프로젝트와 티켓이 필요합니다")
+	}
+	_, err := c.bus.Publish(ctx, domain.NewEvent(domain.EventRunHandoff, runID, UserRole, "", map[string]any{"ticket": ticket}))
+	return err
 }

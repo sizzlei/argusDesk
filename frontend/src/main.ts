@@ -11,6 +11,8 @@ import { AGE, ROOF, Scene, TAGS } from './scene';
 import { roofActions } from './scene/roof';
 import { buildRuns, hivesOf, merge, type Item, type PendingReq } from './roofmodel';
 import { openNewProject } from './roofnew';
+import { openHandoff, ticketContext } from './roofticket';
+import { setLift } from './panel';
 import { openTeams } from './roofteams';
 import { chatsOf, isChat, openChat, openNewChat, refreshChat, type ChatView } from './roofchat';
 import { openRoofSettings } from './roofsettings';
@@ -231,7 +233,9 @@ async function boot() {
       // today's tokens, for the solar panels
       const day = new Date().toDateString();
       const today = [...live.map((h) => h.run), ...done].filter((v) => new Date(v.lastAt).toDateString() === day).reduce((n, v) => n + v.tokens, 0) + roofChats.filter((c) => new Date(c.lastAt).toDateString() === day).reduce((n, c) => n + c.tokens, 0);
-      scene.setRoof({ chats: roofChats, hives: live, queued, done, ready: roofReady, problem: roofProblem, today, now: Date.now() });
+      const lifted = [...live.map((h) => h.run), ...queued, ...done].filter((v) => v.ticket).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+      scene.setRoof({ chats: roofChats, hives: live, queued, done, ready: roofReady, problem: roofProblem, today, lifted, now: Date.now() });
+      setLift(roofOn && roofReady ? liftTicket : null);
       hud();
     }, 120);
   };
@@ -266,6 +270,11 @@ async function boot() {
     if (it.type === 'gate.requested' || it.type === 'user.asked') {
       addNotes([{ key: '', kind: 'approval', title: chat ? 'Claude 대화 승인 요청' : it.type === 'gate.requested' ? 'Claude 프로젝트 승인 요청' : 'Claude 프로젝트 질문', body: '옥상 정원에서 확인해 주세요' }], it.at);
     }
+    // a ticket project ended: its draft note waits on the lift
+    if (it.type === 'run.ended' && it.meta?.reason === 'done') {
+      const v = buildRuns([...roofItems.values()].filter((x) => x.runId === it.runId))[0];
+      if (v?.ticket && v.result) addNotes([{ key: '', kind: 'summary', title: `옥상 결과 · ${v.ticket}`, body: '화물 리프트에서 결과 메모를 확인하고 올려 주세요' }], it.at);
+    }
     if (it.type.startsWith('gate.') || it.type.startsWith('user.') || it.type === 'run.ended' || it.type === 'chat.turn') void roofPending();
     else roofDraw();
   });
@@ -277,6 +286,17 @@ async function boot() {
     void roofPending();
   };
   roofActions.create = () => void openNewProject(backend, (id) => toast(`프로젝트를 시작했습니다 (${id.slice(0, 8)})`));
+  roofActions.handoff = (v) => openHandoff(backend, v, () => toast(`${v.ticket}에 결과 메모를 올렸습니다.`));
+  // the cargo lift: a ticket window's "R↑" hands the ticket to a Claude team
+  async function liftTicket(b: Box) {
+    let detail = null;
+    try {
+      detail = await backend.ticketDetail(b.key);
+    } catch (e) {
+      toast(`티켓 내용을 읽지 못해 요약만 넘깁니다: ${errText(e)}`, 'error');
+    }
+    void openNewProject(backend, (id) => toast(`${b.key}을(를) 옥상에 맡겼습니다 (${id.slice(0, 8)})`), { key: b.key, title: `${b.key} ${b.summary}`, context: ticketContext(b, detail) });
+  }
   roofActions.newChat = () => openNewChat(backend, (id) => window.setTimeout(() => openChat(backend, roofChats, id), 300));
   roofActions.chat = (id) => openChat(backend, roofChats, id);
   roofActions.teams = () => void openTeams(backend);
@@ -301,6 +321,7 @@ async function boot() {
       // it stays for this run only
     }
     if (!on) {
+      setLift(null);
       void backend.roofClose();
       roofReady = false;
       roofItems = new Map();

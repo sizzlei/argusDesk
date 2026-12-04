@@ -143,6 +143,9 @@ export type RunView = {
   tasks: TaskView[];
   steps: Step[]; // tasks when there are any, otherwise run milestones
   pct: number;
+  ticket?: string; // the Jira ticket it was handed over from (the cargo lift)
+  result?: string; // its final result: the lead's post to the board, or its last answer
+  posted?: boolean; // the result went onto the ticket as an internal note
 };
 
 const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
@@ -194,6 +197,8 @@ type Acc = {
   events: Item[];
   gateOpen: Map<string, Item>;
   askOpen: Map<string, AskView>;
+  board?: string; // the lead's final post to the board
+  leadFinal?: string; // the lead's last answer
 };
 
 export function buildRuns(items: Iterable<Item>): RunView[] {
@@ -245,6 +250,7 @@ export function buildRuns(items: Iterable<Item>): RunView[] {
             r.info[id] = { name: str(x.name) || base.name, abbr: str(x.abbr) || base.abbr, color: str(x.color) || base.color };
           }
         }
+        if (m.ticket) v.ticket = str(m.ticket);
         v.roles = str(m.roles).split(",").filter(Boolean);
         v.roles.forEach((x) => agent(r, x));
         break;
@@ -254,6 +260,13 @@ export function buildRuns(items: Iterable<Item>): RunView[] {
         break;
       case "message.sent":
         v.messages.push(it);
+        if (str(m.to) === "board" && it.text) r.board = it.text;
+        break;
+      case "agent.output":
+        if (m.final === true && role && role === v.lead && it.text) r.leadFinal = it.text;
+        break;
+      case "run.handoff":
+        v.posted = true;
         break;
       case "agent.state": {
         if (!role) break;
@@ -351,6 +364,7 @@ export function buildRuns(items: Iterable<Item>): RunView[] {
     v.activity = buckets(r.events, 10);
     v.steps = v.tasks.length ? taskSteps(v) : steps(v);
     v.pct = Math.round((v.steps.filter((s) => s.s === "done").length / v.steps.length) * 100);
+    v.result = r.board ?? r.leadFinal;
     out.push(v);
   }
   return out.sort((a, b) => b.startedAt.localeCompare(a.startedAt));

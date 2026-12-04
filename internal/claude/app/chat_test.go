@@ -217,3 +217,31 @@ func TestOnlyPickedSkills(t *testing.T) {
 		return os.IsNotExist(err)
 	})
 }
+
+func TestStartTicketKeepsTheTicket(t *testing.T) {
+	c, s, _, _ := newController(t, fakeClaude(t, "0"))
+	defer c.Close()
+	ctx := context.Background()
+	if _, err := c.StartTicket(ctx, "research-brief", " ", "x", "목표", "", t.TempDir()); err == nil {
+		t.Fatal("a ticket is required")
+	}
+	run, err := c.StartTicket(ctx, "research-brief", "OPS-12", "OPS-12 인덱스 검토", "긴 목표 본문", "", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return s.has("run.ended", run) })
+	s.mu.Lock()
+	for _, it := range s.items {
+		if it.RunID == run && it.Type == "run.started" && (it.Meta["ticket"] != "OPS-12" || it.Text != "OPS-12 인덱스 검토") {
+			t.Errorf("run.started = %+v", it)
+		}
+	}
+	s.mu.Unlock()
+	if err := c.MarkHandoff(ctx, run, "OPS-12"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return s.has("run.handoff", run) })
+	if _, err := c.StartTicket(ctx, "research-brief", "OPS-1", "t", strings.Repeat("가", MaxGoalChars+1), "", t.TempDir()); err == nil {
+		t.Fatal("too long a goal")
+	}
+}

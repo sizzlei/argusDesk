@@ -36,11 +36,11 @@ export function roofMock() {
     listeners.forEach((cb) => cb(it));
     return it;
   };
-  const start = (runId: string, tplId: string, goal: string, queued = false) => {
+  const start = (runId: string, tplId: string, goal: string, queued = false, ticket = '') => {
     const t = TEMPLATES.find((x) => x.id === tplId) ?? TEMPLATES[0];
     push(runId, queued ? 'run.queued' : 'run.started', 'core', {
       text: goal,
-      meta: { model: 'sonnet', lead: t.lead, template: t.name, roles: t.members.map((m) => m.id).join(','), members: t.members },
+      meta: { model: 'sonnet', lead: t.lead, template: t.name, roles: t.members.map((m) => m.id).join(','), members: t.members, ...(ticket ? { ticket } : {}) },
     });
     if (!queued) for (const m of t.members) push(runId, 'agent.state', 'core', { role: m.id, meta: { to: 'thinking' } });
     return t;
@@ -79,6 +79,10 @@ export function roofMock() {
   start('r3', 'perf-tuning', '인덱스 정리 제안', true);
   start('r0', 'research-brief', '지난주 장애 회고 정리');
   push('r0', 'run.ended', 'core', { meta: { reason: 'done' } });
+  // a ticket handed over by the cargo lift, finished, its note not put on the ticket yet
+  start('r9', 'research-brief', 'REQ-123 오래된 계정 정리', false, 'REQ-123');
+  push('r9', 'message.sent', 'researcher', { role: 'researcher', meta: { kind: 'board', from: 'researcher', to: 'board' }, text: '확인한 것\n- 90일 넘게 접속하지 않은 계정 12개 (member_db)\n- 그중 3개는 배치가 쓰는 계정\n\n결론\n- 9개는 잠금 후 30일 뒤 삭제를 제안합니다.\n\n다음에 할 일\n- 배치 계정 3개는 담당 팀에 사용 여부 확인' });
+  push('r9', 'run.ended', 'core', { meta: { reason: 'done' } });
   start('r00', 'service-dev', '계정 요청 자동화 초안');
   push('r00', 'run.ended', 'core', { meta: { reason: 'canceled' } });
 
@@ -259,6 +263,17 @@ export function roofMock() {
       plan(id, t.lead, 'T1', '목표를 나누기');
       return id;
     },
+    startTicket: async (template: string, ticket: string, title: string, _goal: string) => {
+      const id = `r${++next}`;
+      const t = start(id, template, title, false, ticket);
+      plan(id, t.lead, 'T1', '티켓 내용 파악');
+      setTimeout(() => {
+        push(id, 'message.sent', t.lead, { role: t.lead, meta: { kind: 'board', from: t.lead, to: 'board' }, text: `확인한 것\n- ${ticket}의 설명과 필드\n\n결론\n- 프로토타입이라 예시 결과입니다.\n\n다음에 할 일\n- 실제 앱에서 확인` });
+        push(id, 'run.ended', 'core', { meta: { reason: 'done' } });
+      }, 6000);
+      return id;
+    },
+    markHandoff: async (run: string, ticket: string) => void push(run, 'run.handoff', 'user', { meta: { ticket } }),
     stop: async (run: string) => void push(run, 'run.ended', 'core', { meta: { reason: 'canceled' } }),
     decide: async (gate: string, approve: boolean, note: string) => {
       const p = pending.get(gate);

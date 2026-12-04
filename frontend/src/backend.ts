@@ -95,6 +95,10 @@ export interface Backend {
   /** Asks for a skill to bring in: a folder or a .skill/.zip file ("" = none). */
   chooseSkillSource(): Promise<string>;
   roofStart(template: string, goal: string, model: string, dir: string): Promise<string>;
+  /** A project for a ticket (the cargo lift); title names the hive, goal carries the ticket's text. */
+  roofStartTicket(template: string, ticket: string, title: string, goal: string, model: string, dir: string): Promise<string>;
+  /** Says a ticket project's result went onto the ticket as an internal note. */
+  roofMarkHandoff(run: string, ticket: string): Promise<void>;
   roofStop(run: string): Promise<void>;
   roofDecide(gate: string, approve: boolean, note: string): Promise<void>;
   roofAnswer(ask: string, text: string): Promise<void>;
@@ -211,6 +215,8 @@ async function real(): Promise<Backend> {
     roofDeleteTemplate: (id) => call('RoofDeleteTemplate', id),
     roofToolGroups: () => call<ToolGroup[] | null>('RoofToolGroups').then((r) => r ?? []),
     roofStart: (template, goal, model, dir) => call('RoofStart', template, goal, model, dir),
+    roofStartTicket: (template, ticket, title, goal, model, dir) => call('RoofStartTicket', template, ticket, title, goal, model, dir),
+    roofMarkHandoff: (run, ticket) => call('RoofMarkHandoff', run, ticket),
     roofStop: (run) => call('RoofStop', run),
     roofDecide: (gate, approve, note) => call('RoofDecide', gate, approve, note),
     roofAnswer: (ask, text) => call('RoofAnswer', ask, text),

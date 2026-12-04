@@ -701,6 +701,8 @@ export function mockBackend(): Backend {
     roofDeleteTemplate: (id) => roof.deleteTemplate(id),
     roofToolGroups: () => roof.toolGroups(),
     roofStart: (template, goal) => roof.start(template, goal),
+    roofStartTicket: (template, ticket, title, goal) => roof.startTicket(template, ticket, title, goal),
+    roofMarkHandoff: (run, ticket) => roof.markHandoff(run, ticket),
     roofStop: (run) => roof.stop(run),
     roofDecide: (gate, approve, note) => roof.decide(gate, approve, note),
     roofAnswer: (ask, text) => roof.answer(ask, text),

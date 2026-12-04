@@ -59,11 +59,12 @@ type Member struct {
 // Team is one Run.
 type Team struct {
 	RunID     string
-	Title     string // the goal in the user's words; stored encrypted in run.started
-	Template  string // template name, for display
-	Lead      string // role that coordinates and may broadcast; "" = commmcp.DefaultLead
-	Dir       string // the assigned folder (read-write, output)
-	ClaudeBin string // "" = "claude" on PATH
+	Title     string         // the goal in the user's words; stored encrypted in run.started
+	Template  string         // template name, for display
+	Extra     map[string]any // more metadata for run.started (e.g. the ticket it came from)
+	Lead      string         // role that coordinates and may broadcast; "" = commmcp.DefaultLead
+	Dir       string         // the assigned folder (read-write, output)
+	ClaudeBin string         // "" = "claude" on PATH
 	Model     string
 	Members   []Member
 
@@ -173,6 +174,11 @@ func (t *Team) Run(ctx context.Context) (Result, error) {
 		"roles": strings.Join(roles, ","), "dir": dir, "model": t.Model,
 		"lead": lead, "template": t.Template, "members": members,
 	})
+	for k, v := range t.Extra {
+		if _, taken := started.Meta[k]; !taken {
+			started.Meta[k] = v
+		}
+	}
 	if t.Chat {
 		started = domain.NewEvent(domain.EventChatTurn, t.RunID, "user", "", map[string]any{"state": "start", "model": t.Model})
 	}

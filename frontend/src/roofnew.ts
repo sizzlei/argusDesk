@@ -5,6 +5,10 @@
 import type { Backend } from './backend';
 import { errText, h } from './ui';
 import { openTeams } from './roofteams';
+import { ticketGoal } from './roofticket';
+
+/** A ticket coming up the cargo lift: its key, the hive's name, and what the team is told about it. */
+export type LiftTicket = { key: string; title: string; context: string };
 
 const MODELS: [string, string][] = [
   ['', '설정의 기본 모델'],
@@ -14,7 +18,7 @@ const MODELS: [string, string][] = [
 ];
 
 /** Opens the window. `started` is told the new project's id. */
-export async function openNewProject(backend: Backend, started: (id: string) => void) {
+export async function openNewProject(backend: Backend, started: (id: string) => void, ticket?: LiftTicket) {
   const dlg = h('dialog', { class: 'confirm roof-new' }) as HTMLDialogElement;
   const close = () => {
     dlg.close();
@@ -22,7 +26,7 @@ export async function openNewProject(backend: Backend, started: (id: string) => 
   };
   const tpl = h('select', { id: 'rn-tpl' }) as HTMLSelectElement;
   const about = h('p', { class: 'quiet' });
-  const goal = h('textarea', { id: 'rn-goal', rows: '4', placeholder: '무엇을 해 주면 되는지. 리드가 이것을 Task로 나눕니다.' }) as HTMLTextAreaElement;
+  const goal = h('textarea', { id: 'rn-goal', rows: '4', placeholder: ticket ? '이 티켓에서 팀이 할 일. 예: 실행 계획을 보고 인덱스 후보와 위험을 정리' : '무엇을 해 주면 되는지. 리드가 이것을 Task로 나눕니다.' }) as HTMLTextAreaElement;
   let dir = '';
   const where = h('span', { class: 'quiet rn-dir' }, '고른 폴더가 없습니다');
   const pick = h('button', { type: 'button' }, '폴더 고르기') as HTMLButtonElement;
@@ -42,7 +46,9 @@ export async function openNewProject(backend: Backend, started: (id: string) => 
     go.disabled = true;
     error.hidden = true;
     try {
-      const id = await backend.roofStart(tpl.value, goal.value.trim(), model.value, dir);
+      const id = ticket
+        ? await backend.roofStartTicket(tpl.value, ticket.key, ticket.title, ticketGoal(ticket.context, goal.value), model.value, dir)
+        : await backend.roofStart(tpl.value, goal.value.trim(), model.value, dir);
       close();
       started(id);
     } catch (e) {
@@ -51,12 +57,17 @@ export async function openNewProject(backend: Backend, started: (id: string) => 
       ready();
     }
   });
+  dlg.append(h('h3', {}, ticket ? `화물 리프트 · ${ticket.key}` : '새 프로젝트'));
+  if (ticket)
+    dlg.append(
+      h('p', { class: 'quiet' }, `${ticket.title.slice(ticket.key.length).trim()} · 끝나면 결과를 내부 메모 초안으로 보여 드립니다. 확인한 뒤에 올립니다.`),
+      h('details', { class: 'rn-ticket' }, h('summary', {}, '팀에 넘길 티켓 내용 (요약 · 설명 · 필드, 댓글과 첨부는 빼고)'), h('pre', { class: 'roof-pre' }, ticket.context)),
+    );
   dlg.append(
-    h('h3', {}, '새 프로젝트'),
     h('label', { for: 'rn-tpl' }, '팀'),
     h('div', { class: 'rn-row' }, tpl, h('button', { type: 'button', onclick: () => void openTeams(backend, () => void reloadTeams()) }, '팀 관리')),
     about,
-    h('label', { for: 'rn-goal' }, '목표'),
+    h('label', { for: 'rn-goal' }, ticket ? '할 일' : '목표'),
     goal,
     h('label', {}, '작업 폴더'),
     h('div', { class: 'rn-row' }, pick, where),

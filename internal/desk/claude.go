@@ -322,3 +322,22 @@ func (a *App) RoofTestMCPServer(id string) (mcpreg.Server, error) {
 	}
 	return c.TestMCPServer(context.Background(), id)
 }
+
+// RoofStartTicket starts a project for a ticket (the cargo lift). title names
+// the hive; goal carries the ticket's text and what I want done.
+func (a *App) RoofStartTicket(templateID, ticket, title, goal, model, dir string) (string, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return "", err
+	}
+	return c.StartTicket(context.Background(), templateID, ticket, title, goal, model, dir)
+}
+
+// RoofMarkHandoff records that a ticket project's result went onto the ticket.
+func (a *App) RoofMarkHandoff(runID, ticket string) error {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return err
+	}
+	return c.MarkHandoff(context.Background(), runID, ticket)
+}

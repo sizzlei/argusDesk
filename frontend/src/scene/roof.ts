@@ -29,6 +29,7 @@ export interface RoofData {
   ready: boolean; // the multi-agent part is open
   problem?: string; // why it is not
   today: number; // tokens used today
+  lifted: RunView[]; // projects handed over from tickets (the cargo lift), newest first
   now: number;
 }
 
@@ -45,6 +46,7 @@ export const roofActions = {
   settings: () => {},
   mcp: () => {},
   skills: () => {},
+  handoff: (_run: RunView) => {},
 };
 
 const CHAT_TEXT: Record<GardenerState, string> = { think: '답 쓰는 중', tool: '작업 중', wait: '승인 대기', idle: '' };
@@ -162,6 +164,32 @@ function projectCard(e: FederatedPointerEvent, p: HiveView) {
   );
 }
 
+/** The tickets the cargo lift brought up, and their results waiting to go back. */
+function liftCard(e: FederatedPointerEvent, runs: RunView[]) {
+  const state = (v: RunView) => (v.queued ? '대기' : !v.ended ? '진행 중' : v.ended !== 'done' ? (v.ended === 'canceled' ? '중지' : '오류') : v.posted ? '메모 올림' : v.result ? '결과 메모 대기' : '결과 없음');
+  open(
+    e,
+    h('h3', {}, '화물 리프트'),
+    h('p', { class: 'quiet' }, '티켓 창 위쪽의 "옥상에 맡기기"로 티켓을 Claude 팀에 맡깁니다. 끝나면 결과를 내부 메모 초안으로 보여 드립니다.'),
+    runs.length
+      ? h(
+          'ul',
+          { class: 'roof-list' },
+          ...runs.slice(0, 20).map((v) => {
+            const ready = v.ended === 'done' && !!v.result;
+            return h(
+              'li',
+              {},
+              h('b', {}, v.title || v.ticket || '티켓'),
+              h('span', { class: `quiet${ready && !v.posted ? ' task-blocked' : ''}` }, `${state(v)} · ${v.template || '팀'} · ${clock(v.startedAt)}`),
+              ready ? h('button', { class: 'link', onclick: () => (shut(), roofActions.handoff(v)) }, v.posted ? '메모 다시 보기' : '결과 메모 보기') : null,
+            );
+          }),
+        )
+      : h('p', { class: 'quiet' }, '아직 올라온 티켓이 없습니다.'),
+  );
+}
+
 /** The finished projects, from the honey store. */
 function storeCard(e: FederatedPointerEvent, done: RunView[]) {
   const why: Record<string, string> = { done: '완료', canceled: '중지', error: '오류' };
@@ -172,7 +200,15 @@ function storeCard(e: FederatedPointerEvent, done: RunView[]) {
     h(
       'ul',
       { class: 'roof-list' },
-      ...done.slice(0, 30).map((v) => h('li', {}, h('b', {}, v.title || '이름 없는 프로젝트'), h('span', { class: `quiet ${v.ended === 'done' ? '' : 'task-blocked'}` }, `${why[v.ended ?? ''] ?? v.ended} · ${clock(v.startedAt)} · ${kTok(v.tokens)} 토큰`))),
+      ...done.slice(0, 30).map((v) =>
+        h(
+          'li',
+          {},
+          h('b', {}, v.title || '이름 없는 프로젝트'),
+          h('span', { class: `quiet ${v.ended === 'done' ? '' : 'task-blocked'}` }, `${why[v.ended ?? ''] ?? v.ended} · ${clock(v.startedAt)} · ${kTok(v.tokens)} 토큰${v.ticket ? (v.posted ? ' · 메모 올림' : ' · 티켓') : ''}`),
+          v.ticket && v.ended === 'done' && v.result ? h('button', { class: 'link', onclick: () => (shut(), roofActions.handoff(v)) }, v.posted ? '메모 다시 보기' : '결과 메모 보기') : null,
+        ),
+      ),
     ),
   );
 }
@@ -231,7 +267,7 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
     for (const [x, y] of [[21.7, 0.3], [24.1, 0.3], [21.7, 2.5], [24.1, 2.5]]) block(g, x, y, 0.2, 0.2, 60, 0x7d8799, 6);
     block(g, 21.7, 0.3, 2.6, 2.4, 4, 0xf0a54a, 62); // the top frame
     block(g, 22.3, 0.9, 0.9, 0.9, 24, 0xd9a866, 6); // a ticket box on its way up
-  });
+  }, (e) => liftCard(e, data.lifted));
   // the garden's tools: the antenna (MCP servers) and the tool shed (settings) at the back
   const mast = add(16.0, 1.0, (g) => antenna(g, 15.8, 0.8), () => roofActions.mcp());
   mast.hitArea = mast.getLocalBounds().rectangle; // thin lines: the whole mast answers a click
@@ -239,7 +275,8 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
   add(18.6, 1.2, (g) => toolShed(g, 17.6, 0.4), () => roofActions.settings());
   s.tag('공구 창고 · 설정', 18.6, 1.4, 50, data.ready);
   s.tag('계단', 1.6, 2.6, 66, false);
-  s.tag('화물 리프트 · 티켓 맡기기', 23, 2.8, 78, false);
+  const due = data.lifted.filter((v) => v.ended === 'done' && v.result && !v.posted).length;
+  s.tag(due ? `화물 리프트 · 올릴 결과 ${due}` : `화물 리프트 · 티켓 맡기기${data.lifted.some((v) => !v.ended) ? ' · 진행 중' : ''}`, 23, 2.8, 78, due > 0);
   s.tag(`태양광 · 오늘 ${kTok(data.today)} 토큰`, 8.6, 1.4, 40, false);
 
   // the left: one planter for each 1:1 chat, a gardener at work while it answers

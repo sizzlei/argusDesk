@@ -1283,6 +1283,13 @@ export interface TicketHooks {
 
 let opener: ((key: string) => void) | undefined;
 
+/** Hands a ticket to the roof garden's cargo lift; null while the roof is off. */
+let lifter: ((b: Box) => void) | null = null;
+export function setLift(fn: ((b: Box) => void) | null) {
+  lifter = fn;
+  document.querySelectorAll<HTMLButtonElement>('.tw .tw-lift').forEach((x) => (x.hidden = !fn));
+}
+
 /** How Jira's link words read here; anything else is shown as Jira words it. */
 const RELATION: Record<string, string> = {
   'is blocked by': '막힘 (선행 필요)',
@@ -1536,7 +1543,9 @@ export function openTicket(b: Box, snap: Snapshot, backend: Backend, hooks: Tick
   const shut = h('button', { class: 'close', 'aria-label': `${b.key} 창 닫기` }, '×');
   const fold = h('button', { class: 'close fold', 'aria-label': `${b.key} 창 최소화`, title: '최소화' }, '–');
   const grow = h('button', { class: 'close grow', 'aria-label': `${b.key} 창 크게 보기`, title: '크게 보기 (제목 두 번 클릭)' }, '□');
-  const head = h('header', { class: 'tw-head' }, title, h('span', { class: 'tw-buttons' }, fold, grow, shut));
+  const lift = h('button', { class: 'close tw-lift', 'aria-label': `${b.key}을 옥상 화물 리프트로 올려 Claude 팀에 맡기기`, title: '옥상 화물 리프트로 올려 Claude 팀에 맡깁니다', hidden: !lifter || undefined }, '옥상에 맡기기');
+  lift.addEventListener('click', () => lifter?.(win.box));
+  const head = h('header', { class: 'tw-head' }, title, h('span', { class: 'tw-buttons' }, lift, fold, grow, shut));
   const body = h('div', { class: 'tw-body' });
   const foot = h('footer', { class: 'tw-foot' }, h('div', { class: 'comment-slot' }));
   const edges = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map((d) => h('div', { class: `tw-edge ${d}`, 'data-edge': d, 'aria-hidden': 'true' }));

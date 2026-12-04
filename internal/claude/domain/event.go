@@ -37,6 +37,9 @@ const (
 	EventChatStarted EventType = "chat.started" // payload: title
 	EventChatTurn    EventType = "chat.turn"    // meta state start|end; start payload: the user's message
 	EventChatEnded   EventType = "chat.ended"   // the user closed the chat
+	// A project handed over from a ticket (the cargo lift): its result was
+	// put on the ticket as an internal note. Meta: ticket.
+	EventRunHandoff EventType = "run.handoff"
 )
 
 // Event is the single source of truth. Meta is plaintext metadata (token

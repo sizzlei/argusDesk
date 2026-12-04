@@ -51,3 +51,23 @@ describe('roof hives', () => {
     expect(done[0].asksPending).toEqual([]);
   });
 });
+
+describe('ticket projects', () => {
+  it('keep the ticket, the board result and whether it was posted', () => {
+    let n = 0;
+    const at = (type: string, extra: Partial<Item> = {}): Item => ({ seq: ++n, id: `x${n}`, runId: 'r1', type, actor: 'a', at: new Date(2026, 11, 5, 9, n).toISOString(), ...extra });
+    const items = [
+      at('run.started', { text: 'OPS-1 요약', meta: { lead: 'lead', roles: 'lead', ticket: 'OPS-1' } }),
+      at('agent.output', { role: 'lead', meta: { role: 'lead', final: true }, text: '마지막 답' }),
+    ];
+    let [v] = buildRuns(items);
+    expect(v.ticket).toBe('OPS-1');
+    expect(v.result).toBe('마지막 답');
+    items.push(at('message.sent', { role: 'lead', meta: { from: 'lead', to: 'board' }, text: '보드 결과' }), at('run.ended', { meta: { reason: 'done' } }));
+    [v] = buildRuns(items);
+    expect(v.result).toBe('보드 결과');
+    expect(v.posted).toBeFalsy();
+    items.push(at('run.handoff', { meta: { ticket: 'OPS-1' } }));
+    expect(buildRuns(items)[0].posted).toBe(true);
+  });
+});
