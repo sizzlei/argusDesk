@@ -6113,3 +6113,24 @@ dialog.confirm.roof-chat[open] {
 .roof-new > input[type='text'] {
   width: 100%;
 }
+
+/* the seed cabinet: skills */
+.roof-skills .rt-body {
+  grid-template-columns: 220px 1fr;
+}
+.roof-skills textarea.rs-md {
+  min-height: 46vh;
+  resize: vertical;
+  font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  tab-size: 2;
+}
+.roof-skills .rt-main .buttons {
+  margin-top: 12px;
+}
+.roof-skills .rt-item b {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+}
+.roof-skills .buttons .rt-left-btn {
+  margin-right: auto;
+}

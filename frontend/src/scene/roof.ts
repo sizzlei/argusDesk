@@ -44,6 +44,7 @@ export const roofActions = {
   teams: () => {},
   settings: () => {},
   mcp: () => {},
+  skills: () => {},
 };
 
 const CHAT_TEXT: Record<GardenerState, string> = { think: '답 쓰는 중', tool: '작업 중', wait: '승인 대기', idle: '' };
@@ -300,7 +301,7 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
   }
 
   // the right: a beehive for each project, its flowers its tasks (four slots: the running limit)
-  s.tag('멀티 에이전트 프로젝트', 16.8, 12.9, 2, true);
+  s.tag('멀티 에이전트 프로젝트', 17.6, 12.9, 2, true);
   const slot = (i: number) => ({ hx: 11.8 + (i % 2) * 5.6, hy: 4.4 + Math.floor(i / 2) * 4.8 });
   data.hives.slice(0, HIVES).forEach((p, i) => {
     const { hx, hy } = slot(i);
@@ -407,6 +408,9 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
   // the team board beside the hives: the teams a project starts from
   add(12.4, 13.0, (g) => board(g, 11.6, 12.8), () => roofActions.teams());
   s.tag('팀 게시판 · 팀 관리', 12.4, 13.0, 62, data.ready);
+  // the seed cabinet beside it: my Claude Code skills
+  add(14.9, 12.9, (g) => seedCabinet(g, 14.3, 12.5), () => roofActions.skills());
+  s.tag('씨앗 보관함 · 스킬', 14.9, 12.9, 52, data.ready);
   // the honey store: finished projects
   if (data.done.length) {
     const tap = (e: FederatedPointerEvent) => storeCard(e, data.done);
@@ -771,5 +775,29 @@ function board(g: Graphics, gx: number, gy: number) {
     const y = l.y + (r.y - l.y) * t - 34 + (k % 2) * 4;
     g.rect(x - 5, y - 6, 10, 9).fill(c);
     g.circle(x, y - 5, 1.2).fill(0xc7352f);
+  });
+}
+
+/** A cabinet of small drawers with seed packets on top: the skills. */
+function seedCabinet(g: Graphics, gx: number, gy: number) {
+  shadow(g, gx, gy, 1.2, 0.8);
+  block(g, gx, gy, 1.2, 0.8, 30, 0xb98a5a);
+  // the drawers on its front, three rows of two, each with a knob
+  const f0 = iso(gx, gy + 0.8);
+  const f1 = iso(gx + 1.2, gy + 0.8);
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 2; c++) {
+      const a = { x: f0.x + ((f1.x - f0.x) * (c * 0.5 + 0.06)), y: f0.y + ((f1.y - f0.y) * (c * 0.5 + 0.06)) - 6 - r * 8 };
+      const b = { x: f0.x + ((f1.x - f0.x) * (c * 0.5 + 0.44)), y: f0.y + ((f1.y - f0.y) * (c * 0.5 + 0.44)) - 6 - r * 8 };
+      g.poly([a.x, a.y, b.x, b.y, b.x, b.y - 6, a.x, a.y - 6]).fill(0xd6ad7c);
+      g.circle((a.x + b.x) / 2, (a.y + b.y) / 2 - 3, 1).fill(0x6b4a33);
+    }
+  }
+  // seed packets standing on top
+  const top = iso(gx + 0.6, gy + 0.4);
+  [0xe0704f, 0x5cb37a, 0xd9b02f].forEach((c, k) => {
+    const x = top.x - 10 + k * 9;
+    const y = top.y - 30 - (k % 2) * 2;
+    g.rect(x, y - 10, 7, 10).fill(c).stroke({ width: 1, color: 0xffffff, alpha: 0.6 });
   });
 }

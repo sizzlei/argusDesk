@@ -2,7 +2,7 @@
 // core's own format (internal/claude/feed.Item), so the roof is drawn through
 // the same model as in the app, and its buttons answer.
 
-import type { Item, MCPServer, PendingReq, RoofSettings, RoofTemplate, ToolGroup } from './roofmodel';
+import type { Item, MCPServer, PendingReq, SkillDetail, RoofSettings, RoofTemplate, ToolGroup } from './roofmodel';
 
 type Member = { id: string; name: string; abbr: string };
 
@@ -128,7 +128,54 @@ export function roofMock() {
     { id: 'notes-db', name: '노트 DB', transport: 'stdio', command: 'npx', args: ['-y', 'sample-notes-mcp'], env: { NOTES_TOKEN: '${NOTES_TOKEN}' }, secrets: ['NOTES_TOKEN'], tools: [{ name: 'search', readOnly: true, destructive: false, risk: 'read' }, { name: 'append', readOnly: false, destructive: false, risk: 'medium' }], testedAt: new Date(Date.now() - 3 * 3600_000).toISOString() },
     { id: 'wiki', name: '사내 위키(예시)', transport: 'http', url: 'https://wiki.example.com/mcp', headers: { Authorization: 'Bearer ${WIKI_TOKEN}' }, secrets: ['WIKI_TOKEN'], lastError: '연결하지 못했습니다: 401' },
   ];
+  const front = (md: string) => {
+    const m = md.match(/^---\n([\s\S]*?)\n---/);
+    const get = (k: string) => m?.[1].match(new RegExp(`^${k}:\\s*(.*)$`, 'm'))?.[1].trim() ?? '';
+    return { ok: !!m, title: get('name'), description: get('description') };
+  };
+  const skill = (name: string, description: string, body: string, others: string[] = [], hours = 30): SkillDetail => ({ name, title: name, description, files: others.length, modified: new Date(Date.now() - hours * 3600_000).toISOString(), content: `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}`, others, dir: `~/.claude/skills/${name}` });
+  const skills: SkillDetail[] = [
+    skill('slow-query-review', '슬로우 쿼리를 볼 때 쓴다. 실행 계획, 인덱스 후보, 재작성안을 정해진 순서로 정리한다.', '# 슬로우 쿼리 검토\n\n1. EXPLAIN 결과에서 type, rows, Extra를 먼저 본다.\n2. 인덱스 후보는 선택도가 높은 컬럼부터.\n3. 결과는 표로 정리한다.\n', ['reference/checklist.md'], 5),
+    skill('ddl-precheck', 'DDL 배포 전 점검. 잠금 시간, 테이블 크기, 온라인 변경 가능 여부를 확인한다.', '# DDL 사전 점검\n\n- 테이블 크기와 행 수\n- 온라인 DDL 가능 여부\n', ['scripts/size.sql', 'scripts/locks.sql'], 72),
+    { ...skill('old-notes', '', '메모'), content: '머리말 없는 메모', description: '', title: '', problem: 'SKILL.md 앞에 --- 머리말이 없습니다' },
+  ];
+  const info = ({ content: _c, others: _o, dir: _d, ...x }: SkillDetail) => x;
   return {
+    skills: async () => skills.map(info),
+    skill: async (name: string) => {
+      const x = skills.find((k) => k.name === name);
+      if (!x) throw new Error(`스킬 ${name}가 없습니다`);
+      return { ...x };
+    },
+    saveSkill: async (name: string, content: string) => {
+      const x = skills.find((k) => k.name === name);
+      if (!x) throw new Error(`스킬 ${name}가 없습니다`);
+      const f = front(content);
+      if (!f.ok) throw new Error('맨 앞에 --- 로 둘러싼 머리말(name, description)이 있어야 합니다');
+      if (!f.title) throw new Error('머리말에 name이 있어야 합니다');
+      if (!f.description) throw new Error('머리말에 description이 있어야 합니다. Claude는 이 설명을 보고 스킬을 쓸지 정합니다');
+      Object.assign(x, { content, title: f.title, description: f.description, problem: undefined, modified: new Date().toISOString() });
+      return { ...x };
+    },
+    newSkill: async (name: string, description: string) => {
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(name)) throw new Error(`스킬 이름 "${name}"는 영문 소문자·숫자·-로 된 64자 이내여야 합니다`);
+      if (!description.trim()) throw new Error('언제 쓰는 스킬인지 설명을 적어 주세요');
+      if (skills.some((k) => k.name === name)) throw new Error(`스킬 ${name}가 이미 있습니다`);
+      const x = skill(name, description.trim(), `# ${name}\n\n## 할 일\n\n1. \n`, [], 0);
+      skills.push(x);
+      skills.sort((a, b) => a.name.localeCompare(b.name));
+      return { ...x };
+    },
+    importSkill: async (replace: boolean) => {
+      const i = skills.findIndex((k) => k.name === 'query-checklist');
+      if (i >= 0 && !replace) throw new Error('exists: 같은 이름의 스킬이 이미 있습니다: query-checklist');
+      if (i >= 0) skills.splice(i, 1);
+      const x = skill('query-checklist', '쿼리 리뷰 요청을 받을 때 쓰는 점검표.', '# 쿼리 점검표\n', ['checklist.md'], 0);
+      skills.push(x);
+      skills.sort((a, b) => a.name.localeCompare(b.name));
+      return { ...x };
+    },
+    removeSkill: async (name: string) => void skills.splice(skills.findIndex((k) => k.name === name), 1),
     history: async () => items.slice(),
     on: (cb: (it: Item) => void) => void listeners.push(cb),
     pending: async () => [...pending.values()],

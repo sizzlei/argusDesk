@@ -4,7 +4,7 @@
 // In mock mode (npm run dev:mock) the same interface is served by mock.ts
 // with made-up data, so the screen runs in a plain browser.
 
-import type { Item, MCPServer, PendingReq, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
+import type { Item, MCPServer, PendingReq, SkillDetail, SkillInfo, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
 import type { AppState, BoardError, BoardEvent, CreateForm, GameStats, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
 
 export interface Backend {
@@ -82,6 +82,18 @@ export interface Backend {
   roofSaveMCPServer(s: MCPServer, secrets: Record<string, string>): Promise<MCPServer>;
   roofDeleteMCPServer(id: string): Promise<void>;
   roofTestMCPServer(id: string): Promise<MCPServer>;
+  // my Claude Code skills (the seed cabinet)
+  roofSkills(): Promise<SkillInfo[]>;
+  roofSkillsDir(): Promise<string>;
+  roofSkill(name: string): Promise<SkillDetail>;
+  roofSaveSkill(name: string, content: string): Promise<SkillDetail>;
+  roofNewSkill(name: string, description: string): Promise<SkillDetail>;
+  /** Fails with a message starting "exists:" when replace is false and one of that name is there. */
+  roofImportSkill(path: string, replace: boolean): Promise<SkillDetail>;
+  roofRemoveSkill(name: string): Promise<void>;
+  roofRevealSkill(name: string): Promise<void>;
+  /** Asks for a skill to bring in: a folder or a .skill/.zip file ("" = none). */
+  chooseSkillSource(): Promise<string>;
   roofStart(template: string, goal: string, model: string, dir: string): Promise<string>;
   roofStop(run: string): Promise<void>;
   roofDecide(gate: string, approve: boolean, note: string): Promise<void>;
@@ -183,6 +195,18 @@ async function real(): Promise<Backend> {
     roofSaveMCPServer: (srv, secrets) => call('RoofSaveMCPServer', srv, secrets),
     roofDeleteMCPServer: (id) => call('RoofDeleteMCPServer', id),
     roofTestMCPServer: (id) => call('RoofTestMCPServer', id),
+    roofSkills: () => call<SkillInfo[] | null>('RoofSkills').then((r) => r ?? []),
+    roofSkillsDir: () => call('RoofSkillsDir'),
+    roofSkill: (name) => call('RoofSkill', name),
+    roofSaveSkill: (name, content) => call('RoofSaveSkill', name, content),
+    roofNewSkill: (name, description) => call('RoofNewSkill', name, description),
+    roofImportSkill: (path, replace) => call('RoofImportSkill', path, replace),
+    roofRemoveSkill: (name) => call('RoofRemoveSkill', name),
+    roofRevealSkill: (name) => call('RoofRevealSkill', name),
+    chooseSkillSource: async () => {
+      const r = await Dialogs.OpenFile({ Title: '가져올 스킬 (폴더 또는 .skill · .zip)', CanChooseDirectories: true, CanChooseFiles: true, Filters: [{ DisplayName: '스킬', Pattern: '*.skill;*.zip' }] });
+      return (Array.isArray(r) ? r[0] : r) ?? '';
+    },
     roofSaveTemplate: (t) => call('RoofSaveTemplate', t),
     roofDeleteTemplate: (id) => call('RoofDeleteTemplate', id),
     roofToolGroups: () => call<ToolGroup[] | null>('RoofToolGroups').then((r) => r ?? []),

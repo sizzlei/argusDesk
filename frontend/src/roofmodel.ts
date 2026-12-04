@@ -78,6 +78,10 @@ export type MCPServer = {
   lastError?: string;
 };
 
+/** One of my Claude Code skills (internal/claude/skills). */
+export type SkillInfo = { name: string; title: string; description: string; files: number; modified: string; problem?: string };
+export type SkillDetail = SkillInfo & { content: string; others: string[]; dir: string };
+
 // Phase 0 maps the HUD's "project" to a Run. Tasks arrive in Phase 1, so the
 // flow strip shows the Run's milestones instead.
 

@@ -15,6 +15,7 @@ import { openTeams } from './roofteams';
 import { chatsOf, isChat, openChat, openNewChat, refreshChat, type ChatView } from './roofchat';
 import { openRoofSettings } from './roofsettings';
 import { openMCP } from './roofmcp';
+import { openSkills } from './roofskills';
 import { type ProfileAction, profileOpen, renderProfile, toggleProfile } from './profile';
 import { renderSetup } from './setup';
 import type { Presence, WeatherNow, AppState, Box, Change, GameStats, Snapshot } from './types';
@@ -284,6 +285,7 @@ async function boot() {
     roofDraw();
   });
   roofActions.mcp = () => void openMCP(backend);
+  roofActions.skills = () => void openSkills(backend);
   roofActions.decide = (gate, approve, note) => backend.roofDecide(gate, approve, note).then(roofDone(approve ? '승인했습니다.' : '반려했습니다.'), (e) => (toast(errText(e), 'error'), Promise.reject(e)));
   roofActions.answer = (ask, text) => backend.roofAnswer(ask, text).then(roofDone('답을 보냈습니다.'), (e) => (toast(errText(e), 'error'), Promise.reject(e)));
   roofActions.stop = (run) => backend.roofStop(run).then(roofDone('프로젝트를 중지했습니다.'), (e) => (toast(errText(e), 'error'), Promise.reject(e)));
@@ -447,7 +449,7 @@ async function boot() {
       {
         title: '옥상 정원',
         items: [
-          { label: roofOn ? '옥상 정원 끄기' : '옥상 정원 켜기', run: () => void setRoof(!roofOn), note: roofOn && roofProblem ? `멀티 에이전트를 열지 못했습니다: ${roofProblem}` : '이 PC의 Claude와 1:1 대화, 멀티 에이전트 프로젝트를 옥상에서 합니다. 팀·설정·MCP는 옥상의 게시판, 공구 창고, 안테나에서. 나만 보입니다' },
+          { label: roofOn ? '옥상 정원 끄기' : '옥상 정원 켜기', run: () => void setRoof(!roofOn), note: roofOn && roofProblem ? `멀티 에이전트를 열지 못했습니다: ${roofProblem}` : '이 PC의 Claude와 1:1 대화, 멀티 에이전트 프로젝트를 옥상에서 합니다. 팀·설정·MCP·스킬은 옥상의 게시판, 공구 창고, 안테나, 씨앗 보관함에서. 나만 보입니다' },
         ],
       },
       {
