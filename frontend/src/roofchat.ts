@@ -1,0 +1,321 @@
+// The roof garden's 1:1 chats: one Claude Code session continued turn by
+// turn (internal/claude/app/chat.go). Each chat is a planter with a
+// gardener; clicking it opens this window. Writing files and running
+// commands wait for my approval, here in the window.
+
+import type { Backend } from './backend';
+import { type Item, type PendingReq, clock, gatePreview, shortTool } from './roofmodel';
+import { confirmAction, errText, h } from './ui';
+
+/** Chat ids start with this (app.ChatPrefix); projects never do. */
+export const CHAT = 'chat_';
+export const isChat = (runId: string) => runId.startsWith(CHAT);
+
+export type ChatLine = { who: 'me' | 'bot' | 'tool' | 'note'; text: string; at: string };
+export type ChatGate = { id: string; tool: string; label: string; body: string; cut: boolean };
+
+export interface ChatView {
+  id: string;
+  title: string;
+  dir: string;
+  scratch: boolean; // its own empty folder
+  model: string;
+  startedAt: string;
+  lastAt: string;
+  lines: ChatLine[];
+  busy: boolean; // writing an answer now
+  state: 'think' | 'tool' | 'wait' | 'idle';
+  tool?: string; // the tool at work
+  tokens: number;
+  gate?: ChatGate; // an approval waiting for me
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : String(v));
+const num = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
+const NEW = '새 대화';
+
+/** The open chats, oldest first. `pending` keeps only the approvals still waiting. */
+export function chatsOf(items: Iterable<Item>, pending: PendingReq[]): ChatView[] {
+  const open = new Set(pending.map((p) => p.id));
+  const chats = new Map<string, ChatView & { use: Map<string, number> }>();
+  const gates = new Map<string, Item>();
+  for (const it of items) {
+    if (!isChat(it.runId)) continue;
+    if (it.type === 'chat.started') {
+      chats.set(it.runId, { id: it.runId, title: it.text || NEW, dir: str(it.meta?.dir), scratch: !!it.meta?.scratch, model: str(it.meta?.model), startedAt: it.at, lastAt: it.at, lines: [], busy: false, state: 'idle', tokens: 0, use: new Map() });
+      continue;
+    }
+    const c = chats.get(it.runId);
+    if (!c) continue;
+    if (it.type === 'chat.ended') {
+      chats.delete(it.runId);
+      continue;
+    }
+    c.lastAt = it.at;
+    const last = c.lines[c.lines.length - 1];
+    switch (it.type) {
+      case 'chat.turn':
+        if (it.meta?.state === 'start') {
+          c.busy = true;
+          c.state = 'think';
+          c.tool = undefined;
+          c.lines.push({ who: 'me', text: it.text ?? '', at: it.at });
+          if (c.title === NEW && it.text) c.title = it.text.split('\n')[0].slice(0, 40);
+        } else {
+          c.busy = false;
+          c.state = 'idle';
+          c.tool = undefined;
+          const why = str(it.meta?.reason);
+          if (why === 'canceled') c.lines.push({ who: 'note', text: it.text || '답을 멈췄습니다', at: it.at });
+          else if (why === 'error') c.lines.push({ who: 'note', text: it.text ? `오류 · ${it.text}` : '답을 쓰지 못했습니다', at: it.at });
+        }
+        break;
+      case 'agent.output':
+        // the final answer repeats the last text when nothing came after it
+        if (it.meta?.final && last?.who === 'bot' && last.text === it.text) break;
+        if (it.text) c.lines.push({ who: 'bot', text: it.text, at: it.at });
+        break;
+      case 'agent.state':
+        if (c.busy) c.state = it.meta?.to === 'tool' ? 'tool' : it.meta?.to === 'waiting' ? 'wait' : 'think';
+        break;
+      case 'tool.called': {
+        const tool = shortTool(str(it.meta?.tool));
+        c.tool = tool;
+        if (c.busy) c.state = 'tool';
+        if (last?.who === 'tool') last.text = `${last.text} · ${tool}`;
+        else c.lines.push({ who: 'tool', text: tool, at: it.at });
+        break;
+      }
+      case 'gate.requested':
+        gates.set(it.runId, it);
+        break;
+      case 'gate.decided': {
+        const ok = it.meta?.decision === 'approved';
+        if (it.meta?.by === 'human') c.lines.push({ who: 'note', text: `${ok ? '승인했습니다' : '반려했습니다'}${it.text ? ` · ${it.text}` : ''}`, at: it.at });
+        if (gates.get(it.runId)?.subject === it.subject) gates.delete(it.runId);
+        break;
+      }
+      case 'agent.tokens':
+        // live estimates of a turn are replaced by its exit report; turns add up
+        c.use.set(it.actor, num(it.meta?.in) + num(it.meta?.cache_write) + num(it.meta?.out));
+        break;
+    }
+  }
+  const out: ChatView[] = [];
+  for (const { use, ...c } of chats.values()) {
+    c.tokens = [...use.values()].reduce((a, b) => a + b, 0);
+    const g = gates.get(c.id);
+    if (g && open.has(g.subject ?? '')) {
+      const pv = gatePreview(g);
+      c.gate = { id: g.subject ?? '', tool: shortTool(str(g.meta?.tool)), label: pv.label, body: pv.body, cut: pv.cut };
+      c.state = 'wait';
+    }
+    out.push(c);
+  }
+  return out.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+}
+
+export const folderName = (c: ChatView) => (c.scratch ? '폴더 없음' : c.dir.split(/[\\/]/).filter(Boolean).pop() ?? c.dir);
+
+// ---- starting one ---------------------------------------------------------------------
+
+const MODELS: [string, string][] = [
+  ['', '설정의 기본 모델'],
+  ['sonnet', 'Sonnet'],
+  ['opus', 'Opus'],
+  ['haiku', 'Haiku'],
+];
+
+/** Asks for a title, a folder (optional) and a model. `started` is told the id. */
+export function openNewChat(backend: Backend, started: (id: string) => void) {
+  const dlg = h('dialog', { class: 'confirm roof-new' }) as HTMLDialogElement;
+  const close = () => {
+    dlg.close();
+    dlg.remove();
+  };
+  const title = h('input', { id: 'nc-title', type: 'text', maxlength: '60', placeholder: '비워 두면 첫 메시지가 이름이 됩니다' }) as HTMLInputElement;
+  let dir = '';
+  const where = h('span', { class: 'quiet rn-dir' }, '폴더 없이 대화합니다');
+  const pick = h('button', { type: 'button' }, '폴더 고르기') as HTMLButtonElement;
+  const drop = h('button', { type: 'button', hidden: true }, '폴더 빼기') as HTMLButtonElement;
+  const model = h('select', { id: 'nc-model' }, ...MODELS.map(([v, n]) => h('option', { value: v }, n))) as HTMLSelectElement;
+  const error = h('p', { class: 'error', hidden: true });
+  const go = h('button', { class: 'primary' }, '대화 시작') as HTMLButtonElement;
+  pick.addEventListener('click', async () => {
+    const chosen = await backend.chooseFolder('대화에서 다룰 폴더').catch(() => '');
+    if (!chosen) return;
+    dir = chosen;
+    where.textContent = chosen;
+    drop.hidden = false;
+  });
+  drop.addEventListener('click', () => {
+    dir = '';
+    where.textContent = '폴더 없이 대화합니다';
+    drop.hidden = true;
+  });
+  go.addEventListener('click', async () => {
+    go.disabled = true;
+    error.hidden = true;
+    try {
+      const id = await backend.roofChatStart(title.value.trim(), dir, model.value);
+      close();
+      started(id);
+    } catch (e) {
+      error.textContent = errText(e);
+      error.hidden = false;
+      go.disabled = false;
+    }
+  });
+  dlg.append(
+    h('h3', {}, '새 대화'),
+    h('label', { for: 'nc-title' }, '이름'),
+    title,
+    h('label', {}, '폴더'),
+    h('div', { class: 'rn-row' }, pick, drop, where),
+    h('p', { class: 'quiet' }, '폴더를 고르면 그 안의 파일을 읽고 고칠 수 있습니다. 파일 쓰기와 셸 명령은 승인을 받습니다. 폴더가 없으면 빈 작업 폴더에서 대화합니다.'),
+    h('label', { for: 'nc-model' }, '모델'),
+    model,
+    error,
+    h('div', { class: 'buttons' }, h('button', { onclick: close }, '취소'), go),
+  );
+  dlg.addEventListener('cancel', (e) => (e.preventDefault(), close()));
+  document.body.append(dlg);
+  dlg.showModal();
+  title.focus();
+}
+
+// ---- the chat window ---------------------------------------------------------------------
+
+let win: { id: string; update: (c: ChatView | undefined) => void } | null = null;
+
+/** Gives the open window the latest state (called on every roof redraw). */
+export function refreshChat(chats: ChatView[]) {
+  if (win) win.update(chats.find((c) => c.id === win?.id));
+}
+
+/** Opens the window of one chat. */
+export function openChat(backend: Backend, chats: ChatView[], id: string) {
+  const first = chats.find((c) => c.id === id);
+  if (!first) return;
+  document.querySelector('dialog.roof-chat')?.remove();
+  const dlg = h('dialog', { class: 'confirm roof-chat' }) as HTMLDialogElement;
+  const close = () => {
+    win = null;
+    dlg.close();
+    dlg.remove();
+  };
+  const head = h('h3', {});
+  const meta = h('p', { class: 'quiet' });
+  const log = h('div', { class: 'rc-log', role: 'log', 'aria-live': 'polite' });
+  const gate = h('div', {});
+  const state = h('p', { class: 'quiet rc-state' });
+  const text = h('textarea', { rows: '3', placeholder: '메시지 (Enter 보내기 · Shift+Enter 줄바꿈)', 'aria-label': '메시지' }) as HTMLTextAreaElement;
+  const send = h('button', { class: 'primary' }, '보내기') as HTMLButtonElement;
+  const stop = h('button', {}, '멈추기') as HTMLButtonElement;
+  const end = h('button', { class: 'danger rt-left-btn' }, '대화 닫기') as HTMLButtonElement;
+  const error = h('p', { class: 'error', hidden: true });
+  let cur = first;
+  let shown = -1; // lines drawn
+  let gateId = '';
+
+  const fail = (e: unknown) => {
+    error.textContent = errText(e);
+    error.hidden = false;
+  };
+  const submit = async () => {
+    const t = text.value.trim();
+    if (!t || cur.busy) return;
+    send.disabled = true;
+    error.hidden = true;
+    try {
+      await backend.roofChatSend(cur.id, t);
+      text.value = '';
+    } catch (e) {
+      fail(e);
+    }
+    send.disabled = cur.busy;
+  };
+  send.addEventListener('click', () => void submit());
+  text.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      void submit();
+    }
+  });
+  stop.addEventListener('click', async () => {
+    stop.disabled = true;
+    await backend.roofChatStop(cur.id).catch(fail);
+  });
+  end.addEventListener('click', async () => {
+    const what = cur.scratch ? '대화와 대화용 빈 폴더를 지웁니다.' : `고른 폴더(${folderName(cur)})는 그대로 둡니다.`;
+    if (!(await confirmAction('대화 닫기', `"${cur.title}"을(를) 닫을까요? 다시 이어 갈 수 없습니다. ${what}`, '닫기', true))) return;
+    try {
+      await backend.roofChatEnd(cur.id);
+      close();
+    } catch (e) {
+      fail(e);
+    }
+  });
+
+  const update = (c: ChatView | undefined) => {
+    if (!c) return close(); // closed elsewhere
+    cur = c;
+    head.textContent = c.title;
+    meta.textContent = `${c.scratch ? '폴더 없음' : c.dir} · ${c.model || '기본 모델'} · ${clock(c.startedAt)} 시작 · ${Math.round(c.tokens / 1000)}k 토큰`;
+    // only new lines are added, so a selection or the scroll is not lost
+    const near = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+    if (c.lines.length < shown || (shown <= 0 && c.lines.length)) {
+      log.replaceChildren();
+      shown = 0;
+    }
+    for (let i = Math.max(0, shown - 1); i < c.lines.length; i++) {
+      const l = c.lines[i];
+      const el = h('div', { class: `rc-line ${l.who}` }, l.who === 'me' || l.who === 'bot' ? h('span', { class: 'rc-at' }, clock(l.at)) : null, h('div', { class: 'rc-text' }, l.text));
+      if (i < shown) log.lastElementChild?.replaceWith(el); // the last line may have grown (tools)
+      else log.append(el);
+    }
+    shown = c.lines.length;
+    if (!c.lines.length) log.replaceChildren(h('p', { class: 'quiet rc-empty' }, '무엇이든 물어보세요. 답은 이 창에 이어서 쌓입니다.'));
+    if (near || shown <= 1) log.scrollTop = log.scrollHeight;
+    // the approval in full: what will be written or run
+    if (c.gate?.id !== gateId) {
+      gateId = c.gate?.id ?? '';
+      if (!c.gate) gate.replaceChildren();
+      else {
+        const g = c.gate;
+        const note = h('input', { type: 'text', placeholder: '반려할 때 남길 말 (선택)' }) as HTMLInputElement;
+        const yes = h('button', { class: 'primary' }, '승인') as HTMLButtonElement;
+        const no = h('button', {}, '반려') as HTMLButtonElement;
+        const decide = (ok: boolean, b: HTMLButtonElement) => {
+          b.disabled = true;
+          void backend.roofDecide(g.id, ok, ok ? '' : note.value.trim()).catch((e) => (fail(e), (b.disabled = false)));
+        };
+        yes.onclick = () => decide(true, yes);
+        no.onclick = () => decide(false, no);
+        gate.replaceChildren(h('div', { class: 'roof-gate' }, h('b', {}, `승인 요청 · ${g.tool}`), h('span', { class: 'quiet' }, g.label), h('pre', { class: 'roof-pre' }, g.body + (g.cut ? '\n…(잘림)' : '')), note, h('div', { class: 'buttons' }, yes, no)));
+      }
+    }
+    state.textContent = c.gate ? '승인을 기다립니다' : c.busy ? (c.state === 'tool' && c.tool ? `작업 중 · ${c.tool}` : '답을 쓰는 중…') : '';
+    send.disabled = c.busy;
+    stop.hidden = !c.busy;
+    stop.disabled = false;
+  };
+
+  dlg.append(
+    h('button', { class: 'close', 'aria-label': '닫기', onclick: close }, '×'),
+    head,
+    meta,
+    log,
+    gate,
+    state,
+    text,
+    error,
+    h('div', { class: 'buttons' }, end, stop, send),
+  );
+  dlg.addEventListener('cancel', (e) => (e.preventDefault(), close()));
+  document.body.append(dlg);
+  dlg.showModal();
+  win = { id, update };
+  update(first);
+  text.focus();
+}

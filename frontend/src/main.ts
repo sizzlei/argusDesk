@@ -8,13 +8,16 @@ import { renderHud } from './hud';
 import { addNotes, noticeCount, noticesOpen, renderNotices, seenTicket, setServerFeed, toggleNotices } from './notices';
 import { setViewers, closeFront, closeTickets, onAnswered, openTicket, openTickets, setStrength, syncTickets } from './panel';
 import { AGE, ROOF, Scene, TAGS } from './scene';
-import { roofActions, waitingSessions } from './scene/roof';
+import { roofActions } from './scene/roof';
 import { buildRuns, hivesOf, merge, type Item, type PendingReq } from './roofmodel';
 import { openNewProject } from './roofnew';
 import { openTeams } from './roofteams';
+import { chatsOf, isChat, openChat, openNewChat, refreshChat, type ChatView } from './roofchat';
+import { openRoofSettings } from './roofsettings';
+import { openMCP } from './roofmcp';
 import { type ProfileAction, profileOpen, renderProfile, toggleProfile } from './profile';
 import { renderSetup } from './setup';
-import type { Presence, WeatherNow, AppState, Box, Change, GameStats, RoofSession, Snapshot } from './types';
+import type { Presence, WeatherNow, AppState, Box, Change, GameStats, Snapshot } from './types';
 import { checkForUpdates, initUpdates } from './update';
 import { showBriefing, watchPresence } from './briefing';
 import { arrived, seasonYear } from './growth';
@@ -202,10 +205,7 @@ async function boot() {
   } catch {
     // not readable: as it starts
   }
-  // what the roof shows: my Claude Code sessions, and the multi-agent projects
-  let roofSessions: RoofSession[] = [];
-  let roofSeen = '';
-  let roofWaiting = new Set<string>();
+  // what the roof shows: my 1:1 chats, and the multi-agent projects
   let roofItems = new Map<number, Item>();
   let roofPend: PendingReq[] = [];
   let roofBudget = 0;
@@ -213,17 +213,24 @@ async function boot() {
   let roofProblem = '';
   let roofOpening = false;
   let roofTimer = 0;
+  let roofChats: ChatView[] = [];
   const roofDraw = () => {
     window.clearTimeout(roofTimer);
     roofTimer = window.setTimeout(() => {
-      const { live, queued, done } = hivesOf(buildRuns(roofItems.values()), roofBudget);
+      const all = [...roofItems.values()];
+      const { live, queued, done } = hivesOf(buildRuns(all.filter((it) => !isChat(it.runId))), roofBudget);
       // only what the core still waits on can be answered (a request that timed out, or one from before a restart, cannot)
       const open = new Set(roofPend.map((p) => p.id));
       for (const v of live) {
         if (v.gate && !open.has(v.gate.id)) v.gate = undefined;
         if (v.ask && !open.has(v.ask.id)) v.ask = undefined;
       }
-      scene.setRoof({ sessions: roofSessions, hives: live, queued, done, ready: roofReady, problem: roofProblem, now: Date.now() });
+      roofChats = chatsOf(all, roofPend);
+      refreshChat(roofChats);
+      // today's tokens, for the solar panels
+      const day = new Date().toDateString();
+      const today = [...live.map((h) => h.run), ...done].filter((v) => new Date(v.lastAt).toDateString() === day).reduce((n, v) => n + v.tokens, 0) + roofChats.filter((c) => new Date(c.lastAt).toDateString() === day).reduce((n, c) => n + c.tokens, 0);
+      scene.setRoof({ chats: roofChats, hives: live, queued, done, ready: roofReady, problem: roofProblem, today, now: Date.now() });
       hud();
     }, 120);
   };
@@ -240,7 +247,7 @@ async function boot() {
       roofReady = st.ready;
       roofProblem = st.error ?? '';
       if (roofReady) {
-        roofItems = merge(roofItems, await backend.roofHistory(2000));
+        roofItems = merge(roofItems, await backend.roofHistory(5000));
         roofBudget = (await backend.roofSettings()).projectBudget;
         await roofPending();
       }
@@ -254,49 +261,36 @@ async function boot() {
   backend.onRoofItem((it) => {
     if (!roofOn) return;
     roofItems = merge(roofItems, [it]);
+    const chat = isChat(it.runId);
     if (it.type === 'gate.requested' || it.type === 'user.asked') {
-      addNotes([{ key: '', kind: 'approval', title: it.type === 'gate.requested' ? 'Claude 프로젝트 승인 요청' : 'Claude 프로젝트 질문', body: '옥상 정원에서 확인해 주세요' }], it.at);
+      addNotes([{ key: '', kind: 'approval', title: chat ? 'Claude 대화 승인 요청' : it.type === 'gate.requested' ? 'Claude 프로젝트 승인 요청' : 'Claude 프로젝트 질문', body: '옥상 정원에서 확인해 주세요' }], it.at);
     }
-    if (it.type.startsWith('gate.') || it.type.startsWith('user.') || it.type === 'run.ended') void roofPending();
+    if (it.type.startsWith('gate.') || it.type.startsWith('user.') || it.type === 'run.ended' || it.type === 'chat.turn') void roofPending();
     else roofDraw();
   });
-  const roofLook = async () => {
-    if (!roofOn || document.hidden) return;
-    void roofOpen();
-    let list: RoofSession[];
-    try {
-      list = await backend.roofSessions();
-    } catch {
-      return; // tried again in a moment
-    }
-    const now = Date.now();
-    // a session that has just started waiting on a question: one note
-    const waiting = waitingSessions(list, now);
-    const fresh = waiting.filter((x) => !roofWaiting.has(x.id));
-    roofWaiting = new Set(waiting.map((x) => x.id));
-    if (fresh.length) addNotes(fresh.map((x) => ({ key: '', kind: 'summary' as const, title: 'Claude가 기다립니다', body: `${x.folder} · 질문에 답해 주세요` })), new Date(now).toISOString());
-    // drawn again when something changed, and once a minute for the "n분 전" signs
-    const seen = JSON.stringify([Math.floor(now / 60_000), list.map((x) => [x.id, x.state, x.tool, x.last])]);
-    roofSessions = list;
-    if (seen !== roofSeen) {
-      roofSeen = seen;
-      roofDraw();
-    }
-  };
-  window.setInterval(() => void roofLook(), 5000);
-  window.setTimeout(() => void roofLook(), 1500);
+  // opened once the roof is on; "n분 전" signs and the like are drawn again each minute
+  window.setInterval(() => roofOn && !document.hidden && roofReady && roofDraw(), 60_000);
+  window.setTimeout(() => void roofOpen(), 1500);
   const roofDone = (what: string) => () => {
     toast(what);
     void roofPending();
   };
   roofActions.create = () => void openNewProject(backend, (id) => toast(`프로젝트를 시작했습니다 (${id.slice(0, 8)})`));
+  roofActions.newChat = () => openNewChat(backend, (id) => window.setTimeout(() => openChat(backend, roofChats, id), 300));
+  roofActions.chat = (id) => openChat(backend, roofChats, id);
+  roofActions.teams = () => void openTeams(backend);
+  roofActions.settings = () => void openRoofSettings(backend, (s) => {
+    roofBudget = s.projectBudget;
+    roofDraw();
+  });
+  roofActions.mcp = () => void openMCP(backend);
   roofActions.decide = (gate, approve, note) => backend.roofDecide(gate, approve, note).then(roofDone(approve ? '승인했습니다.' : '반려했습니다.'), (e) => (toast(errText(e), 'error'), Promise.reject(e)));
   roofActions.answer = (ask, text) => backend.roofAnswer(ask, text).then(roofDone('답을 보냈습니다.'), (e) => (toast(errText(e), 'error'), Promise.reject(e)));
   roofActions.stop = (run) => backend.roofStop(run).then(roofDone('프로젝트를 중지했습니다.'), (e) => (toast(errText(e), 'error'), Promise.reject(e)));
   roofActions.send = (run, to, text) => backend.roofSend(run, to, text).then(() => void toast('메시지를 보냈습니다.'), (e) => (toast(errText(e), 'error'), Promise.reject(e)));
   const setRoof = async (on: boolean) => {
-    if (!on && scene.roof.hives.length + scene.roof.queued.length > 0) {
-      if (!(await confirmAction('옥상 정원 끄기', '진행 중이거나 대기 중인 프로젝트가 있습니다. 끄면 모두 멈춥니다.', '끄기', true))) return;
+    if (!on && scene.roof.hives.length + scene.roof.queued.length + scene.roof.chats.filter((c) => c.busy).length > 0) {
+      if (!(await confirmAction('옥상 정원 끄기', '진행 중이거나 대기 중인 프로젝트, 답을 쓰는 대화가 있습니다. 끄면 모두 멈춥니다.', '끄기', true))) return;
     }
     roofOn = on;
     try {
@@ -304,8 +298,6 @@ async function boot() {
     } catch {
       // it stays for this run only
     }
-    roofSeen = '';
-    roofWaiting = new Set();
     if (!on) {
       void backend.roofClose();
       roofReady = false;
@@ -317,7 +309,7 @@ async function boot() {
         legend();
       }
     }
-    if (on) void roofLook();
+    if (on) void roofOpen();
     hud();
   };
   initRailTips();
@@ -455,8 +447,7 @@ async function boot() {
       {
         title: '옥상 정원',
         items: [
-          roofOn && roofReady && { label: '팀 관리', run: () => void openTeams(backend), note: '프로젝트 팀 템플릿 · 역할마다 미션, 모델, 도구 권한' },
-          { label: roofOn ? '옥상 정원 끄기' : '옥상 정원 켜기', run: () => void setRoof(!roofOn), note: roofOn && roofProblem ? `멀티 에이전트를 열지 못했습니다: ${roofProblem}` : '이 PC의 Claude Code 세션(폴더와 상태만)과 멀티 에이전트 프로젝트를 옥상에서 봅니다. 나만 보입니다' },
+          { label: roofOn ? '옥상 정원 끄기' : '옥상 정원 켜기', run: () => void setRoof(!roofOn), note: roofOn && roofProblem ? `멀티 에이전트를 열지 못했습니다: ${roofProblem}` : '이 PC의 Claude와 1:1 대화, 멀티 에이전트 프로젝트를 옥상에서 합니다. 팀·설정·MCP는 옥상의 게시판, 공구 창고, 안테나에서. 나만 보입니다' },
         ],
       },
       {
@@ -643,7 +634,7 @@ async function boot() {
         hud();
         legend();
       },
-      roof: roofOn ? { waiting: roofWaiting.size + roofPend.length } : undefined,
+      roof: roofOn ? { waiting: roofPend.length } : undefined,
     });
   };
   let legendOpen = false;

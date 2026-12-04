@@ -11,6 +11,7 @@ import (
 	"github.com/sizzlei/argusDesk/internal/claude/feed"
 	"github.com/sizzlei/argusDesk/internal/claude/human"
 	"github.com/sizzlei/argusDesk/internal/claude/keychain"
+	"github.com/sizzlei/argusDesk/internal/claude/mcpreg"
 	"github.com/sizzlei/argusDesk/internal/claude/notify"
 	"github.com/sizzlei/argusDesk/internal/claude/roles"
 )
@@ -116,7 +117,7 @@ func (a *App) roofBusy() bool {
 		return false
 	}
 	s := c.Status()
-	return s.Running || len(s.Queued) > 0
+	return s.Running || len(s.Queued) > 0 || len(s.Chatting) > 0
 }
 
 // RoofStatus is where the multi-agent part stands: running projects, limits.
@@ -248,3 +249,75 @@ func (a *App) RoofDeleteTemplate(id string) error {
 
 // RoofToolGroups is the permission table of a role: which tools, and whether "allow" may be chosen.
 func (a *App) RoofToolGroups() []roles.ToolGroup { return roles.ToolGroups }
+
+// RoofChatStart opens a 1:1 chat. dir "" = the chat gets its own empty folder.
+func (a *App) RoofChatStart(title, dir, model string) (string, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return "", err
+	}
+	return c.ChatStart(context.Background(), title, dir, model)
+}
+
+// RoofChatSend sends my message; the answer arrives as roof:item events.
+func (a *App) RoofChatSend(id, text string) error {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return err
+	}
+	return c.ChatSend(context.Background(), id, text)
+}
+
+// RoofChatStop stops the answer being written.
+func (a *App) RoofChatStop(id string) error {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return err
+	}
+	return c.ChatStop(id)
+}
+
+// RoofChatEnd closes a chat for good.
+func (a *App) RoofChatEnd(id string) error {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return err
+	}
+	return c.ChatEnd(context.Background(), id)
+}
+
+// RoofMCPServers lists the MCP servers I registered (the antenna).
+func (a *App) RoofMCPServers() ([]mcpreg.Server, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return nil, err
+	}
+	return c.MCPServers(context.Background())
+}
+
+// RoofSaveMCPServer saves one; secrets are new values by name ("" keeps the old one).
+func (a *App) RoofSaveMCPServer(s mcpreg.Server, secrets map[string]string) (mcpreg.Server, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return mcpreg.Server{}, err
+	}
+	return c.SaveMCPServer(context.Background(), s, secrets)
+}
+
+// RoofDeleteMCPServer removes one.
+func (a *App) RoofDeleteMCPServer(id string) error {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return err
+	}
+	return c.DeleteMCPServer(context.Background(), id)
+}
+
+// RoofTestMCPServer connects and reads its tools.
+func (a *App) RoofTestMCPServer(id string) (mcpreg.Server, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return mcpreg.Server{}, err
+	}
+	return c.TestMCPServer(context.Background(), id)
+}

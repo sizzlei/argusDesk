@@ -32,6 +32,11 @@ const (
 	EventGateDecided    EventType = "gate.decided"
 	EventUserAsked      EventType = "user.asked"
 	EventUserAnswered   EventType = "user.answered"
+	// 1:1 chats on the roof (RunID = chat id, "chat_..."): kept apart from
+	// run.* so a chat is never drawn as a project.
+	EventChatStarted EventType = "chat.started" // payload: title
+	EventChatTurn    EventType = "chat.turn"    // meta state start|end; start payload: the user's message
+	EventChatEnded   EventType = "chat.ended"   // the user closed the chat
 )
 
 // Event is the single source of truth. Meta is plaintext metadata (token

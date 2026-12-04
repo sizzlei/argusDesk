@@ -30,6 +30,7 @@ export type RoofStatus = {
   canStart: boolean;
   limit?: string;
   queued?: string[];
+  chatting?: string[]; // chats writing an answer now
 };
 
 /** Something waiting for me (internal/claude/human.Request). */
@@ -58,6 +59,23 @@ export type RoofSettings = {
   notifyAsk: boolean;
   animation: string;
   neon: string;
+};
+
+/** A registered MCP server (internal/claude/mcpreg.Server). */
+export type MCPTool = { name: string; description?: string; readOnly: boolean; destructive: boolean; risk: string };
+export type MCPServer = {
+  id: string;
+  name: string;
+  transport: 'stdio' | 'http';
+  command?: string;
+  args?: string[];
+  url?: string;
+  env?: Record<string, string>;
+  headers?: Record<string, string>;
+  secrets?: string[];
+  tools?: MCPTool[];
+  testedAt?: string;
+  lastError?: string;
 };
 
 // Phase 0 maps the HUD's "project" to a Run. Tasks arrive in Phase 1, so the

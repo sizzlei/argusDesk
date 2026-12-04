@@ -3,7 +3,7 @@
 // ArgusClaude's Role Studio.
 
 import type { Backend } from './backend';
-import type { RoofRole, RoofTemplate, ToolGroup, ToolMode } from './roofmodel';
+import type { MCPServer, RoofRole, RoofTemplate, ToolGroup, ToolMode } from './roofmodel';
 import { confirmAction, errText, fill, h } from './ui';
 
 const MODELS: [string, string][] = [
@@ -23,6 +23,7 @@ export async function openTeams(backend: Backend, changed: () => void = () => {}
   document.body.append(dlg);
   let templates: RoofTemplate[] = [];
   let groups: ToolGroup[] = [];
+  let servers: MCPServer[] = [];
   let draft: RoofTemplate | null = null;
   let fresh = false; // a copy not saved yet
   let roleId = '';
@@ -194,6 +195,24 @@ export async function openTeams(backend: Backend, changed: () => void = () => {}
                 }),
               ),
             ),
+            // the MCP servers of the antenna: not connected unless chosen here
+            ...servers.map((srv) =>
+              h(
+                'tr',
+                {},
+                h('td', {}, h('b', {}, srv.name), h('span', { class: 'quiet' }, ` · MCP ${srv.id}`)),
+                ...(['allow', 'gate', 'deny'] as ToolMode[]).map((m) => {
+                  const radio = h('input', { type: 'radio', name: `rt-mcp-${srv.id}`, 'aria-label': `${srv.name} ${MODE[m]}` }) as HTMLInputElement;
+                  radio.checked = (role.mcp?.[srv.id] ?? 'deny') === m;
+                  radio.addEventListener('change', () => {
+                    role.mcp = { ...(role.mcp ?? {}) };
+                    if (m === 'deny') delete role.mcp[srv.id];
+                    else role.mcp[srv.id] = m;
+                  });
+                  return h('td', {}, radio);
+                }),
+              ),
+            ),
           ),
         )
       : null;
@@ -228,7 +247,7 @@ export async function openTeams(backend: Backend, changed: () => void = () => {}
       role ? field('모델', model) : null,
       role ? h('h4', {}, '도구 권한') : null,
       perms,
-      role ? h('p', { class: 'quiet small' }, '파일 도구는 허용이어도 작업 폴더 밖은 항상 거부됩니다. "승인 필요"는 로봇 강아지가 내 승인을 기다립니다.') : null,
+      role ? h('p', { class: 'quiet small' }, `파일 도구는 허용이어도 작업 폴더 밖은 항상 거부됩니다. "승인 필요"는 로봇 강아지가 내 승인을 기다립니다.${servers.length ? ' MCP 서버는 허용이어도 위험도 높은 도구는 승인을 받습니다.' : ' MCP 서버는 안테나에서 등록하면 여기에 나옵니다.'}`) : null,
       role && t.roles.length > 1 ? h('button', { class: 'rt-remove', onclick: () => void removeRole(role) }, `${role.name} 역할 지우기`) : null,
     );
     fill(
@@ -256,7 +275,7 @@ export async function openTeams(backend: Backend, changed: () => void = () => {}
   draw();
   dlg.showModal();
   try {
-    [templates, groups] = await Promise.all([backend.roofTemplates(), backend.roofToolGroups()]);
+    [templates, groups, servers] = await Promise.all([backend.roofTemplates(), backend.roofToolGroups(), backend.roofMCPServers().catch(() => [])]);
     if (templates[0]) {
       draft = clone(templates[0]);
       roleId = draft.lead;

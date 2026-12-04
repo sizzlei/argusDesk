@@ -99,7 +99,7 @@ export class Scene {
   private hidden: ReadonlySet<string> = new Set(); // boxes the view filter hides
   bounds = { x: 0, y: 0, w: 1, h: 1 };
   roofTick: ((ms: number, T: number) => void) | null = null; // what moves on the roof garden, while it is shown
-  roof: RoofData = { sessions: [], hives: [], queued: [], done: [], ready: false, now: Date.now() }; // what the roof garden shows
+  roof: RoofData = { chats: [], hives: [], queued: [], done: [], ready: false, today: 0, now: Date.now() }; // what the roof garden shows
 
   /**
    * Lets go of the moving parts of the floor drawn before: they are about to

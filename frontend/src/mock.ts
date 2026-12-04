@@ -3,7 +3,7 @@
 
 import type { Backend } from './backend';
 import { roofMock } from './roofmock';
-import type { EditField, TicketFile, AppState, Away, Badge, BoardEvent, Box, Change, CreateForm, GameStats, Member, Note, PathStep, RoofSession, ServerFeed, Snapshot, Tally, TicketComment, Vacations, ZoneView } from './types';
+import type { EditField, TicketFile, AppState, Away, Badge, BoardEvent, Box, Change, CreateForm, GameStats, Member, Note, PathStep, ServerFeed, Snapshot, Tally, TicketComment, Vacations, ZoneView } from './types';
 
 // Made-up Argus notices, with times fixed when the page loads.
 const T0 = Math.floor(Date.now() / 3600000) * 3600000; // the same on a reload
@@ -678,6 +678,16 @@ export function mockBackend(): Backend {
     roofPending: () => roof.pending(),
     roofTemplates: () => roof.templates(),
     roofSettings: () => roof.settings(),
+    roofSaveSettings: (st) => roof.saveSettings(st),
+    roofClaudeVersion: async () => '2.1.334 (Claude Code)',
+    roofChatStart: (title, dir, model) => roof.chatStart(title, dir, model),
+    roofChatSend: (id, text) => roof.chatSend(id, text),
+    roofChatStop: (id) => roof.chatStop(id),
+    roofChatEnd: (id) => roof.chatEnd(id),
+    roofMCPServers: () => roof.mcpList(),
+    roofSaveMCPServer: (srv) => roof.mcpSave(srv),
+    roofDeleteMCPServer: (id) => roof.mcpDelete(id),
+    roofTestMCPServer: (id) => roof.mcpTest(id),
     roofSaveTemplate: (t) => roof.saveTemplate(t),
     roofDeleteTemplate: (id) => roof.deleteTemplate(id),
     roofToolGroups: () => roof.toolGroups(),
@@ -687,25 +697,6 @@ export function mockBackend(): Backend {
     roofAnswer: (ask, text) => roof.answer(ask, text),
     roofSend: (run, to, text) => roof.send(run, to, text),
     chooseFolder: async () => '/Users/me/work/order-api',
-    // the roof garden: Claude Code sessions in made-up folders, one of them busy in turn
-    roofSessions: async () => {
-      const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
-      const beat = Math.floor(Date.now() / 8000) % 3;
-      const one = (id: string, folder: string, state: RoofSession['state'], last: number, started: number, context: number, tool?: string, helpers = 0): RoofSession => ({ id, place: `-work-${folder}`, folder, state, tool, last: at(last), started: at(started), context, helpers });
-      return [
-        one('s1', 'order-api', beat === 2 ? 'tool' : 'think', 0.1, 80, 182_000, beat === 2 ? 'Edit' : undefined, 1),
-        one('s2', 'order-api', 'tool', 0.2, 35, 64_000, 'Bash'),
-        one('s3', 'billing-batch', 'tool', 0.3, 115, 96_000, 'Read'),
-        one('s4', 'schema-tools', 'wait', 2, 20, 41_000, 'AskUserQuestion'),
-        one('s5', 'notes', 'idle', 6, 200, 12_000),
-        one('s6', 'infra-scripts', 'think', 0.5, 12, 22_000),
-        one('s7', 'old-reports', 'idle', 190, 400, 30_000),
-        one('s8', 'docs-site', 'idle', 25, 60, 18_000),
-        one('s9', 'load-test', 'tool', 1, 40, 51_000, 'Bash'),
-        one('s10', 'etl-jobs', 'idle', 600, 700, 9_000),
-        one('s11', 'playground', 'idle', 900, 950, 4_000),
-      ];
-    },
     diagnostics: async () => 'ArgusDesk (프로토타입) · 가짜 데이터\n\n최근 기록\n11:00:01  시작\n11:00:02  Argus에서 Jira 토큰 받음\n11:00:03  Jira 로그인 성공\n11:00:04  Jira 읽기 성공: 상자 42개\n',
     saveAttachment: async (id) => {
       await pause();

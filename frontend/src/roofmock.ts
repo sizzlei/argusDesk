@@ -2,7 +2,7 @@
 // core's own format (internal/claude/feed.Item), so the roof is drawn through
 // the same model as in the app, and its buttons answer.
 
-import type { Item, PendingReq, RoofSettings, RoofTemplate, ToolGroup } from './roofmodel';
+import type { Item, MCPServer, PendingReq, RoofSettings, RoofTemplate, ToolGroup } from './roofmodel';
 
 type Member = { id: string; name: string; abbr: string };
 
@@ -82,6 +82,26 @@ export function roofMock() {
   start('r00', 'service-dev', '계정 요청 자동화 초안');
   push('r00', 'run.ended', 'core', { meta: { reason: 'canceled' } });
 
+  // 1:1 chats: one with a few answers, one waiting on an approval
+  const chatOpen = (id: string, title: string, dir: string) => push(id, 'chat.started', 'user', { text: title, meta: { dir: dir || `~/.argusdesk/roof/chats/${id}`, scratch: !dir, model: 'sonnet' } });
+  const turn = (id: string, q: string) => push(id, 'chat.turn', 'user', { meta: { state: 'start' }, text: q });
+  const reply = (id: string, a: string, n = 6000) => {
+    push(id, 'agent.output', `ag_${id}`, { role: 'gardener', text: a });
+    push(id, 'agent.tokens', `ag_${id}_${seq}`, { role: 'gardener', meta: { in: n * 0.7, out: n * 0.3 } });
+    push(id, 'chat.turn', 'system', { meta: { state: 'end', reason: 'done', session: 's1' } });
+  };
+  chatOpen('chat_1', '로그 정리 도움', '');
+  turn('chat_1', 'MySQL 슬로우 로그에서 같은 쿼리를 묶는 방법이 있을까?');
+  reply('chat_1', 'pt-query-digest를 쓰면 쿼리를 지문(fingerprint)으로 묶어 횟수와 총 시간을 보여 줍니다.\n\npt-query-digest slow.log > report.txt');
+  turn('chat_1', '결과에서 무엇부터 보면 돼?');
+  reply('chat_1', '맨 위 Profile 표에서 Response time 비율이 큰 순서로 보세요. 상위 3~5개가 대개 전체 시간의 대부분입니다.');
+  chatOpen('chat_2', '점검 스크립트 정리', '/Users/me/work/schema-tools');
+  turn('chat_2', 'check.sh의 반복되는 부분을 함수로 묶어 줘');
+  push('chat_2', 'tool.called', 'ag_chat_2', { role: 'gardener', meta: { tool: 'Read' } });
+  push('chat_2', 'agent.output', 'ag_chat_2', { role: 'gardener', text: '세 군데가 같은 접속 코드를 씁니다. connect 함수로 묶겠습니다.' });
+  push('chat_2', 'gate.requested', 'ag_chat_2', { role: 'gardener', subject: 'g2', meta: { tool: 'Edit', risk: 'medium' }, text: JSON.stringify({ file_path: 'check.sh', old_string: 'mysql -h "$HOST" -u "$USER"', new_string: 'connect' }) });
+  pending.set('g2', { id: 'g2', kind: 'gate', runId: 'chat_2', role: 'gardener', tool: 'Edit', risk: 'medium', at: new Date().toISOString() });
+
   // now and then something happens: a state changes, a message goes
   const busy = ['thinking', 'tool', 'thinking', 'waiting'];
   setInterval(() => {
@@ -97,6 +117,17 @@ export function roofMock() {
   }, 7000);
 
   let next = 4;
+  let chats = 2;
+  const busy2 = new Map<string, number>();
+  const finish = (id: string, text: string) => {
+    busy2.delete(id);
+    reply(id, text, 3000);
+  };
+  let settings: RoofSettings = { claudeBin: 'claude', defaultModel: 'sonnet', projectBudget: 800_000, dailyLimit: 5_000_000, gateWaitMinutes: 10, budgetAction: 'stop', maxProjects: 4, maxAgents: 16, notifyGate: true, notifyAsk: true, animation: 'rich', neon: 'off' };
+  const servers: MCPServer[] = [
+    { id: 'notes-db', name: '노트 DB', transport: 'stdio', command: 'npx', args: ['-y', 'sample-notes-mcp'], env: { NOTES_TOKEN: '${NOTES_TOKEN}' }, secrets: ['NOTES_TOKEN'], tools: [{ name: 'search', readOnly: true, destructive: false, risk: 'read' }, { name: 'append', readOnly: false, destructive: false, risk: 'medium' }], testedAt: new Date(Date.now() - 3 * 3600_000).toISOString() },
+    { id: 'wiki', name: '사내 위키(예시)', transport: 'http', url: 'https://wiki.example.com/mcp', headers: { Authorization: 'Bearer ${WIKI_TOKEN}' }, secrets: ['WIKI_TOKEN'], lastError: '연결하지 못했습니다: 401' },
+  ];
   return {
     history: async () => items.slice(),
     on: (cb: (it: Item) => void) => void listeners.push(cb),
@@ -118,7 +149,61 @@ export function roofMock() {
       if (base) TEMPLATES[i] = { ...base, members: base.roles.map((r) => ({ id: r.id, name: r.name, abbr: r.abbr })) } as (typeof TEMPLATES)[number];
       else TEMPLATES.splice(i, 1);
     },
-    settings: async (): Promise<RoofSettings> => ({ claudeBin: 'claude', defaultModel: 'sonnet', projectBudget: 800_000, dailyLimit: 5_000_000, gateWaitMinutes: 10, budgetAction: 'stop', maxProjects: 4, maxAgents: 16, notifyGate: true, notifyAsk: true, animation: 'rich', neon: 'off' }),
+    settings: async (): Promise<RoofSettings> => ({ ...settings }),
+    saveSettings: async (st: RoofSettings) => {
+      if (st.maxAgents < 1 || st.maxProjects < 1) throw new Error('동시 실행 한도는 1 이상이어야 합니다');
+      settings = { ...st };
+      return { ...settings };
+    },
+    chatStart: async (title: string, dir: string, model: string) => {
+      const id = `chat_${++chats}`;
+      push(id, 'chat.started', 'user', { text: title || '새 대화', meta: { dir: dir || `~/.argusdesk/roof/chats/${id}`, scratch: !dir, model: model || settings.defaultModel } });
+      return id;
+    },
+    chatSend: async (id: string, text: string) => {
+      if (busy2.has(id)) throw new Error('답을 쓰는 중입니다. 끝난 뒤에 보내세요');
+      turn(id, text);
+      busy2.set(id, 1);
+      setTimeout(() => busy2.has(id) && push(id, 'tool.called', `ag_${id}`, { role: 'gardener', meta: { tool: 'Read' } }), 1200);
+      if (/만들|고쳐|써 줘|저장/.test(text)) {
+        setTimeout(() => {
+          if (!busy2.has(id)) return;
+          const g = `g${++seq}`;
+          push(id, 'gate.requested', `ag_${id}`, { role: 'gardener', subject: g, meta: { tool: 'Write', risk: 'medium' }, text: JSON.stringify({ file_path: 'notes.md', content: '# 메모\n\n- 오늘 할 일 정리\n' }) });
+          pending.set(g, { id: g, kind: 'gate', runId: id, role: 'gardener', tool: 'Write', risk: 'medium', at: new Date().toISOString() });
+        }, 2400);
+      } else setTimeout(() => busy2.has(id) && finish(id, `"${text.slice(0, 20)}"에 대한 예시 답입니다. 프로토타입이라 실제 Claude는 부르지 않습니다.`), 3200);
+    },
+    chatStop: async (id: string) => {
+      if (!busy2.has(id)) throw new Error('답을 쓰는 중이 아닙니다');
+      busy2.delete(id);
+      for (const [k, p] of pending) if (p.runId === id) pending.delete(k);
+      push(id, 'chat.turn', 'system', { meta: { state: 'end', reason: 'canceled' } });
+    },
+    chatEnd: async (id: string) => {
+      busy2.delete(id);
+      push(id, 'chat.ended', 'user');
+    },
+    mcpList: async () => JSON.parse(JSON.stringify(servers)) as MCPServer[],
+    mcpSave: async (srv: MCPServer) => {
+      if (!/^[a-z][a-z0-9-]{1,30}$/.test(srv.id)) throw new Error(`서버 ID "${srv.id}"는 영문 소문자로 시작하는 2~31자(영문 소문자·숫자·-)여야 합니다`);
+      if (!srv.name.trim()) throw new Error('이름을 적어 주세요');
+      const i = servers.findIndex((x) => x.id === srv.id);
+      const next = { ...srv, tools: i >= 0 ? servers[i].tools : [], testedAt: i >= 0 ? servers[i].testedAt : undefined };
+      if (i >= 0) servers[i] = next;
+      else servers.push(next);
+      return next;
+    },
+    mcpDelete: async (id: string) => void servers.splice(servers.findIndex((x) => x.id === id), 1),
+    mcpTest: async (id: string) => {
+      const x = servers.find((s) => s.id === id);
+      if (!x) throw new Error('등록되지 않은 서버입니다');
+      await new Promise((r) => setTimeout(r, 600));
+      x.tools = [{ name: 'lookup', readOnly: true, destructive: false, risk: 'read' }, { name: 'update', readOnly: false, destructive: true, risk: 'high' }];
+      x.testedAt = new Date().toISOString();
+      x.lastError = undefined;
+      return { ...x };
+    },
     start: async (template: string, goal: string) => {
       const id = `r${++next}`;
       const t = start(id, template, goal);
@@ -131,6 +216,11 @@ export function roofMock() {
       if (!p) throw new Error('이미 처리됐거나 기다리는 요청이 아닙니다');
       pending.delete(gate);
       push(p.runId, 'gate.decided', 'user', { role: p.role, subject: gate, meta: { decision: approve ? 'approved' : 'denied', by: 'human' }, text: note });
+      if (p.runId.startsWith('chat_')) {
+        busy2.set(p.runId, 1);
+        setTimeout(() => finish(p.runId, approve ? '파일을 고쳤습니다.' : '고치지 않았습니다. 다른 방법을 알려 주시면 그렇게 하겠습니다.'), 1500);
+        return;
+      }
       push(p.runId, 'agent.state', 'core', { role: p.role, meta: { to: approve ? 'tool' : 'thinking' } });
     },
     answer: async (ask: string, text: string) => {

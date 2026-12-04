@@ -5907,3 +5907,166 @@ dialog.confirm.roof-teams p.small {
 .roof-new .small {
   font-size: 11.5px;
 }
+
+/* the roof garden's 1:1 chat window */
+dialog.confirm.roof-chat {
+  position: fixed;
+  width: min(640px, calc(100vw - 32px));
+  max-height: 88vh;
+}
+dialog.confirm.roof-chat[open] {
+  display: flex;
+  flex-direction: column;
+}
+.roof-chat .close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+.roof-chat h3 {
+  margin-right: 28px;
+}
+.roof-chat > p.quiet {
+  margin: 0 0 8px;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rc-log {
+  flex: 1 1 auto;
+  min-height: 180px;
+  max-height: 48vh;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rc-line {
+  display: flex;
+  flex-direction: column;
+  max-width: 86%;
+  font-size: 13px;
+}
+.rc-line .rc-text {
+  padding: 7px 10px;
+  border-radius: 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+.rc-line .rc-at {
+  font-size: 11px;
+  color: var(--quiet);
+  margin: 0 4px 2px;
+}
+.rc-line.me {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+.rc-line.me .rc-text {
+  background: #e3ebfb;
+}
+.rc-line.bot .rc-text {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.rc-line.tool,
+.rc-line.note {
+  align-self: center;
+  max-width: 100%;
+  font-size: 11.5px;
+  color: var(--quiet);
+}
+.rc-line.tool .rc-text,
+.rc-line.note .rc-text {
+  padding: 0;
+}
+.rc-line.tool .rc-text::before {
+  content: '도구 · ';
+}
+.rc-empty {
+  margin: auto;
+}
+.rc-state {
+  min-height: 1.2em;
+  margin: 6px 0 4px;
+  font-size: 12px;
+}
+.roof-chat textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+}
+.roof-chat .roof-gate {
+  margin-top: 8px;
+}
+.roof-chat .roof-pre {
+  max-height: 24vh;
+}
+.roof-chat .buttons .rt-left-btn {
+  margin-right: auto;
+}
+.roof-list button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+/* the tool shed: roof settings */
+.roof-settings h4 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+}
+.roof-settings .rs-row {
+  display: grid;
+  grid-template-columns: 96px 120px 1fr;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.roof-settings .rs-row label {
+  margin: 0;
+}
+.roof-settings .rs-row .quiet {
+  font-size: 12px;
+}
+.roof-settings .rs-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 400;
+  color: var(--ink);
+}
+.roof-settings .rn-row input {
+  flex: 1;
+}
+
+/* the antenna: MCP servers */
+.roof-mcp .rm-secret {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.roof-mcp .rt-field textarea.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+.roof-mcp .buttons .rt-left-btn {
+  margin-right: auto;
+}
+.roof-chat textarea {
+  font: inherit;
+}

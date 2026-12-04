@@ -51,6 +51,7 @@ type Member struct {
 	Policy          *gate.Policy                    // nil = Team.Policy
 	MCPServers      map[string]claudecode.MCPServer // besides argus-comm; secrets as ${VAR}
 	Env             []string                        // KEY=VALUE for those ${VAR}s
+	Resume          string                          // Claude Code session to continue
 }
 
 // Team is one Run.
@@ -74,6 +75,11 @@ type Team struct {
 	BaseEnv           []string                    // nil = os.Environ()
 	Tee               func(role string) io.Writer // raw stream per member (debug)
 	PollInterval      time.Duration               // read_inbox wait polling
+
+	// Chat marks one turn of a 1:1 chat: the turn is recorded as
+	// chat.turn start/end instead of run.started/run.ended, so the chat is
+	// never shown as a project, and the end carries the session id.
+	Chat bool
 }
 
 // Result of a Run.
@@ -165,6 +171,9 @@ func (t *Team) Run(ctx context.Context) (Result, error) {
 		"roles": strings.Join(roles, ","), "dir": dir, "model": t.Model,
 		"lead": lead, "template": t.Template, "members": members,
 	})
+	if t.Chat {
+		started = domain.NewEvent(domain.EventChatTurn, t.RunID, "user", "", map[string]any{"state": "start", "model": t.Model})
+	}
 	if t.Title != "" {
 		started.Payload = []byte(t.Title)
 	}
@@ -196,10 +205,11 @@ func (t *Team) Run(ctx context.Context) (Result, error) {
 			Spec: claudecode.Spec{
 				Bin: t.ClaudeBin, Prompt: m.Prompt, RolePrompt: m.RolePrompt, Model: firstNonEmpty(m.Model, t.Model),
 				MCPConfigPath:   cfgPath,
-				AllowedTools:    append(append([]string(nil), CommTools...), m.AllowedTools...),
-				DisallowedTools: m.DisallowedTools,
+				AllowedTools:    allowed(t.Chat, m.AllowedTools),
+				DisallowedTools: disallowed(t.Chat, m.DisallowedTools),
 				WorkDir:         dir,
 				Env:             append([]string{"ARGUS_COMM_TOKEN=" + token}, m.Env...),
+				Resume:          m.Resume,
 			},
 		}
 		if t.Tee != nil {
@@ -240,8 +250,35 @@ func (t *Team) Run(ctx context.Context) (Result, error) {
 			}
 		}
 	}
-	_ = t.publish(pubCtx, domain.EventRunEnded, map[string]any{"reason": reason, "ms": res.Ended.Sub(res.Started).Milliseconds()})
+	meta := map[string]any{"reason": reason, "ms": res.Ended.Sub(res.Started).Milliseconds()}
+	if t.Chat {
+		meta["state"] = "end"
+		for _, r := range res.Agents {
+			if r.SessionID != "" {
+				meta["session"] = r.SessionID
+			}
+		}
+		_ = t.publish(pubCtx, domain.EventChatTurn, meta)
+		return res, nil
+	}
+	_ = t.publish(pubCtx, domain.EventRunEnded, meta)
 	return res, nil
+}
+
+// allowed pre-approves the Comm tools for team members. A chat has no
+// teammates, so it gets none of them (they are refused instead).
+func allowed(chat bool, own []string) []string {
+	if chat {
+		return append([]string(nil), own...)
+	}
+	return append(append([]string(nil), CommTools...), own...)
+}
+
+func disallowed(chat bool, own []string) []string {
+	if chat {
+		return append(append([]string(nil), CommTools...), own...)
+	}
+	return own
 }
 
 func (t *Team) publish(ctx context.Context, typ domain.EventType, meta map[string]any) error {

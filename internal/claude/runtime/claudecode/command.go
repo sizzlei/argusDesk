@@ -23,6 +23,10 @@
 //	--append-system-prompt <s>   role instructions
 //	--model <m>
 //	--allowedTools / --disallowedTools  comma or space separated
+//	-r / --resume <session-id>   continue a session (roof 1:1 chat: one
+//	                             process per turn). NOT yet checked against
+//	                             `claude --help` here: confirm the flag and
+//	                             that it combines with -p before release.
 //
 // Also available, not used yet: -w/--worktree (git worktree per session),
 // --add-dir, --permission-mode.
@@ -56,6 +60,7 @@ type Spec struct {
 	DisallowedTools []string
 	WorkDir         string   // inside the project's output folder (workspace.Guard)
 	Env             []string // extra KEY=VALUE, e.g. ARGUS_COMM_TOKEN
+	Resume          string   // session id to continue ("" = new session)
 }
 
 // Args builds the argument list. It never includes secrets: tokens travel
@@ -74,6 +79,9 @@ func (s Spec) Args() ([]string, error) {
 		"--mcp-config", s.MCPConfigPath,
 		"--strict-mcp-config",
 		"--permission-prompt-tool", PermissionTool,
+	}
+	if s.Resume != "" {
+		args = append(args, "--resume", s.Resume)
 	}
 	if s.RolePrompt != "" {
 		args = append(args, "--append-system-prompt", s.RolePrompt)

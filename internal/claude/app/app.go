@@ -37,12 +37,13 @@ type Status struct {
 	Error     string   `json:"error,omitempty"`
 	DBPath    string   `json:"dbPath"`
 	ClaudeBin string   `json:"claudeBin"`
-	Running   bool     `json:"running"`          // any run going
-	RunIDs    []string `json:"runIds,omitempty"` // runs going, oldest first
-	Agents    int      `json:"agents"`           // agents of running runs
-	CanStart  bool     `json:"canStart"`         // under both limits
-	Limit     string   `json:"limit,omitempty"`  // why not, when CanStart is false
-	Queued    []string `json:"queued,omitempty"` // waiting runs, next first
+	Running   bool     `json:"running"`            // any run going
+	RunIDs    []string `json:"runIds,omitempty"`   // runs going, oldest first
+	Agents    int      `json:"agents"`             // agents of running runs
+	CanStart  bool     `json:"canStart"`           // under both limits
+	Limit     string   `json:"limit,omitempty"`    // why not, when CanStart is false
+	Queued    []string `json:"queued,omitempty"`   // waiting runs, next first
+	Chatting  []string `json:"chatting,omitempty"` // chats writing an answer now
 }
 
 // queuedRun is a project waiting for a free slot. Everything is prepared
@@ -81,9 +82,10 @@ type Controller struct {
 	KeySource KeySource
 
 	mu      sync.Mutex
-	runs    map[string]*runState // running projects
-	queue   []*queuedRun         // waiting projects, FIFO
-	closing bool                 // StopAll in progress: start nothing new
+	runs    map[string]*runState  // running projects
+	chats   map[string]*chatState // open 1:1 chats (chat.go)
+	queue   []*queuedRun          // waiting projects, FIFO
+	closing bool                  // StopAll in progress: start nothing new
 
 	settings   Settings
 	lastBackup string
@@ -99,7 +101,7 @@ func Open(cfg config.Config, master crypto.Key, emit func(feed.Item)) (*Controll
 		return nil, err
 	}
 	bus := event.New(st)
-	c := &Controller{cfg: cfg, store: st, bus: bus, feed: &feed.Feed{Store: st, Bus: bus}, lib: &roles.Library{Store: st}, Notifier: notify.System(), runs: map[string]*runState{}, bud: newBudgets()}
+	c := &Controller{cfg: cfg, store: st, bus: bus, feed: &feed.Feed{Store: st, Bus: bus}, lib: &roles.Library{Store: st}, Notifier: notify.System(), runs: map[string]*runState{}, chats: map[string]*chatState{}, bud: newBudgets()}
 	c.mcp = &mcpreg.Registry{Store: st, Keychain: keychain.System()}
 	c.broker = &human.Broker{
 		Timeout:   time.Duration(cfg.GateReminderMinutes) * time.Minute,
@@ -110,6 +112,10 @@ func Open(cfg config.Config, master crypto.Key, emit func(feed.Item)) (*Controll
 		return nil, err
 	}
 	if err := c.closeOrphans(context.Background()); err != nil {
+		st.Close()
+		return nil, err
+	}
+	if err := c.loadChats(context.Background()); err != nil {
 		st.Close()
 		return nil, err
 	}
@@ -141,6 +147,15 @@ func (c *Controller) closeOrphans(ctx context.Context) error {
 			open[it.RunID] = it.Type
 		case string(domain.EventRunEnded):
 			open[it.RunID] = ""
+		case string(domain.EventChatTurn):
+			if it.Meta["state"] == "start" {
+				if _, ok := open[it.RunID]; !ok {
+					order = append(order, it.RunID)
+				}
+				open[it.RunID] = it.Type
+			} else {
+				open[it.RunID] = ""
+			}
 		}
 	}
 	for _, id := range order {
@@ -150,6 +165,13 @@ func (c *Controller) closeOrphans(ctx context.Context) error {
 			continue
 		case string(domain.EventRunQueued):
 			why = "앱이 종료되어 대기가 취소되었습니다"
+		case string(domain.EventChatTurn):
+			e := domain.NewEvent(domain.EventChatTurn, id, "system", "", map[string]any{"state": "end", "reason": "canceled"})
+			e.Payload = []byte("앱이 종료되어 답이 중단되었습니다")
+			if _, err := c.bus.Publish(ctx, e); err != nil {
+				return err
+			}
+			continue
 		}
 		e := domain.NewEvent(domain.EventRunEnded, id, "system", "", map[string]any{"reason": "canceled"})
 		e.Payload = []byte(why)
@@ -177,6 +199,10 @@ func (c *Controller) Status() Status {
 	for _, q := range c.queue {
 		st.Queued = append(st.Queued, q.id)
 	}
+	for _, t := range c.chatTurnsLocked() {
+		st.Chatting = append(st.Chatting, t.id)
+	}
+	slices.Sort(st.Chatting)
 	st.Limit = c.limitLocked(0)
 	if st.Limit == "" && len(c.queue) > 0 {
 		st.Limit = fmt.Sprintf("대기 중인 프로젝트 %d개가 먼저 시작합니다", len(c.queue))
@@ -482,6 +508,7 @@ func (c *Controller) StopAll() {
 	for _, r := range c.runs {
 		list = append(list, r)
 	}
+	list = append(list, c.chatTurnsLocked()...)
 	c.mu.Unlock()
 	for _, q := range waiting {
 		c.endQueued(q.id, "앱을 종료해 대기를 취소했습니다")

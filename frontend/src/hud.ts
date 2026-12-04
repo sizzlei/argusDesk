@@ -165,7 +165,7 @@ export function renderHud(state: AppState, snap: Snapshot | null, space: number,
           { class: space === -2 ? 'on roof' : 'roof', 'aria-pressed': String(space === -2), 'aria-label': '옥상 정원', 'data-tip': '옥상 정원 · 내 Claude 작업', onclick: () => hooks.setSpace(-2) },
           h('b', {}, 'R'),
           h('span', { class: 'count' }, hooks.roof.waiting ? String(hooks.roof.waiting) : '옥상'),
-          hooks.roof.waiting ? h('span', { class: 'old-dot', title: 'Claude가 기다리는 세션 있음' }) : null,
+          hooks.roof.waiting ? h('span', { class: 'old-dot', title: '내 승인이나 답을 기다리는 일 있음' }) : null,
         )
       : null,
     ...(snap?.spaces ?? [])

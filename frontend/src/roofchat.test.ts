@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { chatsOf, isChat } from './roofchat';
+import type { Item } from './roofmodel';
+
+let seq = 0;
+const it_ = (runId: string, type: string, extra: Partial<Item> = {}): Item => ({ seq: ++seq, id: `e${seq}`, runId, type, actor: 'x', at: new Date(2026, 11, 4, 10, seq).toISOString(), ...extra });
+
+describe('chatsOf', () => {
+  it('builds a transcript, turns and tokens; projects are left out', () => {
+    const items = [
+      it_('run_1', 'run.started', { text: '프로젝트' }),
+      it_('chat_a', 'chat.started', { text: '새 대화', meta: { dir: '/tmp/chat_a', scratch: true, model: 'sonnet' } }),
+      it_('chat_a', 'chat.turn', { meta: { state: 'start' }, text: '안녕\n두 줄' }),
+      it_('chat_a', 'tool.called', { actor: 'ag1', meta: { tool: 'Read' } }),
+      it_('chat_a', 'tool.called', { actor: 'ag1', meta: { tool: 'Grep' } }),
+      it_('chat_a', 'agent.output', { actor: 'ag1', text: '반갑습니다' }),
+      it_('chat_a', 'agent.output', { actor: 'ag1', subject: 'result', meta: { final: true }, text: '반갑습니다' }),
+      it_('chat_a', 'agent.tokens', { actor: 'ag1', meta: { in: 100, out: 50, live: true } }),
+      it_('chat_a', 'agent.tokens', { actor: 'ag1', meta: { in: 300, out: 100 } }),
+      it_('chat_a', 'chat.turn', { meta: { state: 'end', reason: 'done', session: 's' } }),
+      it_('chat_a', 'chat.turn', { meta: { state: 'start' }, text: '파일 써 줘' }),
+      it_('chat_a', 'agent.tokens', { actor: 'ag2', meta: { in: 1000 } }),
+      it_('chat_a', 'gate.requested', { actor: 'ag2', subject: 'g1', meta: { tool: 'Write' }, text: JSON.stringify({ file_path: 'a.md', content: 'x' }) }),
+    ];
+    const [c] = chatsOf(items, [{ id: 'g1', kind: 'gate', runId: 'chat_a', role: 'gardener', at: '' }]);
+    expect(c.title).toBe('안녕');
+    expect(c.lines.map((l) => [l.who, l.text])).toEqual([
+      ['me', '안녕\n두 줄'],
+      ['tool', 'Read · Grep'],
+      ['bot', '반갑습니다'],
+      ['me', '파일 써 줘'],
+    ]);
+    expect(c.busy).toBe(true);
+    expect(c.state).toBe('wait');
+    expect(c.gate?.label).toBe('a.md');
+    expect(c.tokens).toBe(1400);
+    // an approval the core no longer waits on is not shown
+    expect(chatsOf(items, [])[0].gate).toBeUndefined();
+  });
+
+  it('drops closed chats and notes a stopped turn', () => {
+    const items = [
+      it_('chat_b', 'chat.started', { text: '이름', meta: { dir: '/w', scratch: false } }),
+      it_('chat_b', 'chat.turn', { meta: { state: 'start' }, text: 'q' }),
+      it_('chat_b', 'chat.turn', { meta: { state: 'end', reason: 'canceled' } }),
+      it_('chat_c', 'chat.started', { text: '닫힘' }),
+      it_('chat_c', 'chat.ended'),
+    ];
+    const out = chatsOf(items, []);
+    expect(out.map((c) => c.id)).toEqual(['chat_b']);
+    expect(out[0].title).toBe('이름');
+    expect(out[0].busy).toBe(false);
+    expect(out[0].lines.at(-1)).toMatchObject({ who: 'note', text: '답을 멈췄습니다' });
+    expect(isChat('chat_b') && !isChat('run_1')).toBe(true);
+  });
+});

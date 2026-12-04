@@ -4,8 +4,8 @@
 // In mock mode (npm run dev:mock) the same interface is served by mock.ts
 // with made-up data, so the screen runs in a plain browser.
 
-import type { Item, PendingReq, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
-import type { AppState, BoardError, BoardEvent, CreateForm, GameStats, Presence, Release, RoofSession, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
+import type { Item, MCPServer, PendingReq, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
+import type { AppState, BoardError, BoardEvent, CreateForm, GameStats, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
 
 export interface Backend {
   mock: boolean;
@@ -58,8 +58,6 @@ export interface Backend {
   findAssignable(key: string, query: string): Promise<{ id: string; name: string }[]>;
   /** Where the app stands and what it did lately, as text. */
   diagnostics(): Promise<string>;
-  /** Claude Code sessions on this computer that worked within the last day (the roof garden). */
-  roofSessions(): Promise<RoofSession[]>;
   // the roof garden's multi-agent projects (opened only when the roof is on)
   roofOpen(): Promise<RoofStatus>;
   roofClose(): Promise<void>;
@@ -71,6 +69,19 @@ export interface Backend {
   roofDeleteTemplate(id: string): Promise<void>;
   roofToolGroups(): Promise<ToolGroup[]>;
   roofSettings(): Promise<RoofSettings>;
+  roofSaveSettings(s: RoofSettings): Promise<RoofSettings>;
+  /** claude --version of bin ("" = the saved path). */
+  roofClaudeVersion(bin: string): Promise<string>;
+  // 1:1 chats: dir "" = the chat's own empty folder
+  roofChatStart(title: string, dir: string, model: string): Promise<string>;
+  roofChatSend(id: string, text: string): Promise<void>;
+  roofChatStop(id: string): Promise<void>;
+  roofChatEnd(id: string): Promise<void>;
+  // MCP servers (the antenna); secrets: new values by name, "" keeps the saved one
+  roofMCPServers(): Promise<MCPServer[]>;
+  roofSaveMCPServer(s: MCPServer, secrets: Record<string, string>): Promise<MCPServer>;
+  roofDeleteMCPServer(id: string): Promise<void>;
+  roofTestMCPServer(id: string): Promise<MCPServer>;
   roofStart(template: string, goal: string, model: string, dir: string): Promise<string>;
   roofStop(run: string): Promise<void>;
   roofDecide(gate: string, approve: boolean, note: string): Promise<void>;
@@ -155,7 +166,6 @@ async function real(): Promise<Backend> {
     teamPeople: () => call('TeamPeople'),
     findAssignable: (key, query) => call('FindAssignable', key, query),
     diagnostics: () => call('Diagnostics'),
-    roofSessions: () => call('RoofSessions'),
     roofOpen: () => call('RoofOpen'),
     roofClose: () => call('RoofClose'),
     roofHistory: (limit) => call<Item[] | null>('RoofHistory', limit).then((r) => r ?? []),
@@ -163,6 +173,16 @@ async function real(): Promise<Backend> {
     roofPending: () => call<PendingReq[] | null>('RoofPending').then((r) => r ?? []),
     roofTemplates: () => call<RoofTemplate[] | null>('RoofTemplates').then((r) => r ?? []),
     roofSettings: () => call('RoofSettings'),
+    roofSaveSettings: (st) => call('RoofSaveSettings', st),
+    roofClaudeVersion: (bin) => call('RoofClaudeVersion', bin),
+    roofChatStart: (title, dir, model) => call('RoofChatStart', title, dir, model),
+    roofChatSend: (id, text) => call('RoofChatSend', id, text),
+    roofChatStop: (id) => call('RoofChatStop', id),
+    roofChatEnd: (id) => call('RoofChatEnd', id),
+    roofMCPServers: () => call<MCPServer[] | null>('RoofMCPServers').then((r) => r ?? []),
+    roofSaveMCPServer: (srv, secrets) => call('RoofSaveMCPServer', srv, secrets),
+    roofDeleteMCPServer: (id) => call('RoofDeleteMCPServer', id),
+    roofTestMCPServer: (id) => call('RoofTestMCPServer', id),
     roofSaveTemplate: (t) => call('RoofSaveTemplate', t),
     roofDeleteTemplate: (id) => call('RoofDeleteTemplate', id),
     roofToolGroups: () => call<ToolGroup[] | null>('RoofToolGroups').then((r) => r ?? []),

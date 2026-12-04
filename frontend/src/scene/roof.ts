@@ -1,16 +1,15 @@
-// The roof garden: my own Claude work, seen from above. Each Claude Code
-// session on this computer is a planter with a gardener; each multi-agent
-// project is a beehive whose robot bees are its agents, with a robot dog at
-// the door for the approvals. Only I see it, and only once it is turned on.
-// The sessions are real; the projects are made-up until ArgusClaude moves in.
+// The roof garden: my own Claude work, seen from above. Each 1:1 chat is a
+// planter with a gardener; each multi-agent project is a beehive whose robot
+// bees are its agents, with a robot dog at the door for the approvals. The
+// garden's tools stand about the roof: the team board, the tool shed (the
+// settings) and the antenna (MCP servers). Only I see it, and only once it
+// is turned on.
 
 import { Container, Graphics, type FederatedPointerEvent } from 'pixi.js';
 import type { Scene } from '../scene';
 import type { Look } from '../avatars';
-import type { RoofSession } from '../types';
-import { FRESH, bedsOf, type Bed } from './beds';
 import { type BeeState, type HiveView, type RunView, clock, kTok, nowLine } from '../roofmodel';
-export { waitingSessions } from './beds';
+import { type ChatView, folderName } from '../roofchat';
 import { grid, ROW_GAP, PAD, STOREY, iso } from './grid';
 import { INK, TAGS, shade, tint } from './palette';
 import { label, block, shadow, floorPoly, tree, hedge, person } from './props';
@@ -19,16 +18,17 @@ import { h } from '../ui';
 
 // ---- what the roof shows ------------------------------------------------------
 
-export type SessionState = RoofSession['state'];
+export type GardenerState = ChatView['state'];
 
-/** What the roof shows: my sessions, and my multi-agent projects. */
+/** What the roof shows: my chats, and my multi-agent projects. */
 export interface RoofData {
-  sessions: RoofSession[];
+  chats: ChatView[]; // open, oldest first
   hives: HiveView[]; // running projects
   queued: RunView[]; // waiting for a free slot
   done: RunView[]; // finished, newest first
   ready: boolean; // the multi-agent part is open
   problem?: string; // why it is not
+  today: number; // tokens used today
   now: number;
 }
 
@@ -39,9 +39,14 @@ export const roofActions = {
   answer: (_ask: string, _text: string): Promise<void> => Promise.resolve(),
   stop: (_run: string): Promise<void> => Promise.resolve(),
   send: (_run: string, _to: string, _text: string): Promise<void> => Promise.resolve(),
+  newChat: () => {},
+  chat: (_id: string) => {},
+  teams: () => {},
+  settings: () => {},
+  mcp: () => {},
 };
 
-const SESSION_TEXT: Record<SessionState, string> = { think: '생각 중', tool: '도구 실행', wait: '입력 대기', idle: '쉬는 중' };
+const CHAT_TEXT: Record<GardenerState, string> = { think: '답 쓰는 중', tool: '작업 중', wait: '승인 대기', idle: '' };
 const BEE_TEXT: Record<BeeState, string> = { think: '생각 중', tool: '작업 중', wait: '기다림', idle: '쉬는 중' };
 const TASK_TEXT: Record<HiveView['tasks'][number]['state'], string> = { planned: '계획', running: '진행', done: '완료', blocked: '막힘' };
 
@@ -66,28 +71,14 @@ function open(e: FederatedPointerEvent, ...body: (HTMLElement | null)[]) {
 }
 
 const ago = (ms: number) => (ms < 60_000 ? '방금' : ms < 3600_000 ? `${Math.round(ms / 60_000)}분 전` : ms < 86400_000 ? `${Math.round(ms / 3600_000)}시간 전` : `${Math.round(ms / 86400_000)}일 전`);
-const clockOf = (iso: string) => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
-const kTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
-function bedCard(e: FederatedPointerEvent, bed: Bed, now: number) {
+/** The chats beyond the planters, from the seedling shelf. */
+function shelfCard(e: FederatedPointerEvent, chats: ChatView[], now: number) {
   open(
     e,
-    h('h3', {}, bed.folder),
-    h('p', { class: 'quiet' }, `Claude Code 세션 ${bed.sessions.length}개 · 읽기 전용`),
-    h(
-      'ul',
-      { class: 'roof-list' },
-      ...bed.sessions.map((x) => {
-        const fresh = now - Date.parse(x.last) < FRESH;
-        return h(
-          'li',
-          {},
-          h('b', {}, fresh ? SESSION_TEXT[x.state] + (x.tool && x.state !== 'wait' ? ` · ${x.tool}` : '') : '멈춤'),
-          h('span', { class: 'quiet' }, `${clockOf(x.started)} 시작 · ${ago(now - Date.parse(x.last))} · 컨텍스트 ${kTokens(x.context)}${x.helpers ? ' · 하위 에이전트' : ''}`),
-        );
-      }),
-    ),
-    h('p', { class: 'quiet' }, '대화 내용은 보여 주지 않습니다. 세션은 터미널에서 이어 갑니다.'),
+    h('h3', {}, '모종 선반'),
+    h('p', { class: 'quiet' }, `화분에 다 놓지 못한 대화 ${chats.length}개`),
+    h('ul', { class: 'roof-list' }, ...chats.map((c) => h('li', {}, h('button', { class: 'link', onclick: () => (shut(), roofActions.chat(c.id)) }, c.title), h('span', { class: 'quiet' }, `${folderName(c)} · ${ago(now - Date.parse(c.lastAt))}`)))),
   );
 }
 
@@ -240,66 +231,72 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
     block(g, 21.7, 0.3, 2.6, 2.4, 4, 0xf0a54a, 62); // the top frame
     block(g, 22.3, 0.9, 0.9, 0.9, 24, 0xd9a866, 6); // a ticket box on its way up
   });
+  // the garden's tools: the antenna (MCP servers) and the tool shed (settings) at the back
+  const mast = add(16.0, 1.0, (g) => antenna(g, 15.8, 0.8), () => roofActions.mcp());
+  mast.hitArea = mast.getLocalBounds().rectangle; // thin lines: the whole mast answers a click
+  s.tag('안테나 · MCP 서버', 16.1, 1.1, 92, data.ready);
+  add(18.6, 1.2, (g) => toolShed(g, 17.6, 0.4), () => roofActions.settings());
+  s.tag('공구 창고 · 설정', 18.6, 1.4, 50, data.ready);
   s.tag('계단', 1.6, 2.6, 66, false);
   s.tag('화물 리프트 · 티켓 맡기기', 23, 2.8, 78, false);
-  s.tag('태양광 · 오늘 토큰 1.2M', 8.6, 1.4, 40, false);
+  s.tag(`태양광 · 오늘 ${kTok(data.today)} 토큰`, 8.6, 1.4, 40, false);
 
-  // the left: one planter for each folder Claude Code works in
-  s.tag('내 Claude Code 세션', 3.0, 13.5, 2, true);
-  const { beds, shelved } = bedsOf(data.sessions, data.now);
-  if (!beds.length) s.tag('지난 하루 동안 Claude Code 세션이 없습니다', 4.9, 8.2, 20, false);
-  beds.forEach((bed, i) => {
-    const gx = 0.6 + (i % 2) * 4.7;
-    const gy = 4.0 + Math.floor(i / 2) * 3.1;
-    const tap = (e: FederatedPointerEvent) => bedCard(e, bed, data.now);
-    const working = bed.sessions.filter((x) => data.now - Date.parse(x.last) < FRESH);
-    add(gx + 1.6, gy + 0.7, (g) => planter(g, gx, gy, !working.length), tap);
-    // the folder's name on a sign above the bed; a bed nobody tends now says since when
-    const name = bed.folder + (bed.sessions.length > 1 ? ` · ${bed.sessions.length}` : '') + (working.length ? '' : ` · ${ago(data.now - Date.parse(bed.sessions[0].last))}`);
+  // the left: one planter for each 1:1 chat, a gardener at work while it answers
+  s.tag('1:1 대화', 3.0, 13.5, 2, true);
+  const beds = data.chats.slice(-BEDS); // the newest ones; the rest wait on the shelf
+  const shelved = data.chats.slice(0, Math.max(0, data.chats.length - BEDS));
+  const bedAt = (i: number) => ({ gx: 0.6 + (i % 2) * 4.7, gy: 4.0 + Math.floor(i / 2) * 3.1 });
+  beds.forEach((c, i) => {
+    const { gx, gy } = bedAt(i);
+    const tap = () => roofActions.chat(c.id);
+    const quiet = !c.busy && data.now - Date.parse(c.lastAt) > 86400_000; // nobody has tended it for a day
+    add(gx + 1.6, gy + 0.7, (g) => planter(g, gx, gy, quiet), tap);
+    const name = (c.title.length > 14 ? c.title.slice(0, 13) + '…' : c.title) + (c.busy || c.gate ? '' : ` · ${ago(data.now - Date.parse(c.lastAt))}`);
     const sign = s.tag(name, gx + 0.9, gy + 0.2, 40, false);
-    if (!working.length) {
-      sign.alpha = 0.7;
-      return;
+    if (quiet) sign.alpha = 0.7;
+    // the gardener: at the bed's right end, working while it answers, resting on a stool between turns
+    const spot = { gx: gx + 3.65, gy: gy + 0.8 };
+    const at = iso(spot.gx, spot.gy);
+    const look: Look = { body: [0x3f9c63, 0x2f9a9a, 0xc79a2a, 0x5d6b7e][i % 4], hair: 0x2b3550, style: 'cap' };
+    const sits = c.state === 'idle';
+    const who = add(spot.gx, spot.gy, (g) => {
+      if (sits) block(g, -0.16, -0.16, 0.32, 0.32, 7, WOOD); // a stool
+      person(g, look, false, sits ? 2 : 0, false); // seated, not tired
+    }, tap);
+    who.zIndex = (spot.gx + spot.gy) * 100 + 50;
+    who.position.set(at.x, at.y);
+    const kit = new Graphics();
+    kit.label = 'prop';
+    kit.position.set(at.x, at.y);
+    kit.zIndex = who.zIndex + 1;
+    s.things.addChild(kit);
+    if (c.state === 'wait') {
+      // the question mark in its bubble: drawn once, the bubble pulses under it
+      const q = label('!', 12, 0xc7352f, '700');
+      q.position.set(22 - q.width / 2, -58 - q.height / 2);
+      kit.addChild(q);
     }
-    // a gardener for each session at work: at the bed's right end, then along its front
-    const spots = [
-      { gx: gx + 3.65, gy: gy + 0.8 },
-      { gx: gx + 0.9, gy: gy + 1.75 },
-      { gx: gx + 2.2, gy: gy + 1.75 },
-    ];
-    working.slice(0, 3).forEach((ses, k) => {
-      const spot = spots[k];
-      const at = iso(spot.gx, spot.gy);
-      const look: Look = { body: [0x3f9c63, 0x2f9a9a, 0xc79a2a, 0x5d6b7e][(i + k) % 4], hair: 0x2b3550, style: 'cap' };
-      const sits = ses.state === 'idle';
-      const who = add(spot.gx, spot.gy, (g) => {
-        if (sits) block(g, -0.16, -0.16, 0.32, 0.32, 7, WOOD); // a stool
-        person(g, look, false, sits ? 2 : 0, false); // seated, not tired
-      }, tap);
-      who.zIndex = (spot.gx + spot.gy) * 100 + 50;
-      who.position.set(at.x, at.y);
-      const kit = new Graphics();
-      kit.label = 'prop';
-      kit.position.set(at.x, at.y);
-      kit.zIndex = who.zIndex + 1;
-      s.things.addChild(kit);
-      if (ses.state === 'wait') {
-        // the question mark in its bubble: drawn once, the bubble pulses under it
-        const q = label('?', 12, 0xc7352f, '700');
-        q.position.set(22 - q.width / 2, -58 - q.height / 2);
-        kit.addChild(q);
-      }
-      const text = SESSION_TEXT[ses.state] + (ses.tool && ses.state === 'tool' ? ` · ${ses.tool}` : '');
-      const said = s.tag(text, spot.gx, spot.gy, 0, ses.state === 'wait');
+    const text = CHAT_TEXT[c.state] + (c.tool && c.state === 'tool' ? ` · ${c.tool}` : '');
+    if (text) {
+      const said = s.tag(text, spot.gx, spot.gy, 0, c.state === 'wait');
       said.position.set(at.x - said.width / 2, at.y - (sits ? 66 : 80));
-      const phase = i * 1.7 + k;
-      moving.push((_ms, T) => gardener(kit, ses.state, T + phase));
-    });
-    if (working.length > 3) s.tag(`+${working.length - 3}`, gx + 0.3, gy + 1.9, 30, false);
+    }
+    moving.push((_ms, T) => gardener(kit, c.state, T + i * 1.7));
   });
-  if (shelved) {
-    add(8.9, 12.9, (g) => seedlings(g, 8.4, 12.5));
-    s.tag(`모종 선반 · ${shelved}곳 더`, 8.9, 12.9, 40, false);
+  // the next free bed: where a new chat is started
+  if (beds.length < BEDS) {
+    const { gx, gy } = bedAt(beds.length);
+    const tap = data.ready ? () => roofActions.newChat() : undefined;
+    add(gx + 1.6, gy + 0.7, (g) => {
+      shadow(g, gx, gy, 3.2, 1.4);
+      block(g, gx, gy, 3.2, 1.4, 16, tint(WOOD, 0.35));
+      block(g, gx + 0.1, gy + 0.1, 3.0, 1.2, 2, tint(SOIL, 0.25), 16);
+    }, tap);
+    s.tag(data.ready ? '＋ 새 대화' : `준비 중 · ${data.problem ?? '여는 중'}`, gx + 1.6, gy + 0.7, 40, data.ready);
+  }
+  if (shelved.length) {
+    add(8.9, 12.9, (g) => seedlings(g, 8.4, 12.5), (e) => shelfCard(e, shelved.reverse(), data.now));
+    s.tag(`모종 선반 · 대화 ${shelved.length}개 더`, 8.9, 12.9, 40, false);
   }
 
   // the right: a beehive for each project, its flowers its tasks (four slots: the running limit)
@@ -407,6 +404,9 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
     s.tag(`대기 ${i + 1} · ${(v.title || '프로젝트').slice(0, 12)}`, qx + 0.6, qy + 0.6, 52, false);
   });
   if (data.queued.length > 3) s.tag(`대기 +${data.queued.length - 3}`, 23.6, 10.4, 20, false);
+  // the team board beside the hives: the teams a project starts from
+  add(12.4, 13.0, (g) => board(g, 11.6, 12.8), () => roofActions.teams());
+  s.tag('팀 게시판 · 팀 관리', 12.4, 13.0, 62, data.ready);
   // the honey store: finished projects
   if (data.done.length) {
     const tap = (e: FederatedPointerEvent) => storeCard(e, data.done);
@@ -421,7 +421,7 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
   add(24.4, 13.2, (g) => tree(g, 24.1, 12.8));
   add(19.6, 13.4, (g) => hedge(g, 17.4, 13.3, 'x', 4.0));
 
-  s.plate('R 옥상 정원', 18.6, 0.1);
+  s.plate('R 옥상 정원', 3.4, 0.1);
   const corners = [iso(-PAD, -PAD), iso(W + PAD, -PAD), iso(W + PAD, D + PAD), iso(-PAD, D + PAD)];
   const xs = corners.map((c) => c.x);
   const ys = corners.map((c) => c.y);
@@ -534,7 +534,7 @@ function planter(g: Graphics, gx: number, gy: number, done: boolean) {
 }
 
 /** The tool in a gardener's hands, drawn again each frame. */
-function gardener(g: Graphics, state: SessionState, T: number) {
+function gardener(g: Graphics, state: GardenerState, T: number) {
   g.clear();
   if (state === 'think') {
     // a watering can, tipped, and drops falling into the bed
@@ -712,6 +712,7 @@ function seedlings(g: Graphics, gx: number, gy: number) {
 
 /** Four hives at most: as many projects as may run at once by default. */
 const HIVES = 4;
+const BEDS = 6;
 
 /** The honey store: a small shed where finished projects are kept. */
 function shed(g: Graphics, gx: number, gy: number) {
@@ -722,4 +723,53 @@ function shed(g: Graphics, gx: number, gy: number) {
   const b = iso(gx + 1.1, gy + 1.4);
   g.poly([a.x, a.y, b.x, b.y, b.x, b.y - 20, a.x, a.y - 20]).fill(0x8a6a4a); // the door
   for (const x of [0.2, 1.25]) block(g, gx + x, gy + 1.45, 0.25, 0.25, 9, 0xe9a23b); // jars outside
+}
+
+/** A lattice mast with a dish and a blinking light: the MCP servers. */
+function antenna(g: Graphics, gx: number, gy: number) {
+  shadow(g, gx, gy, 0.6, 0.6);
+  block(g, gx, gy, 0.6, 0.6, 4, 0x9aa3b5);
+  const c = iso(gx + 0.3, gy + 0.3);
+  const top = c.y - 70;
+  g.moveTo(c.x - 6, c.y - 4).lineTo(c.x, top).lineTo(c.x + 6, c.y - 4).stroke({ width: 2, color: 0x7d8799 });
+  for (let y = c.y - 14; y > top + 8; y -= 12) {
+    const w = ((y - top) / (c.y - top)) * 6;
+    g.moveTo(c.x - w, y).lineTo(c.x + w, y - 6).stroke({ width: 1, color: 0x9aa3b5 });
+  }
+  g.ellipse(c.x + 9, top + 22, 8, 11).fill(0xeef1f5).stroke({ width: 1.5, color: 0x9aa3b5 }); // the dish
+  g.moveTo(c.x + 9, top + 22).lineTo(c.x + 17, top + 18).stroke({ width: 1.5, color: 0x7d8799 });
+  g.circle(c.x, top - 2, 3).fill(0xe0704f); // the light
+}
+
+/** A small shed with a tool rack on its side: the settings. */
+function toolShed(g: Graphics, gx: number, gy: number) {
+  shadow(g, gx, gy, 2.0, 1.6);
+  block(g, gx, gy, 2.0, 1.6, 34, 0x6f8fa8);
+  block(g, gx - 0.1, gy - 0.1, 2.2, 1.8, 5, 0x4f6a80, 34); // the roof
+  const a = iso(gx + 0.6, gy + 1.6);
+  const b = iso(gx + 1.4, gy + 1.6);
+  g.poly([a.x, a.y, b.x, b.y, b.x, b.y - 24, a.x, a.y - 24]).fill(0x3c5266); // the door
+  // a wrench and a rake on the front wall
+  const w = iso(gx + 2.0, gy + 0.5);
+  g.moveTo(w.x + 4, w.y - 8).lineTo(w.x + 4, w.y - 26).stroke({ width: 2, color: 0xc9ced8 });
+  g.circle(w.x + 4, w.y - 27, 3).stroke({ width: 2, color: 0xc9ced8 });
+  g.moveTo(w.x + 12, w.y - 4).lineTo(w.x + 12, w.y - 30).stroke({ width: 2, color: WOOD });
+  g.moveTo(w.x + 8, w.y - 30).lineTo(w.x + 16, w.y - 30).stroke({ width: 2, color: 0x9aa3b5 });
+}
+
+/** A cork board on two legs with notes pinned on it: the teams. */
+function board(g: Graphics, gx: number, gy: number) {
+  shadow(g, gx, gy, 1.6, 0.3);
+  const l = iso(gx, gy + 0.2);
+  const r = iso(gx + 1.6, gy + 0.2);
+  for (const p of [l, r]) g.moveTo(p.x, p.y).lineTo(p.x, p.y - 22).stroke({ width: 2, color: WOOD });
+  g.poly([l.x - 2, l.y - 20, r.x + 2, r.y - 20, r.x + 2, r.y - 46, l.x - 2, l.y - 46]).fill(0xc79a5a).stroke({ width: 2, color: WOOD });
+  const notes = [0xfff3b0, 0xd5e8c9, 0xcfe1f7, 0xf6c9d8];
+  notes.forEach((c, k) => {
+    const t = (k + 0.5) / notes.length;
+    const x = l.x + (r.x - l.x) * t;
+    const y = l.y + (r.y - l.y) * t - 34 + (k % 2) * 4;
+    g.rect(x - 5, y - 6, 10, 9).fill(c);
+    g.circle(x, y - 5, 1.2).fill(0xc7352f);
+  });
 }
