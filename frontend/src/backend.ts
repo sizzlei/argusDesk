@@ -4,7 +4,7 @@
 // In mock mode (npm run dev:mock) the same interface is served by mock.ts
 // with made-up data, so the screen runs in a plain browser.
 
-import type { Item, MCPServer, PendingReq, SkillDetail, SkillInfo, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
+import type { Guide, Item, MCPServer, PendingReq, ProjectSpec, SkillDetail, SkillInfo, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
 import type { AppState, BoardError, BoardEvent, CreateForm, GameStats, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
 
 export interface Backend {
@@ -73,7 +73,7 @@ export interface Backend {
   /** claude --version of bin ("" = the saved path). */
   roofClaudeVersion(bin: string): Promise<string>;
   // 1:1 chats: dir "" = the chat's own empty folder
-  roofChatStart(title: string, dir: string, model: string, onlySkills: boolean, skills: string[]): Promise<string>;
+  roofChatStart(title: string, dir: string, model: string, onlySkills: boolean, skills: string[], guide: string): Promise<string>;
   roofChatSend(id: string, text: string): Promise<void>;
   roofChatStop(id: string): Promise<void>;
   roofChatEnd(id: string): Promise<void>;
@@ -94,9 +94,12 @@ export interface Backend {
   roofRevealSkill(name: string): Promise<void>;
   /** Asks for a skill to bring in: a folder or a .skill/.zip file ("" = none). */
   chooseSkillSource(): Promise<string>;
-  roofStart(template: string, goal: string, model: string, dir: string): Promise<string>;
-  /** A project for a ticket (the cargo lift); title names the hive, goal carries the ticket's text. */
-  roofStartTicket(template: string, ticket: string, title: string, goal: string, model: string, dir: string): Promise<string>;
+  /** Starts (or queues) a project; with a ticket it came up the cargo lift. */
+  roofStartProject(p: ProjectSpec): Promise<string>;
+  roofGuides(): Promise<Guide[]>;
+  /** id '' adds one. */
+  roofSaveGuide(g: Guide): Promise<Guide>;
+  roofDeleteGuide(id: string): Promise<void>;
   /** Says a ticket project's result went onto the ticket as an internal note. */
   roofMarkHandoff(run: string, ticket: string): Promise<void>;
   roofStop(run: string): Promise<void>;
@@ -191,7 +194,7 @@ async function real(): Promise<Backend> {
     roofSettings: () => call('RoofSettings'),
     roofSaveSettings: (st) => call('RoofSaveSettings', st),
     roofClaudeVersion: (bin) => call('RoofClaudeVersion', bin),
-    roofChatStart: (title, dir, model, onlySkills, skills) => call('RoofChatStart', title, dir, model, onlySkills, skills),
+    roofChatStart: (title, dir, model, onlySkills, skills, guide) => call('RoofChatStart', title, dir, model, onlySkills, skills, guide),
     roofChatSend: (id, text) => call('RoofChatSend', id, text),
     roofChatStop: (id) => call('RoofChatStop', id),
     roofChatEnd: (id) => call('RoofChatEnd', id),
@@ -214,8 +217,10 @@ async function real(): Promise<Backend> {
     roofSaveTemplate: (t) => call('RoofSaveTemplate', t),
     roofDeleteTemplate: (id) => call('RoofDeleteTemplate', id),
     roofToolGroups: () => call<ToolGroup[] | null>('RoofToolGroups').then((r) => r ?? []),
-    roofStart: (template, goal, model, dir) => call('RoofStart', template, goal, model, dir),
-    roofStartTicket: (template, ticket, title, goal, model, dir) => call('RoofStartTicket', template, ticket, title, goal, model, dir),
+    roofStartProject: (p) => call('RoofStartProject', p),
+    roofGuides: () => call<Guide[] | null>('RoofGuides').then((r) => r ?? []),
+    roofSaveGuide: (g) => call('RoofSaveGuide', g),
+    roofDeleteGuide: (id) => call('RoofDeleteGuide', id),
     roofMarkHandoff: (run, ticket) => call('RoofMarkHandoff', run, ticket),
     roofStop: (run) => call('RoofStop', run),
     roofDecide: (gate, approve, note) => call('RoofDecide', gate, approve, note),

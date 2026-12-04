@@ -173,7 +173,7 @@ export function openReplay(run: RunView, items: Item[]) {
   dlg.append(
     h('button', { class: 'close', 'aria-label': '닫기', onclick: shut }, '×'),
     h('h3', {}, `다시 보기 · ${run.title || '프로젝트'}`),
-    h('p', { class: 'quiet' }, `${run.template || '팀'} · ${clock(run.startedAt)} ~ ${clock(evs[evs.length - 1].at)} · ${why[run.ended ?? ''] ?? run.ended ?? ''} · ${kTok(run.tokens)} 토큰${run.ticket ? ` · ${run.ticket}` : ''}`),
+    h('p', { class: 'quiet' }, `${run.template || '팀'} · ${clock(run.startedAt)} ~ ${clock(evs[evs.length - 1].at)} · ${why[run.ended ?? ''] ?? run.ended ?? ''} · ${kTok(run.tokens)} 토큰${run.ticket ? ` · ${run.ticket}` : ''}${run.guide ? ` · 지침 ${run.guide}` : ''}`),
     svg,
     h('div', { class: 'rp-legend quiet' }, ...Object.entries({ thinking: '생각', tool: '도구', waiting: '기다림' }).map(([k, l]) => h('span', {}, h('i', { class: `k-${k}` }), l)), h('span', {}, h('i', { class: 'dot' }), '메시지'), h('span', {}, h('i', { class: 'dot board' }), '보드'), h('span', {}, h('i', { class: 'tri' }), '승인 요청')),
     h('div', { class: 'rp-bar' }, play, range, now),

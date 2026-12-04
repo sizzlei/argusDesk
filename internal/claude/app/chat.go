@@ -49,6 +49,7 @@ type chatState struct {
 	scratch                 bool
 	onlySkills              bool // no personal skills, only these
 	skills                  []string
+	guide                   string    // guideline id ("" = none), read afresh each turn
 	turn                    *runState // the turn running now, nil between turns
 }
 
@@ -74,7 +75,8 @@ func (c *Controller) loadChats(ctx context.Context) error {
 					}
 				}
 			}
-			chats[it.RunID] = &chatState{id: it.RunID, dir: dir, model: model, scratch: scratch, onlySkills: only, skills: names}
+			guide, _ := it.Meta["guideId"].(string)
+			chats[it.RunID] = &chatState{id: it.RunID, dir: dir, model: model, scratch: scratch, onlySkills: only, skills: names, guide: guide}
 		case string(domain.EventChatTurn):
 			if s, ok := it.Meta["session"].(string); ok && s != "" && chats[it.RunID] != nil {
 				chats[it.RunID].session = s
@@ -90,7 +92,11 @@ func (c *Controller) loadChats(ctx context.Context) error {
 // ChatStart opens a chat. dir is optional: without one the chat works in
 // its own empty folder under the data directory. onlySkills gives it just
 // the named skills instead of every personal one.
-func (c *Controller) ChatStart(ctx context.Context, title, dir, model string, onlySkills bool, names []string) (string, error) {
+func (c *Controller) ChatStart(ctx context.Context, title, dir, model string, onlySkills bool, names []string, guideID string) (string, error) {
+	guide, err := c.guideFor(ctx, guideID)
+	if err != nil {
+		return "", err
+	}
 	id := ChatPrefix + strings.ToLower(domain.NewID())
 	if !onlySkills {
 		names = nil
@@ -129,13 +135,16 @@ func (c *Controller) ChatStart(ctx context.Context, title, dir, model string, on
 	if onlySkills {
 		meta["onlySkills"], meta["skills"] = true, append([]string{}, names...)
 	}
+	if guide.ID != "" {
+		meta["guideId"], meta["guide"] = guide.ID, guide.Name
+	}
 	e := domain.NewEvent(domain.EventChatStarted, id, "user", "", meta)
 	e.Payload = []byte(title)
 	if _, err := c.bus.Publish(ctx, e); err != nil {
 		return "", err
 	}
 	c.mu.Lock()
-	c.chats[id] = &chatState{id: id, dir: dir, model: model, scratch: scratch, onlySkills: onlySkills, skills: names}
+	c.chats[id] = &chatState{id: id, dir: dir, model: model, scratch: scratch, onlySkills: onlySkills, skills: names, guide: guide.ID}
 	c.mu.Unlock()
 	return id, nil
 }
@@ -174,6 +183,7 @@ func (c *Controller) ChatSend(ctx context.Context, id, text string) error {
 			return err
 		}
 	}
+	guide, _ := c.guideFor(ctx, ch.guide) // a guideline removed since: the chat goes on without it
 	disallowed, policy := roles.Role{Tools: chatTools}.Permissions()
 	runCtx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	rs := &runState{id: id, cancel: cancel, done: make(chan struct{}), dir: ch.dir, started: time.Now(), roles: []string{ChatRole}}
@@ -182,7 +192,7 @@ func (c *Controller) ChatSend(ctx context.Context, id, text string) error {
 		RunID: id, Title: text, Chat: true, Dir: ch.dir,
 		ClaudeBin: c.settings.ClaudeBin, Model: ch.model,
 		Members: []team.Member{{
-			Role: ChatRole, Name: "정원사", Abbr: "정원", Prompt: text, RolePrompt: chatPrompt,
+			Role: ChatRole, Name: "정원사", Abbr: "정원", Prompt: text, RolePrompt: chatPrompt + guide.prompt(),
 			DisallowedTools: disallowed, Policy: &policy, Resume: ch.session,
 			OnlySkills: ch.onlySkills, PluginDir: plugin,
 		}},

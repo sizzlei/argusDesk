@@ -78,6 +78,11 @@ export type MCPServer = {
   lastError?: string;
 };
 
+/** A project guideline (internal/claude/app.Guide): rules every member follows. */
+export type Guide = { id: string; name: string; body: string; updatedAt?: string };
+/** What a project starts from (internal/claude/app.ProjectSpec). */
+export type ProjectSpec = { template: string; title: string; goal: string; model: string; dir: string; ticket: string; guide: string };
+
 /** One of my Claude Code skills (internal/claude/skills). */
 export type SkillInfo = { name: string; title: string; description: string; files: number; modified: string; problem?: string };
 export type SkillDetail = SkillInfo & { content: string; others: string[]; dir: string };
@@ -144,6 +149,7 @@ export type RunView = {
   steps: Step[]; // tasks when there are any, otherwise run milestones
   pct: number;
   ticket?: string; // the Jira ticket it was handed over from (the cargo lift)
+  guide?: string; // the guideline it followed, by name
   result?: string; // its final result: the lead's post to the board, or its last answer
   posted?: boolean; // the result went onto the ticket as an internal note
 };
@@ -251,6 +257,7 @@ export function buildRuns(items: Iterable<Item>): RunView[] {
           }
         }
         if (m.ticket) v.ticket = str(m.ticket);
+        if (m.guide) v.guide = str(m.guide);
         v.roles = str(m.roles).split(",").filter(Boolean);
         v.roles.forEach((x) => agent(r, x));
         break;

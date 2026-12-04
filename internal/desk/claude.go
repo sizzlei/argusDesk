@@ -147,13 +147,15 @@ func (a *App) RoofTemplates() ([]roles.Template, error) {
 	return c.Templates(context.Background())
 }
 
-// RoofStart starts a project (or queues it, over the limits) in the folder dir.
-func (a *App) RoofStart(templateID, goal, model, dir string) (string, error) {
+// RoofStartProject starts a project (or queues it, over the limits): its
+// team, goal, folder, model, and optionally the ticket it came from (the
+// cargo lift) and a guideline.
+func (a *App) RoofStartProject(p capp.ProjectSpec) (string, error) {
 	c, err := a.roofCtrl()
 	if err != nil {
 		return "", err
 	}
-	return c.StartTeam(context.Background(), templateID, goal, model, dir)
+	return c.StartProject(context.Background(), p)
 }
 
 // RoofStop stops a running or queued project.
@@ -252,12 +254,12 @@ func (a *App) RoofToolGroups() []roles.ToolGroup { return roles.ToolGroups }
 
 // RoofChatStart opens a 1:1 chat. dir "" = the chat gets its own empty folder;
 // onlySkills gives it just the named skills instead of all my personal ones.
-func (a *App) RoofChatStart(title, dir, model string, onlySkills bool, skills []string) (string, error) {
+func (a *App) RoofChatStart(title, dir, model string, onlySkills bool, skills []string, guide string) (string, error) {
 	c, err := a.roofCtrl()
 	if err != nil {
 		return "", err
 	}
-	return c.ChatStart(context.Background(), title, dir, model, onlySkills, skills)
+	return c.ChatStart(context.Background(), title, dir, model, onlySkills, skills, guide)
 }
 
 // RoofChatSend sends my message; the answer arrives as roof:item events.
@@ -323,16 +325,6 @@ func (a *App) RoofTestMCPServer(id string) (mcpreg.Server, error) {
 	return c.TestMCPServer(context.Background(), id)
 }
 
-// RoofStartTicket starts a project for a ticket (the cargo lift). title names
-// the hive; goal carries the ticket's text and what I want done.
-func (a *App) RoofStartTicket(templateID, ticket, title, goal, model, dir string) (string, error) {
-	c, err := a.roofCtrl()
-	if err != nil {
-		return "", err
-	}
-	return c.StartTicket(context.Background(), templateID, ticket, title, goal, model, dir)
-}
-
 // RoofMarkHandoff records that a ticket project's result went onto the ticket.
 func (a *App) RoofMarkHandoff(runID, ticket string) error {
 	c, err := a.roofCtrl()
@@ -340,4 +332,31 @@ func (a *App) RoofMarkHandoff(runID, ticket string) error {
 		return err
 	}
 	return c.MarkHandoff(context.Background(), runID, ticket)
+}
+
+// RoofGuides lists the project guidelines.
+func (a *App) RoofGuides() ([]capp.Guide, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return nil, err
+	}
+	return c.Guides(context.Background())
+}
+
+// RoofSaveGuide adds (no id) or changes a guideline.
+func (a *App) RoofSaveGuide(g capp.Guide) (capp.Guide, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return capp.Guide{}, err
+	}
+	return c.SaveGuide(context.Background(), g)
+}
+
+// RoofDeleteGuide removes a guideline.
+func (a *App) RoofDeleteGuide(id string) error {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return err
+	}
+	return c.DeleteGuide(context.Background(), id)
 }

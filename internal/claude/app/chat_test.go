@@ -33,7 +33,7 @@ func TestChatTurnsResumeTheSession(t *testing.T) {
 	c, s, cfg, key := newController(t, bin)
 	ctx := context.Background()
 
-	id, err := c.ChatStart(ctx, "", "", "", false, nil)
+	id, err := c.ChatStart(ctx, "", "", "", false, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,11 +111,11 @@ func TestChatKeepsAPickedFolder(t *testing.T) {
 	c, _, _, _ := newController(t, bin)
 	defer c.Close()
 	ctx := context.Background()
-	if _, err := c.ChatStart(ctx, "x", filepath.Join(t.TempDir(), "missing"), "", false, nil); err == nil {
+	if _, err := c.ChatStart(ctx, "x", filepath.Join(t.TempDir(), "missing"), "", false, nil, ""); err == nil {
 		t.Fatal("a missing folder must be rejected")
 	}
 	dir := t.TempDir()
-	id, err := c.ChatStart(ctx, "폴더 대화", dir, "", false, nil)
+	id, err := c.ChatStart(ctx, "폴더 대화", dir, "", false, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,10 +148,10 @@ func TestOnlyPickedSkills(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if _, err := c.ChatStart(ctx, "x", "", "", true, []string{"Bad"}); err == nil {
+	if _, err := c.ChatStart(ctx, "x", "", "", true, []string{"Bad"}, ""); err == nil {
 		t.Fatal("a bad skill name")
 	}
-	id, err := c.ChatStart(ctx, "스킬 대화", "", "", true, []string{"sql-review"})
+	id, err := c.ChatStart(ctx, "스킬 대화", "", "", true, []string{"sql-review"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,5 +243,55 @@ func TestStartTicketKeepsTheTicket(t *testing.T) {
 	waitFor(t, func() bool { return s.has("run.handoff", run) })
 	if _, err := c.StartTicket(ctx, "research-brief", "OPS-1", "t", strings.Repeat("가", MaxGoalChars+1), "", t.TempDir()); err == nil {
 		t.Fatal("too long a goal")
+	}
+}
+
+func TestGuides(t *testing.T) {
+	bin, log := argsClaude(t)
+	c, s, _, _ := newController(t, bin)
+	defer c.Close()
+	ctx := context.Background()
+	if _, err := c.SaveGuide(ctx, Guide{Name: " ", Body: "x"}); err == nil {
+		t.Fatal("a name is required")
+	}
+	g, err := c.SaveGuide(ctx, Guide{Name: "DBA 보고 형식", Body: "결론부터 쓴다.\r\n표로 정리한다."})
+	if err != nil || g.ID == "" || strings.Contains(g.Body, "\r") {
+		t.Fatalf("%+v %v", g, err)
+	}
+	if _, err := c.SaveGuide(ctx, Guide{Name: "DBA 보고 형식", Body: "x"}); err == nil {
+		t.Fatal("names are unique")
+	}
+	g.Body = "결론부터 쓴다."
+	if g, err = c.SaveGuide(ctx, g); err != nil {
+		t.Fatal(err)
+	}
+	if gs, _ := c.Guides(ctx); len(gs) != 1 || gs[0].Body != "결론부터 쓴다." {
+		t.Fatalf("%+v", gs)
+	}
+	if _, err := c.ChatStart(ctx, "x", "", "", false, nil, "guide_nope"); err == nil {
+		t.Fatal("an unknown guide")
+	}
+	id, err := c.ChatStart(ctx, "지침 대화", "", "", false, nil, g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ChatSend(ctx, id, "보고해 줘"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return countTurns(s, id) == 2 && len(c.Status().Chatting) == 0 })
+	run, err := c.StartProject(ctx, ProjectSpec{Template: "research-brief", Goal: "목표", Dir: t.TempDir(), Guide: g.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return s.has("run.ended", run) })
+	b, _ := os.ReadFile(log)
+	if n := strings.Count(string(b), "[프로젝트 지침: DBA 보고 형식]"); n != 3 { // the chat turn and both members
+		t.Fatalf("guide in %d calls: %s", n, b)
+	}
+	if err := c.DeleteGuide(ctx, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.StartProject(ctx, ProjectSpec{Template: "research-brief", Goal: "목표", Dir: t.TempDir(), Guide: g.ID}); err == nil {
+		t.Fatal("a removed guide")
 	}
 }

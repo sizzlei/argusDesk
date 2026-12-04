@@ -48,6 +48,7 @@ export const roofActions = {
   skills: () => {},
   handoff: (_run: RunView) => {},
   replay: (_run: RunView) => {},
+  guides: () => {},
 };
 
 const CHAT_TEXT: Record<GardenerState, string> = { think: '답 쓰는 중', tool: '작업 중', wait: '승인 대기', idle: '' };
@@ -139,7 +140,7 @@ function projectCard(e: FederatedPointerEvent, p: HiveView) {
   open(
     e,
     h('h3', {}, p.name),
-    h('p', { class: 'quiet' }, `${p.template || '팀'} · Task ${done}/${p.tasks.length} · 예산 ${Math.round(p.budget * 100)}% · ${clock(v.startedAt)} 시작`),
+    h('p', { class: 'quiet' }, `${p.template || '팀'}${v.guide ? ` · 지침 ${v.guide}` : ''} · Task ${done}/${p.tasks.length} · 예산 ${Math.round(p.budget * 100)}% · ${clock(v.startedAt)} 시작`),
     h('p', {}, nowLine(v)),
     gate,
     ask,
@@ -451,6 +452,9 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
   // the team board beside the hives: the teams a project starts from
   add(12.4, 13.0, (g) => board(g, 11.6, 12.8), () => roofActions.teams());
   s.tag('팀 게시판 · 팀 관리', 12.4, 13.0, 62, data.ready);
+  // the guideline shelf at the front of the deck: rules a project or a chat follows
+  add(4.4, 12.4, (g) => shelf(g, 3.8, 12.0), () => roofActions.guides());
+  s.tag('지침 서가', 4.4, 12.3, 58, data.ready);
   // the seed cabinet beside it: my Claude Code skills
   add(14.9, 12.9, (g) => seedCabinet(g, 14.3, 12.5), () => roofActions.skills());
   s.tag('씨앗 보관함 · 스킬', 14.9, 12.9, 52, data.ready);
@@ -843,4 +847,22 @@ function seedCabinet(g: Graphics, gx: number, gy: number) {
     const y = top.y - 30 - (k % 2) * 2;
     g.rect(x, y - 10, 7, 10).fill(c).stroke({ width: 1, color: 0xffffff, alpha: 0.6 });
   });
+}
+
+/** A small bookshelf of binders: the guidelines. */
+function shelf(g: Graphics, gx: number, gy: number) {
+  shadow(g, gx, gy, 1.2, 0.6);
+  block(g, gx, gy, 1.2, 0.6, 34, 0x8a6a4a);
+  const f0 = iso(gx, gy + 0.6);
+  const f1 = iso(gx + 1.2, gy + 0.6);
+  const colours = [0x34477f, 0xe0704f, 0x3f9c63, 0xd9b02f, 0x8b63c9, 0x2f9a9a];
+  for (const row of [0, 1]) {
+    colours.forEach((c, k) => {
+      const t = 0.08 + k * 0.14;
+      const x = f0.x + (f1.x - f0.x) * t;
+      const y = f0.y + (f1.y - f0.y) * t - 4 - row * 15;
+      const tall = 10 + ((k + row) % 3) * 1.5;
+      g.poly([x, y, x + 5, y + 2.5, x + 5, y + 2.5 - tall, x, y - tall]).fill(c);
+    });
+  }
 }

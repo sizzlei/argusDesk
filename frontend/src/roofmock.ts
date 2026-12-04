@@ -2,7 +2,7 @@
 // core's own format (internal/claude/feed.Item), so the roof is drawn through
 // the same model as in the app, and its buttons answer.
 
-import type { Item, MCPServer, PendingReq, SkillDetail, RoofSettings, RoofTemplate, ToolGroup } from './roofmodel';
+import type { Guide, Item, MCPServer, PendingReq, SkillDetail, RoofSettings, RoofTemplate, ToolGroup } from './roofmodel';
 
 type Member = { id: string; name: string; abbr: string };
 
@@ -36,11 +36,11 @@ export function roofMock() {
     listeners.forEach((cb) => cb(it));
     return it;
   };
-  const start = (runId: string, tplId: string, goal: string, queued = false, ticket = '') => {
+  const start = (runId: string, tplId: string, goal: string, queued = false, ticket = '', guide = '') => {
     const t = TEMPLATES.find((x) => x.id === tplId) ?? TEMPLATES[0];
     push(runId, queued ? 'run.queued' : 'run.started', 'core', {
       text: goal,
-      meta: { model: 'sonnet', lead: t.lead, template: t.name, roles: t.members.map((m) => m.id).join(','), members: t.members, ...(ticket ? { ticket } : {}) },
+      meta: { model: 'sonnet', lead: t.lead, template: t.name, roles: t.members.map((m) => m.id).join(','), members: t.members, ...(ticket ? { ticket } : {}), ...(guide ? { guide } : {}) },
     });
     if (!queued) for (const m of t.members) push(runId, 'agent.state', 'core', { role: m.id, meta: { to: 'thinking' } });
     return t;
@@ -164,6 +164,11 @@ export function roofMock() {
     skill('ddl-precheck', 'DDL 배포 전 점검. 잠금 시간, 테이블 크기, 온라인 변경 가능 여부를 확인한다.', '# DDL 사전 점검\n\n- 테이블 크기와 행 수\n- 온라인 DDL 가능 여부\n', ['scripts/size.sql', 'scripts/locks.sql'], 72),
     { ...skill('old-notes', '', '메모'), content: '머리말 없는 메모', description: '', title: '', problem: 'SKILL.md 앞에 --- 머리말이 없습니다' },
   ];
+  const guides: Guide[] = [
+    { id: 'guide_1', name: 'DBA 보고 형식', body: '- 결론부터 쓴다.\n- 확인한 수치는 표로 정리한다.\n- 운영 DB에는 읽기 쿼리만 쓴다. 쓰기는 스테이지에서만.', updatedAt: new Date(Date.now() - 2 * 86400_000).toISOString() },
+    { id: 'guide_2', name: '변경 요청 검토', body: '- 잠금 시간과 롤백 방법을 반드시 적는다.\n- 배포 창 밖의 작업은 제안하지 않는다.', updatedAt: new Date(Date.now() - 9 * 86400_000).toISOString() },
+  ];
+  const guideName = (id: string) => guides.find((g) => g.id === id)?.name ?? '';
   const info = ({ content: _c, others: _o, dir: _d, ...x }: SkillDetail) => x;
   return {
     skills: async () => skills.map(info),
@@ -227,11 +232,24 @@ export function roofMock() {
       settings = { ...st };
       return { ...settings };
     },
-    chatStart: async (title: string, dir: string, model: string, onlySkills: boolean, picked: string[]) => {
+    guides: async () => JSON.parse(JSON.stringify(guides)) as Guide[],
+    saveGuide: async (g: Guide) => {
+      if (!g.name.trim() || g.name.length > 40) throw new Error('지침 이름은 1~40자입니다');
+      if (!g.body.trim()) throw new Error('지침 내용을 적어 주세요');
+      if (guides.some((x) => x.name === g.name.trim() && x.id !== g.id)) throw new Error(`"${g.name}" 지침이 이미 있습니다`);
+      const next = { ...g, name: g.name.trim(), body: g.body.trim(), id: g.id || `guide_${guides.length + 1}`, updatedAt: new Date().toISOString() };
+      const i = guides.findIndex((x) => x.id === next.id);
+      if (i >= 0) guides[i] = next;
+      else guides.push(next);
+      guides.sort((a, b) => a.name.localeCompare(b.name));
+      return { ...next };
+    },
+    deleteGuide: async (id: string) => void guides.splice(guides.findIndex((x) => x.id === id), 1),
+    chatStart: async (title: string, dir: string, model: string, onlySkills: boolean, picked: string[], guide: string) => {
       const id = `chat_${++chats}`;
       const gone = picked.filter((n) => !skills.some((k) => k.name === n));
       if (onlySkills && gone.length) throw new Error(`스킬 ${gone[0]}를 씨앗 보관함에서 찾을 수 없습니다`);
-      push(id, 'chat.started', 'user', { text: title || '새 대화', meta: { dir: dir || `~/.argusdesk/roof/chats/${id}`, scratch: !dir, model: model || settings.defaultModel, ...(onlySkills ? { onlySkills: true, skills: picked } : {}) } });
+      push(id, 'chat.started', 'user', { text: title || '새 대화', meta: { dir: dir || `~/.argusdesk/roof/chats/${id}`, scratch: !dir, model: model || settings.defaultModel, ...(onlySkills ? { onlySkills: true, skills: picked } : {}), ...(guide ? { guideId: guide, guide: guideName(guide) } : {}) } });
       return id;
     },
     chatSend: async (id: string, text: string) => {
@@ -278,15 +296,15 @@ export function roofMock() {
       x.lastError = undefined;
       return { ...x };
     },
-    start: async (template: string, goal: string) => {
+    start: async (template: string, goal: string, guide: string) => {
       const id = `r${++next}`;
-      const t = start(id, template, goal);
+      const t = start(id, template, goal, false, '', guideName(guide));
       plan(id, t.lead, 'T1', '목표를 나누기');
       return id;
     },
-    startTicket: async (template: string, ticket: string, title: string, _goal: string) => {
+    startTicket: async (template: string, ticket: string, title: string, _goal: string, guide: string) => {
       const id = `r${++next}`;
-      const t = start(id, template, title, false, ticket);
+      const t = start(id, template, title, false, ticket, guideName(guide));
       plan(id, t.lead, 'T1', '티켓 내용 파악');
       setTimeout(() => {
         push(id, 'message.sent', t.lead, { role: t.lead, meta: { kind: 'board', from: t.lead, to: 'board' }, text: `확인한 것\n- ${ticket}의 설명과 필드\n\n결론\n- 프로토타입이라 예시 결과입니다.\n\n다음에 할 일\n- 실제 앱에서 확인` });

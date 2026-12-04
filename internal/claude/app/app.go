@@ -52,6 +52,7 @@ type Status struct {
 type queuedRun struct {
 	id, goal, model, dir string
 	title, ticket        string // shown name ("" = the goal); the ticket it came from
+	guide                string // the guideline's name, for display
 	tpl                  roles.Template
 	members              []team.Member
 }
@@ -86,6 +87,7 @@ type Controller struct {
 	KeySource KeySource
 
 	mu      sync.Mutex
+	guideMu sync.Mutex            // guideline edits (read-modify-write of one setting)
 	runs    map[string]*runState  // running projects
 	chats   map[string]*chatState // open 1:1 chats (chat.go)
 	queue   []*queuedRun          // waiting projects, FIFO
@@ -272,7 +274,23 @@ func (c *Controller) ToolGroups() []roles.ToolGroup { return roles.ToolGroups }
 // StartTeam starts a project from a template in dir, a folder the user
 // picked. It returns at once; progress arrives as events.
 func (c *Controller) StartTeam(ctx context.Context, templateID, goal, model, dir string) (string, error) {
-	return c.start(ctx, templateID, "", goal, model, dir, "")
+	return c.StartProject(ctx, ProjectSpec{Template: templateID, Goal: goal, Model: model, Dir: dir})
+}
+
+// ProjectSpec is everything a project starts from.
+type ProjectSpec struct {
+	Template string `json:"template"`
+	Title    string `json:"title"`  // what the hive is called ("" = the goal)
+	Goal     string `json:"goal"`   // what the lead is told
+	Model    string `json:"model"`  // "" = each role's or the CLI's default
+	Dir      string `json:"dir"`    // the folder the agents work in
+	Ticket   string `json:"ticket"` // the ticket it came from (the cargo lift)
+	Guide    string `json:"guide"`  // the guideline every member follows ("" = none)
+}
+
+// StartProject starts (or queues) a project.
+func (c *Controller) StartProject(ctx context.Context, p ProjectSpec) (string, error) {
+	return c.start(ctx, p.Template, strings.TrimSpace(p.Title), p.Goal, p.Model, p.Dir, strings.TrimSpace(p.Ticket), p.Guide)
 }
 
 // StartTicket starts a project for a ticket (the cargo lift): title is what
@@ -283,13 +301,13 @@ func (c *Controller) StartTicket(ctx context.Context, templateID, ticket, title,
 	if ticket == "" {
 		return "", errors.New("티켓이 없습니다")
 	}
-	return c.start(ctx, templateID, strings.TrimSpace(title), goal, model, dir, ticket)
+	return c.start(ctx, templateID, strings.TrimSpace(title), goal, model, dir, ticket, "")
 }
 
 // MaxGoalChars caps a goal (a ticket's text can be long).
 const MaxGoalChars = 12000
 
-func (c *Controller) start(ctx context.Context, templateID, title, goal, model, dir, ticket string) (string, error) {
+func (c *Controller) start(ctx context.Context, templateID, title, goal, model, dir, ticket, guideID string) (string, error) {
 	if utf8.RuneCountInString(goal) > MaxGoalChars {
 		return "", fmt.Errorf("목표는 %d자까지입니다", MaxGoalChars)
 	}
@@ -311,6 +329,13 @@ func (c *Controller) start(ctx context.Context, templateID, title, goal, model, 
 	if err := c.attachMCP(ctx, tpl, members); err != nil {
 		return "", err
 	}
+	guide, err := c.guideFor(ctx, guideID)
+	if err != nil {
+		return "", err
+	}
+	for i := range members {
+		members[i].RolePrompt += guide.prompt()
+	}
 
 	if why := c.overDaily(); why != "" {
 		return "", fmt.Errorf("%w: %s", ErrLimit, why)
@@ -326,7 +351,7 @@ func (c *Controller) start(ctx context.Context, templateID, title, goal, model, 
 			_ = os.RemoveAll(c.pluginDir(runID))
 		}
 	}()
-	q := &queuedRun{id: runID, goal: strings.TrimSpace(goal), title: title, ticket: ticket, model: model, dir: filepath.Clean(dir), tpl: tpl, members: members}
+	q := &queuedRun{id: runID, goal: strings.TrimSpace(goal), title: title, ticket: ticket, guide: guide.Name, model: model, dir: filepath.Clean(dir), tpl: tpl, members: members}
 
 	c.mu.Lock()
 	if n := len(members); n > c.settings.MaxAgents {
@@ -357,6 +382,9 @@ func (c *Controller) start(ctx context.Context, templateID, title, goal, model, 
 	if ticket != "" {
 		e.Meta["ticket"] = ticket
 	}
+	if q.guide != "" {
+		e.Meta["guide"] = q.guide
+	}
 	e.Payload = []byte(q.name())
 	if _, err := c.bus.Publish(ctx, e); err != nil {
 		return "", err
@@ -371,9 +399,12 @@ func (c *Controller) launchLocked(q *queuedRun) {
 	runCtx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	rs := &runState{id: q.id, cancel: cancel, done: make(chan struct{}), dir: q.dir, started: time.Now(), roles: memberRoles(q.members)}
 	c.runs[q.id] = rs
-	var extra map[string]any
+	extra := map[string]any{}
 	if q.ticket != "" {
-		extra = map[string]any{"ticket": q.ticket}
+		extra["ticket"] = q.ticket
+	}
+	if q.guide != "" {
+		extra["guide"] = q.guide
 	}
 	tm := &team.Team{
 		RunID: q.id, Title: q.name(), Template: q.tpl.Name, Lead: q.tpl.Lead, Extra: extra,

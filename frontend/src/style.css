@@ -6310,3 +6310,17 @@ dialog.confirm.roof-replay {
   display: inline-flex;
   gap: 10px;
 }
+
+/* the guideline shelf */
+.roof-guides .rt-body {
+  grid-template-columns: 220px 1fr;
+}
+.roof-guides textarea.rs-md {
+  min-height: 40vh;
+  resize: vertical;
+  font: 13px/1.55 inherit;
+  font-family: inherit;
+}
+.roof-guides .buttons .rt-left-btn {
+  margin-right: auto;
+}

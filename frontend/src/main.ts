@@ -13,6 +13,7 @@ import { buildRuns, hivesOf, merge, type Item, type PendingReq } from './roofmod
 import { openNewProject } from './roofnew';
 import { openHandoff, ticketContext } from './roofticket';
 import { openReplay } from './roofreplay';
+import { openGuides } from './roofguides';
 import { setLift } from './panel';
 import { openTeams } from './roofteams';
 import { chatsOf, isChat, openChat, openNewChat, refreshChat, type ChatView } from './roofchat';
@@ -287,6 +288,7 @@ async function boot() {
     void roofPending();
   };
   roofActions.create = () => void openNewProject(backend, (id) => toast(`프로젝트를 시작했습니다 (${id.slice(0, 8)})`));
+  roofActions.guides = () => void openGuides(backend);
   roofActions.replay = (v) => openReplay(v, [...roofItems.values()]);
   roofActions.handoff = (v) => openHandoff(backend, v, () => toast(`${v.ticket}에 결과 메모를 올렸습니다.`));
   // the cargo lift: a ticket window's "R↑" hands the ticket to a Claude team
@@ -472,7 +474,7 @@ async function boot() {
       {
         title: '옥상 정원',
         items: [
-          { label: roofOn ? '옥상 정원 끄기' : '옥상 정원 켜기', run: () => void setRoof(!roofOn), note: roofOn && roofProblem ? `멀티 에이전트를 열지 못했습니다: ${roofProblem}` : '이 PC의 Claude와 1:1 대화, 멀티 에이전트 프로젝트를 옥상에서 합니다. 팀·설정·MCP·스킬은 옥상의 게시판, 공구 창고, 안테나, 씨앗 보관함에서. 나만 보입니다' },
+          { label: roofOn ? '옥상 정원 끄기' : '옥상 정원 켜기', run: () => void setRoof(!roofOn), note: roofOn && roofProblem ? `멀티 에이전트를 열지 못했습니다: ${roofProblem}` : '이 PC의 Claude와 1:1 대화, 멀티 에이전트 프로젝트를 옥상에서 합니다. 팀·설정·MCP·스킬·지침은 옥상의 게시판, 공구 창고, 안테나, 씨앗 보관함, 지침 서가에서. 나만 보입니다' },
         ],
       },
       {

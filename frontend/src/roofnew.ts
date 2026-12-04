@@ -6,6 +6,7 @@ import type { Backend } from './backend';
 import { errText, h } from './ui';
 import { openTeams } from './roofteams';
 import { ticketGoal } from './roofticket';
+import { guidePicker, keepGuide, openGuides } from './roofguides';
 
 /** A ticket coming up the cargo lift: its key, the hive's name, and what the team is told about it. */
 export type LiftTicket = { key: string; title: string; context: string };
@@ -31,6 +32,7 @@ export async function openNewProject(backend: Backend, started: (id: string) => 
   const where = h('span', { class: 'quiet rn-dir' }, '고른 폴더가 없습니다');
   const pick = h('button', { type: 'button' }, '폴더 고르기') as HTMLButtonElement;
   const model = h('select', { id: 'rn-model' }, ...MODELS.map(([v, n]) => h('option', { value: v }, n))) as HTMLSelectElement;
+  const guide = guidePicker(backend, 'rn-guide');
   const error = h('p', { class: 'error', hidden: true });
   const go = h('button', { class: 'primary', disabled: true }, '시작') as HTMLButtonElement;
   const ready = () => (go.disabled = !tpl.value || !goal.value.trim() || !dir);
@@ -46,9 +48,16 @@ export async function openNewProject(backend: Backend, started: (id: string) => 
     go.disabled = true;
     error.hidden = true;
     try {
-      const id = ticket
-        ? await backend.roofStartTicket(tpl.value, ticket.key, ticket.title, ticketGoal(ticket.context, goal.value), model.value, dir)
-        : await backend.roofStart(tpl.value, goal.value.trim(), model.value, dir);
+      const id = await backend.roofStartProject({
+        template: tpl.value,
+        title: ticket?.title ?? '',
+        goal: ticket ? ticketGoal(ticket.context, goal.value) : goal.value.trim(),
+        model: model.value,
+        dir,
+        ticket: ticket?.key ?? '',
+        guide: guide.sel.value,
+      });
+      keepGuide(guide.sel.value);
       close();
       started(id);
     } catch (e) {
@@ -74,6 +83,8 @@ export async function openNewProject(backend: Backend, started: (id: string) => 
     h('p', { class: 'quiet' }, '에이전트는 이 폴더 안에서만 파일을 읽고 씁니다. 셸 명령, 파일 쓰기 같은 위험한 일은 승인을 받습니다.'),
     h('label', { for: 'rn-model' }, '모델'),
     model,
+    h('label', { for: 'rn-guide' }, '지침'),
+    h('div', { class: 'rn-row' }, guide.sel, h('button', { type: 'button', onclick: () => void openGuides(backend, () => void guide.reload()) }, '지침 관리')),
     error,
     h('div', { class: 'buttons' }, h('button', { onclick: close }, '취소'), go),
   );
