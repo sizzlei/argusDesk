@@ -78,6 +78,27 @@ export function roofMock() {
   // waiting for a slot, and finished ones
   start('r3', 'perf-tuning', '인덱스 정리 제안', true);
   start('r0', 'research-brief', '지난주 장애 회고 정리');
+  plan('r0', 'researcher', 'T1', '장애 타임라인 모으기');
+  plan('r0', 'researcher', 'T2', '원인과 조치 정리');
+  plan('r0', 'writer', 'T3', '회고 문서 쓰기');
+  push('r0', 'task.claimed', 'researcher', { role: 'researcher', meta: { code: 'T1' } });
+  push('r0', 'agent.state', 'core', { role: 'researcher', meta: { to: 'tool' } });
+  push('r0', 'tool.called', 'researcher', { role: 'researcher', meta: { tool: 'Read' } });
+  push('r0', 'tool.called', 'researcher', { role: 'researcher', meta: { tool: 'Grep' } });
+  push('r0', 'task.status', 'researcher', { role: 'researcher', meta: { code: 'T1', to: 'done' }, text: '타임라인 14줄' });
+  push('r0', 'agent.state', 'core', { role: 'researcher', meta: { to: 'thinking' } });
+  push('r0', 'task.claimed', 'researcher', { role: 'researcher', meta: { code: 'T2' } });
+  say('r0', 'researcher', 'writer', 'T1 끝났습니다. 타임라인은 notes/timeline.md에 있습니다.');
+  push('r0', 'agent.state', 'core', { role: 'writer', meta: { to: 'waiting' } });
+  push('r0', 'task.status', 'researcher', { role: 'researcher', meta: { code: 'T2', to: 'done' }, text: '원인: 커넥션 풀 고갈' });
+  push('r0', 'task.claimed', 'writer', { role: 'writer', meta: { code: 'T3' } });
+  push('r0', 'agent.state', 'core', { role: 'writer', meta: { to: 'tool' } });
+  push('r0', 'gate.requested', 'writer', { role: 'writer', subject: 'g0', meta: { tool: 'Write', risk: 'medium' }, text: '{}' });
+  push('r0', 'gate.decided', 'user', { role: 'writer', subject: 'g0', meta: { decision: 'approved', by: 'human', tool: 'Write' } });
+  push('r0', 'task.status', 'writer', { role: 'writer', meta: { code: 'T3', to: 'done' }, text: '회고 초안 작성' });
+  push('r0', 'message.sent', 'researcher', { role: 'researcher', meta: { kind: 'board', from: 'researcher', to: 'board' }, text: '회고 초안을 retro.md로 남겼습니다.' });
+  push('r0', 'agent.state', 'core', { role: 'writer', meta: { to: 'done' } });
+  push('r0', 'agent.state', 'core', { role: 'researcher', meta: { to: 'done' } });
   push('r0', 'run.ended', 'core', { meta: { reason: 'done' } });
   // a ticket handed over by the cargo lift, finished, its note not put on the ticket yet
   start('r9', 'research-brief', 'REQ-123 오래된 계정 정리', false, 'REQ-123');

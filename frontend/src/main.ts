@@ -12,6 +12,7 @@ import { roofActions } from './scene/roof';
 import { buildRuns, hivesOf, merge, type Item, type PendingReq } from './roofmodel';
 import { openNewProject } from './roofnew';
 import { openHandoff, ticketContext } from './roofticket';
+import { openReplay } from './roofreplay';
 import { setLift } from './panel';
 import { openTeams } from './roofteams';
 import { chatsOf, isChat, openChat, openNewChat, refreshChat, type ChatView } from './roofchat';
@@ -286,6 +287,7 @@ async function boot() {
     void roofPending();
   };
   roofActions.create = () => void openNewProject(backend, (id) => toast(`프로젝트를 시작했습니다 (${id.slice(0, 8)})`));
+  roofActions.replay = (v) => openReplay(v, [...roofItems.values()]);
   roofActions.handoff = (v) => openHandoff(backend, v, () => toast(`${v.ticket}에 결과 메모를 올렸습니다.`));
   // the cargo lift: a ticket window's "R↑" hands the ticket to a Claude team
   async function liftTicket(b: Box) {

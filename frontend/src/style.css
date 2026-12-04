@@ -6187,3 +6187,126 @@ dialog.confirm.roof-chat[open] {
 .tw-buttons .tw-lift[hidden] {
   display: none;
 }
+
+/* the honey store's replay */
+dialog.confirm.roof-replay {
+  position: fixed;
+  width: min(1080px, calc(100vw - 32px));
+  max-height: 90vh;
+}
+.roof-replay .close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+.rp-lanes {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin: 6px 0;
+}
+.rp-lanes .rp-name {
+  font-size: 12px;
+  fill: var(--ink);
+}
+.rp-lanes .rp-time {
+  font-size: 10.5px;
+  fill: var(--quiet);
+}
+.rp-lanes .rp-bg {
+  fill: var(--paper);
+}
+.rp-lanes .rp-tick {
+  fill: #7a5a2a;
+  opacity: 0.55;
+}
+.rp-lanes .rp-msg {
+  fill: #34477f;
+}
+.rp-lanes .rp-board {
+  fill: #3f9c63;
+}
+.rp-lanes .rp-gate {
+  fill: var(--old);
+}
+.rp-lanes .rp-cursor {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.rp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11.5px;
+}
+.rp-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.rp-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 8px;
+  border-radius: 2px;
+}
+.rp-legend i.k-thinking { background: #8fb3e8; }
+.rp-legend i.k-tool { background: #e0a85a; }
+.rp-legend i.k-waiting { background: #d9629a; }
+.rp-legend i.dot { width: 8px; height: 8px; border-radius: 50%; background: #34477f; }
+.rp-legend i.dot.board { background: #3f9c63; }
+.rp-legend i.tri { width: 0; height: 0; border-radius: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 8px solid var(--old); }
+.rp-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+}
+.rp-bar input[type='range'] {
+  flex: 1;
+}
+.rp-bar .rp-now {
+  min-width: 150px;
+  font-size: 12px;
+  text-align: right;
+}
+.rp-body {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 16px;
+}
+.rp-body h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.rp-tasks {
+  max-height: 30vh;
+  overflow: auto;
+}
+.rp-tasks .rp-agent {
+  display: flex;
+  justify-content: space-between;
+}
+.rp-log {
+  max-height: 30vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+.rp-log li {
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--line);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.rp-log .rp-at {
+  margin-right: 8px;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.roof-list .rp-links {
+  display: inline-flex;
+  gap: 10px;
+}

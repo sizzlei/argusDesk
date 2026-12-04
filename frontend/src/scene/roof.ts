@@ -47,6 +47,7 @@ export const roofActions = {
   mcp: () => {},
   skills: () => {},
   handoff: (_run: RunView) => {},
+  replay: (_run: RunView) => {},
 };
 
 const CHAT_TEXT: Record<GardenerState, string> = { think: '답 쓰는 중', tool: '작업 중', wait: '승인 대기', idle: '' };
@@ -206,7 +207,12 @@ function storeCard(e: FederatedPointerEvent, done: RunView[]) {
           {},
           h('b', {}, v.title || '이름 없는 프로젝트'),
           h('span', { class: `quiet ${v.ended === 'done' ? '' : 'task-blocked'}` }, `${why[v.ended ?? ''] ?? v.ended} · ${clock(v.startedAt)} · ${kTok(v.tokens)} 토큰${v.ticket ? (v.posted ? ' · 메모 올림' : ' · 티켓') : ''}`),
-          v.ticket && v.ended === 'done' && v.result ? h('button', { class: 'link', onclick: () => (shut(), roofActions.handoff(v)) }, v.posted ? '메모 다시 보기' : '결과 메모 보기') : null,
+          h(
+            'span',
+            { class: 'rp-links' },
+            h('button', { class: 'link', onclick: () => (shut(), roofActions.replay(v)) }, '다시 보기'),
+            v.ticket && v.ended === 'done' && v.result ? h('button', { class: 'link', onclick: () => (shut(), roofActions.handoff(v)) }, v.posted ? '메모 다시 보기' : '결과 메모 보기') : null,
+          ),
         ),
       ),
     ),
