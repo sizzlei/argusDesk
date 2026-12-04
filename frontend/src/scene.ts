@@ -101,6 +101,26 @@ export class Scene {
   roofTick: ((ms: number, T: number) => void) | null = null; // what moves on the roof garden, while it is shown
   roof: RoofData = { sessions: [], hives: [], queued: [], done: [], ready: false, now: Date.now() }; // what the roof garden shows
 
+  /**
+   * Lets go of the moving parts of the floor drawn before: they are about to
+   * be destroyed, and a part still moved each frame after that throws (its
+   * position is gone). Every floor (warehouse, lodge, roof) starts with this.
+   */
+  forgetFloor() {
+    this.truck = null;
+    this.truckGx = -1;
+    this.pets = [];
+    this.drops = [];
+    this.people = [];
+    this.rooms = [];
+    this.mine = null;
+    this.dustAt.clear();
+    this.belts = [];
+    this.belt = null;
+    this.lamps = [];
+    this.bench = null;
+  }
+
   /** New things for the roof garden: drawn again when it is the floor shown. */
   setRoof(data: RoofData) {
     this.roof = data;
@@ -918,18 +938,7 @@ export class Scene {
       rooms.some((z, i) => Math.floor(i / COLS) === r && z.kind === 'desk') ? ZH + DESK_EXTRA : ZH,
     );
     const depth = rowY(rows - 1) + grid.rowDepths[rows - 1];
-    this.truck = null;
-    this.truckGx = -1;
-    this.pets = [];
-    this.drops = []; // drawn again below: a fall under way goes on where it was
-    this.people = [];
-    this.rooms = [];
-    this.mine = null;
-    this.dustAt.clear();
-    this.belts = [];
-    this.belt = null;
-    this.lamps = [];
-    this.bench = null;
+    this.forgetFloor(); // drops are drawn again below: a fall under way goes on where it was
     drawBuilding(this, width, depth, rows, cols, snap.spaces.indexOf(space), space.name, snap.spaces.length);
 
     const prop = (gx: number, gy: number, draw: (g: Graphics) => void, bias = 0) => {

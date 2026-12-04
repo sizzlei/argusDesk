@@ -201,11 +201,7 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
   s.ground.removeChildren().forEach((c) => c.destroy(GONE));
   s.signs.removeChildren().forEach((c) => c.destroy(GONE));
   s.things.children.filter((c) => c.label === 'prop').forEach((c) => c.destroy(GONE));
-  s.truck = null;
-  s.people = [];
-  s.belts = [];
-  s.belt = null;
-  s.lamps = [];
+  s.forgetFloor();
   s.lampLayer.removeChildren().forEach((c) => c.destroy(GONE));
   grid.rowDepths = [D];
   grid.rowGap = ROW_GAP;
