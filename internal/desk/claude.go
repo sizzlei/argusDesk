@@ -250,13 +250,14 @@ func (a *App) RoofDeleteTemplate(id string) error {
 // RoofToolGroups is the permission table of a role: which tools, and whether "allow" may be chosen.
 func (a *App) RoofToolGroups() []roles.ToolGroup { return roles.ToolGroups }
 
-// RoofChatStart opens a 1:1 chat. dir "" = the chat gets its own empty folder.
-func (a *App) RoofChatStart(title, dir, model string) (string, error) {
+// RoofChatStart opens a 1:1 chat. dir "" = the chat gets its own empty folder;
+// onlySkills gives it just the named skills instead of all my personal ones.
+func (a *App) RoofChatStart(title, dir, model string, onlySkills bool, skills []string) (string, error) {
 	c, err := a.roofCtrl()
 	if err != nil {
 		return "", err
 	}
-	return c.ChatStart(context.Background(), title, dir, model)
+	return c.ChatStart(context.Background(), title, dir, model, onlySkills, skills)
 }
 
 // RoofChatSend sends my message; the answer arrives as roof:item events.

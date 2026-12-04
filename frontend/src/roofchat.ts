@@ -6,6 +6,7 @@
 import type { Backend } from './backend';
 import { type Item, type PendingReq, clock, gatePreview, shortTool } from './roofmodel';
 import { confirmAction, errText, h } from './ui';
+import { skillPicker } from './roofskills';
 
 /** Chat ids start with this (app.ChatPrefix); projects never do. */
 export const CHAT = 'chat_';
@@ -19,6 +20,8 @@ export interface ChatView {
   title: string;
   dir: string;
   scratch: boolean; // its own empty folder
+  onlySkills: boolean; // only the picked skills, not every personal one
+  skills: string[];
   model: string;
   startedAt: string;
   lastAt: string;
@@ -42,7 +45,7 @@ export function chatsOf(items: Iterable<Item>, pending: PendingReq[]): ChatView[
   for (const it of items) {
     if (!isChat(it.runId)) continue;
     if (it.type === 'chat.started') {
-      chats.set(it.runId, { id: it.runId, title: it.text || NEW, dir: str(it.meta?.dir), scratch: !!it.meta?.scratch, model: str(it.meta?.model), startedAt: it.at, lastAt: it.at, lines: [], busy: false, state: 'idle', tokens: 0, use: new Map() });
+      chats.set(it.runId, { id: it.runId, title: it.text || NEW, dir: str(it.meta?.dir), scratch: !!it.meta?.scratch, onlySkills: !!it.meta?.onlySkills, skills: Array.isArray(it.meta?.skills) ? (it.meta.skills as unknown[]).map(str) : [], model: str(it.meta?.model), startedAt: it.at, lastAt: it.at, lines: [], busy: false, state: 'idle', tokens: 0, use: new Map() });
       continue;
     }
     const c = chats.get(it.runId);
@@ -139,6 +142,13 @@ export function openNewChat(backend: Backend, started: (id: string) => void) {
   const pick = h('button', { type: 'button' }, '폴더 고르기') as HTMLButtonElement;
   const drop = h('button', { type: 'button', hidden: true }, '폴더 빼기') as HTMLButtonElement;
   const model = h('select', { id: 'nc-model' }, ...MODELS.map(([v, n]) => h('option', { value: v }, n))) as HTMLSelectElement;
+  let only = false;
+  let picked: string[] = [];
+  const skillsBox = h('div', {}, h('p', { class: 'quiet' }, '스킬을 읽는 중…'));
+  void backend.roofSkills().then(
+    (list) => skillsBox.replaceChildren(skillPicker(list, false, [], (o, p) => ((only = o), (picked = p)), 'nc-skills')),
+    (e) => skillsBox.replaceChildren(h('p', { class: 'error' }, `스킬을 읽지 못했습니다: ${errText(e)}`)),
+  );
   const error = h('p', { class: 'error', hidden: true });
   const go = h('button', { class: 'primary' }, '대화 시작') as HTMLButtonElement;
   pick.addEventListener('click', async () => {
@@ -157,7 +167,7 @@ export function openNewChat(backend: Backend, started: (id: string) => void) {
     go.disabled = true;
     error.hidden = true;
     try {
-      const id = await backend.roofChatStart(title.value.trim(), dir, model.value);
+      const id = await backend.roofChatStart(title.value.trim(), dir, model.value, only, picked);
       close();
       started(id);
     } catch (e) {
@@ -175,6 +185,8 @@ export function openNewChat(backend: Backend, started: (id: string) => void) {
     h('p', { class: 'quiet' }, '폴더를 고르면 그 안의 파일을 읽고 고칠 수 있습니다. 파일 쓰기와 셸 명령은 승인을 받습니다. 폴더가 없으면 빈 작업 폴더에서 대화합니다.'),
     h('label', { for: 'nc-model' }, '모델'),
     model,
+    h('label', {}, '스킬'),
+    skillsBox,
     error,
     h('div', { class: 'buttons' }, h('button', { onclick: close }, '취소'), go),
   );
@@ -261,7 +273,7 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
     if (!c) return close(); // closed elsewhere
     cur = c;
     head.textContent = c.title;
-    meta.textContent = `${c.scratch ? '폴더 없음' : c.dir} · ${c.model || '기본 모델'} · ${clock(c.startedAt)} 시작 · ${Math.round(c.tokens / 1000)}k 토큰`;
+    meta.textContent = `${c.scratch ? '폴더 없음' : c.dir} · ${c.model || '기본 모델'} · ${c.onlySkills ? (c.skills.length ? `스킬 ${c.skills.join(', ')}` : '스킬 없음') : '내 스킬 모두'} · ${clock(c.startedAt)} 시작 · ${Math.round(c.tokens / 1000)}k 토큰`;
     // only new lines are added, so a selection or the scroll is not lost
     const near = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
     if (c.lines.length < shown || (shown <= 0 && c.lines.length)) {

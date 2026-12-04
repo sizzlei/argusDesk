@@ -522,3 +522,36 @@ func Front(md string) (map[string]string, bool) {
 	}
 	return out, true
 }
+
+// PluginName is the plugin a role's skills are handed over in; Claude
+// shows them as "roof-skills:<name>".
+const PluginName = "roof-skills"
+
+// BuildPlugin makes dst a Claude Code plugin holding copies of the named
+// skills (dst is replaced). Copies, so a skill edited while a project runs
+// does not change under its agents, and the next run takes the new one.
+func (s *Store) BuildPlugin(dst string, names []string) error {
+	if err := os.RemoveAll(dst); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(dst, ".claude-plugin"), 0o700); err != nil {
+		return err
+	}
+	manifest := fmt.Sprintf("{\n  \"name\": %q,\n  \"description\": \"옥상 정원이 역할에 고른 스킬\"\n}\n", PluginName)
+	if err := os.WriteFile(filepath.Join(dst, ".claude-plugin", "plugin.json"), []byte(manifest), 0o600); err != nil {
+		return err
+	}
+	for _, n := range names {
+		if err := CheckName(n); err != nil {
+			return err
+		}
+		src := filepath.Join(s.Dir, n)
+		if _, err := os.Stat(filepath.Join(src, "SKILL.md")); err != nil {
+			return fmt.Errorf("스킬 %s를 씨앗 보관함에서 찾을 수 없습니다", n)
+		}
+		if err := copyDir(src, filepath.Join(dst, "skills", n)); err != nil {
+			return fmt.Errorf("스킬 %s: %w", n, err)
+		}
+	}
+	return nil
+}

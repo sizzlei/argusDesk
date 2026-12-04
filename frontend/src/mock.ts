@@ -680,7 +680,7 @@ export function mockBackend(): Backend {
     roofSettings: () => roof.settings(),
     roofSaveSettings: (st) => roof.saveSettings(st),
     roofClaudeVersion: async () => '2.1.334 (Claude Code)',
-    roofChatStart: (title, dir, model) => roof.chatStart(title, dir, model),
+    roofChatStart: (title, dir, model, onlySkills, skills) => roof.chatStart(title, dir, model, onlySkills, skills),
     roofChatSend: (id, text) => roof.chatSend(id, text),
     roofChatStop: (id) => roof.chatStop(id),
     roofChatEnd: (id) => roof.chatEnd(id),

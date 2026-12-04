@@ -3,8 +3,9 @@
 // ArgusClaude's Role Studio.
 
 import type { Backend } from './backend';
-import type { MCPServer, RoofRole, RoofTemplate, ToolGroup, ToolMode } from './roofmodel';
+import type { MCPServer, RoofRole, SkillInfo, RoofTemplate, ToolGroup, ToolMode } from './roofmodel';
 import { confirmAction, errText, fill, h } from './ui';
+import { skillPicker } from './roofskills';
 
 const MODELS: [string, string][] = [
   ['', '시작할 때 고른 모델'],
@@ -24,6 +25,7 @@ export async function openTeams(backend: Backend, changed: () => void = () => {}
   let templates: RoofTemplate[] = [];
   let groups: ToolGroup[] = [];
   let servers: MCPServer[] = [];
+  let skillList: SkillInfo[] = [];
   let draft: RoofTemplate | null = null;
   let fresh = false; // a copy not saved yet
   let roleId = '';
@@ -248,6 +250,15 @@ export async function openTeams(backend: Backend, changed: () => void = () => {}
       role ? h('h4', {}, '도구 권한') : null,
       perms,
       role ? h('p', { class: 'quiet small' }, `파일 도구는 허용이어도 작업 폴더 밖은 항상 거부됩니다. "승인 필요"는 로봇 강아지가 내 승인을 기다립니다.${servers.length ? ' MCP 서버는 허용이어도 위험도 높은 도구는 승인을 받습니다.' : ' MCP 서버는 안테나에서 등록하면 여기에 나옵니다.'}`) : null,
+      role ? h('h4', {}, '스킬') : null,
+      role
+        ? skillPicker(skillList, !!role.onlySkills, role.skills ?? [], (only, picked) => {
+            role.onlySkills = only || undefined;
+            role.skills = only && picked.length ? picked : undefined;
+            dlg.oninput?.(new Event('input'));
+          }, `rt-skills-${role.id}`)
+        : null,
+      role ? h('p', { class: 'quiet small' }, '고른 스킬은 프로젝트를 시작할 때 복사해 넘깁니다. 진행 중에 씨앗 보관함에서 고쳐도 다음 프로젝트부터 바뀝니다. 작업 폴더 안의 .claude/skills는 어느 쪽이든 씁니다.') : null,
       role && t.roles.length > 1 ? h('button', { class: 'rt-remove', onclick: () => void removeRole(role) }, `${role.name} 역할 지우기`) : null,
     );
     fill(
@@ -276,6 +287,7 @@ export async function openTeams(backend: Backend, changed: () => void = () => {}
   dlg.showModal();
   try {
     [templates, groups, servers] = await Promise.all([backend.roofTemplates(), backend.roofToolGroups(), backend.roofMCPServers().catch(() => [])]);
+    skillList = await backend.roofSkills().catch(() => []);
     if (templates[0]) {
       draft = clone(templates[0]);
       roleId = draft.lead;

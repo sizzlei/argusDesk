@@ -73,7 +73,7 @@ export interface Backend {
   /** claude --version of bin ("" = the saved path). */
   roofClaudeVersion(bin: string): Promise<string>;
   // 1:1 chats: dir "" = the chat's own empty folder
-  roofChatStart(title: string, dir: string, model: string): Promise<string>;
+  roofChatStart(title: string, dir: string, model: string, onlySkills: boolean, skills: string[]): Promise<string>;
   roofChatSend(id: string, text: string): Promise<void>;
   roofChatStop(id: string): Promise<void>;
   roofChatEnd(id: string): Promise<void>;
@@ -187,7 +187,7 @@ async function real(): Promise<Backend> {
     roofSettings: () => call('RoofSettings'),
     roofSaveSettings: (st) => call('RoofSaveSettings', st),
     roofClaudeVersion: (bin) => call('RoofClaudeVersion', bin),
-    roofChatStart: (title, dir, model) => call('RoofChatStart', title, dir, model),
+    roofChatStart: (title, dir, model, onlySkills, skills) => call('RoofChatStart', title, dir, model, onlySkills, skills),
     roofChatSend: (id, text) => call('RoofChatSend', id, text),
     roofChatStop: (id) => call('RoofChatStop', id),
     roofChatEnd: (id) => call('RoofChatEnd', id),

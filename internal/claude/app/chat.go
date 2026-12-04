@@ -13,6 +13,7 @@ import (
 	"github.com/sizzlei/argusDesk/internal/claude/commmcp"
 	"github.com/sizzlei/argusDesk/internal/claude/domain"
 	"github.com/sizzlei/argusDesk/internal/claude/roles"
+	"github.com/sizzlei/argusDesk/internal/claude/skills"
 	"github.com/sizzlei/argusDesk/internal/claude/team"
 )
 
@@ -46,6 +47,8 @@ const chatPrompt = `너는 사용자와 1:1로 대화하는 도우미 "정원사
 type chatState struct {
 	id, dir, model, session string
 	scratch                 bool
+	onlySkills              bool // no personal skills, only these
+	skills                  []string
 	turn                    *runState // the turn running now, nil between turns
 }
 
@@ -62,7 +65,16 @@ func (c *Controller) loadChats(ctx context.Context) error {
 			dir, _ := it.Meta["dir"].(string)
 			model, _ := it.Meta["model"].(string)
 			scratch, _ := it.Meta["scratch"].(bool)
-			chats[it.RunID] = &chatState{id: it.RunID, dir: dir, model: model, scratch: scratch}
+			only, _ := it.Meta["onlySkills"].(bool)
+			var names []string
+			if l, ok := it.Meta["skills"].([]any); ok {
+				for _, n := range l {
+					if s, ok := n.(string); ok {
+						names = append(names, s)
+					}
+				}
+			}
+			chats[it.RunID] = &chatState{id: it.RunID, dir: dir, model: model, scratch: scratch, onlySkills: only, skills: names}
 		case string(domain.EventChatTurn):
 			if s, ok := it.Meta["session"].(string); ok && s != "" && chats[it.RunID] != nil {
 				chats[it.RunID].session = s
@@ -76,9 +88,21 @@ func (c *Controller) loadChats(ctx context.Context) error {
 }
 
 // ChatStart opens a chat. dir is optional: without one the chat works in
-// its own empty folder under the data directory.
-func (c *Controller) ChatStart(ctx context.Context, title, dir, model string) (string, error) {
+// its own empty folder under the data directory. onlySkills gives it just
+// the named skills instead of every personal one.
+func (c *Controller) ChatStart(ctx context.Context, title, dir, model string, onlySkills bool, names []string) (string, error) {
 	id := ChatPrefix + strings.ToLower(domain.NewID())
+	if !onlySkills {
+		names = nil
+	}
+	if len(names) > roles.MaxSkills {
+		return "", fmt.Errorf("스킬은 %d개까지 고를 수 있습니다", roles.MaxSkills)
+	}
+	for _, n := range names {
+		if err := skills.CheckName(n); err != nil {
+			return "", err
+		}
+	}
 	dir = strings.TrimSpace(dir)
 	scratch := dir == ""
 	if scratch {
@@ -101,13 +125,17 @@ func (c *Controller) ChatStart(ctx context.Context, title, dir, model string) (s
 	if model == "" {
 		model = c.Settings().DefaultModel
 	}
-	e := domain.NewEvent(domain.EventChatStarted, id, "user", "", map[string]any{"dir": dir, "model": model, "scratch": scratch})
+	meta := map[string]any{"dir": dir, "model": model, "scratch": scratch}
+	if onlySkills {
+		meta["onlySkills"], meta["skills"] = true, append([]string{}, names...)
+	}
+	e := domain.NewEvent(domain.EventChatStarted, id, "user", "", meta)
 	e.Payload = []byte(title)
 	if _, err := c.bus.Publish(ctx, e); err != nil {
 		return "", err
 	}
 	c.mu.Lock()
-	c.chats[id] = &chatState{id: id, dir: dir, model: model, scratch: scratch}
+	c.chats[id] = &chatState{id: id, dir: dir, model: model, scratch: scratch, onlySkills: onlySkills, skills: names}
 	c.mu.Unlock()
 	return id, nil
 }
@@ -138,6 +166,14 @@ func (c *Controller) ChatSend(ctx context.Context, id, text string) error {
 	if fi, err := os.Stat(ch.dir); err != nil || !fi.IsDir() {
 		return errors.New("대화 폴더를 찾을 수 없습니다: " + ch.dir)
 	}
+	// the picked skills, copied afresh each turn so an edit in the cabinet counts
+	plugin := ""
+	if ch.onlySkills && len(ch.skills) > 0 {
+		plugin = c.pluginDir(id)
+		if err := c.Skills.BuildPlugin(plugin, ch.skills); err != nil {
+			return err
+		}
+	}
 	disallowed, policy := roles.Role{Tools: chatTools}.Permissions()
 	runCtx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	rs := &runState{id: id, cancel: cancel, done: make(chan struct{}), dir: ch.dir, started: time.Now(), roles: []string{ChatRole}}
@@ -148,6 +184,7 @@ func (c *Controller) ChatSend(ctx context.Context, id, text string) error {
 		Members: []team.Member{{
 			Role: ChatRole, Name: "정원사", Abbr: "정원", Prompt: text, RolePrompt: chatPrompt,
 			DisallowedTools: disallowed, Policy: &policy, Resume: ch.session,
+			OnlySkills: ch.onlySkills, PluginDir: plugin,
 		}},
 		Pub: c.bus, Events: c.store, Human: c.broker.Human, Asker: c.broker,
 	}
@@ -198,6 +235,7 @@ func (c *Controller) ChatEnd(ctx context.Context, id string) error {
 	if ch == nil {
 		return errors.New("이미 닫힌 대화입니다")
 	}
+	_ = os.RemoveAll(c.pluginDir(id))
 	if ch.scratch && strings.HasPrefix(filepath.Base(ch.dir), ChatPrefix) {
 		_ = os.RemoveAll(ch.dir)
 	}

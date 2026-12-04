@@ -6134,3 +6134,44 @@ dialog.confirm.roof-chat[open] {
 .roof-skills .buttons .rt-left-btn {
   margin-right: auto;
 }
+
+/* which skills a role or a chat gets */
+.sk-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+}
+.sk-pick .sk-mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 400;
+  color: var(--ink);
+}
+.sk-pick .sk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 0 22px;
+  max-height: 180px;
+  overflow: auto;
+}
+.sk-pick .sk-item {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 400;
+  color: var(--ink);
+}
+.sk-pick .sk-item .quiet {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sk-pick .sk-item.task-blocked {
+  color: var(--old);
+}

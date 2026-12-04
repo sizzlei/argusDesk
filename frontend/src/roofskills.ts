@@ -205,3 +205,49 @@ export async function openSkills(backend: Backend) {
   }
   draw();
 }
+
+/**
+ * Which skills a role or a chat gets: every personal skill (as in the
+ * terminal), or only the ones ticked here. `changed` is told each change.
+ */
+export function skillPicker(list: SkillInfo[], only: boolean, picked: string[], changed: (only: boolean, picked: string[]) => void, name: string) {
+  let on = only;
+  let chosen = [...picked];
+  const box = h('div', { class: 'sk-pick' });
+  const draw = () => {
+    const radio = (value: boolean, label: string) => {
+      const r = h('input', { type: 'radio', name, checked: on === value || undefined }) as HTMLInputElement;
+      r.addEventListener('change', () => {
+        on = value;
+        changed(on, chosen);
+        draw();
+      });
+      return h('label', { class: 'sk-mode' }, r, label);
+    };
+    const missing = chosen.filter((n) => !list.some((s) => s.name === n));
+    const rows: HTMLElement[] = [
+      ...list.map((s) => {
+        const c = h('input', { type: 'checkbox', checked: chosen.includes(s.name) || undefined, disabled: !!s.problem || undefined }) as HTMLInputElement;
+        c.addEventListener('change', () => {
+          chosen = c.checked ? [...chosen, s.name] : chosen.filter((n) => n !== s.name);
+          changed(on, chosen);
+        });
+        return h('label', { class: 'sk-item', title: s.problem ?? s.description }, c, h('code', {}, s.name), h('span', { class: 'quiet' }, s.problem ?? s.description));
+      }),
+      ...missing.map((n) => {
+        const c = h('input', { type: 'checkbox', checked: true }) as HTMLInputElement;
+        c.addEventListener('change', () => {
+          chosen = chosen.filter((x) => x !== n);
+          changed(on, chosen);
+          draw();
+        });
+        return h('label', { class: 'sk-item task-blocked' }, c, h('code', {}, n), h('span', {}, '씨앗 보관함에 없음 · 이대로면 시작하지 못합니다'));
+      }),
+    ];
+    if (!rows.length) rows.push(h('p', { class: 'quiet small' }, '씨앗 보관함에 스킬이 없습니다. 고르지 않으면 작업 폴더의 .claude/skills만 씁니다.'));
+    box.replaceChildren(radio(false, '내 스킬 모두 · 터미널과 같게'), radio(true, '고른 스킬만 · 내 다른 스킬과 플러그인은 쓰지 않음'));
+    if (on) box.append(h('div', { class: 'sk-list' }, ...rows));
+  };
+  draw();
+  return box;
+}

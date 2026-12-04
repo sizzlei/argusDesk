@@ -39,7 +39,7 @@ export type PendingReq = { id: string; kind: 'gate' | 'ask'; runId: string; role
 /** How a role may use a group of tools (internal/claude/roles.Mode). */
 export type ToolMode = 'allow' | 'gate' | 'deny';
 /** One role of a team (internal/claude/roles.Role). */
-export type RoofRole = { id: string; name: string; abbr: string; color: string; mission: string; model: string; tools: Record<string, ToolMode>; mcp?: Record<string, ToolMode> };
+export type RoofRole = { id: string; name: string; abbr: string; color: string; mission: string; model: string; tools: Record<string, ToolMode>; mcp?: Record<string, ToolMode>; onlySkills?: boolean; skills?: string[] };
 /** A team template (internal/claude/roles.Template). */
 export type RoofTemplate = { id: string; name: string; description: string; lead: string; roles: RoofRole[]; builtin?: boolean; modified?: boolean; version?: number; updatedAt?: string };
 /** A row of a role's permission table (internal/claude/roles.ToolGroup). */

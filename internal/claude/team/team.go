@@ -52,6 +52,8 @@ type Member struct {
 	MCPServers      map[string]claudecode.MCPServer // besides argus-comm; secrets as ${VAR}
 	Env             []string                        // KEY=VALUE for those ${VAR}s
 	Resume          string                          // Claude Code session to continue
+	OnlySkills      bool                            // no personal skills: only PluginDir's
+	PluginDir       string                          // a plugin folder with the member's skills
 }
 
 // Team is one Run.
@@ -210,6 +212,8 @@ func (t *Team) Run(ctx context.Context) (Result, error) {
 				WorkDir:         dir,
 				Env:             append([]string{"ARGUS_COMM_TOKEN=" + token}, m.Env...),
 				Resume:          m.Resume,
+				OnlySkills:      m.OnlySkills,
+				PluginDir:       m.PluginDir,
 			},
 		}
 		if t.Tee != nil {

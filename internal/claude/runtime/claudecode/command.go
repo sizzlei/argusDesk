@@ -24,9 +24,17 @@
 //	--model <m>
 //	--allowedTools / --disallowedTools  comma or space separated
 //	-r / --resume <session-id>   continue a session (roof 1:1 chat: one
-//	                             process per turn). NOT yet checked against
-//	                             `claude --help` here: confirm the flag and
-//	                             that it combines with -p before release.
+//	                             process per turn)
+//	--setting-sources <list>     which settings files load (user, project,
+//	                             local). Leaving "user" out also leaves out
+//	                             the personal skills in ~/.claude/skills
+//	--plugin-dir <path>          load a plugin for this session only; its
+//	                             skills/ folder brings the role's own skills
+//
+// The last three checked with `claude --help` and real runs of 2.1.336 on
+// 2026-12-05: with "--setting-sources project,local --plugin-dir <p>" the
+// init line lists the plugin's skills and none of ~/.claude/skills.
+// --disable-slash-commands turns plugin skills off too, so it is not used.
 //
 // Also available, not used yet: -w/--worktree (git worktree per session),
 // --add-dir, --permission-mode.
@@ -61,6 +69,10 @@ type Spec struct {
 	WorkDir         string   // inside the project's output folder (workspace.Guard)
 	Env             []string // extra KEY=VALUE, e.g. ARGUS_COMM_TOKEN
 	Resume          string   // session id to continue ("" = new session)
+	// OnlySkills: no personal skills, only those in PluginDir (which may be
+	// "": then no skills but the work folder's own .claude/skills).
+	OnlySkills bool
+	PluginDir  string
 }
 
 // Args builds the argument list. It never includes secrets: tokens travel
@@ -79,6 +91,12 @@ func (s Spec) Args() ([]string, error) {
 		"--mcp-config", s.MCPConfigPath,
 		"--strict-mcp-config",
 		"--permission-prompt-tool", PermissionTool,
+	}
+	if s.OnlySkills {
+		args = append(args, "--setting-sources", "project,local")
+	}
+	if s.PluginDir != "" {
+		args = append(args, "--plugin-dir", s.PluginDir)
 	}
 	if s.Resume != "" {
 		args = append(args, "--resume", s.Resume)

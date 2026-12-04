@@ -27,6 +27,7 @@ import (
 	"github.com/sizzlei/argusDesk/internal/claude/mcpreg"
 	"github.com/sizzlei/argusDesk/internal/claude/notify"
 	"github.com/sizzlei/argusDesk/internal/claude/roles"
+	"github.com/sizzlei/argusDesk/internal/claude/skills"
 	"github.com/sizzlei/argusDesk/internal/claude/store/sqlite"
 	"github.com/sizzlei/argusDesk/internal/claude/team"
 )
@@ -75,8 +76,10 @@ type Controller struct {
 
 	// People: approvals and questions wait here. Notifier is the OS
 	// notification sink (notify.System() by default).
-	broker   *human.Broker
-	mcp      *mcpreg.Registry
+	broker *human.Broker
+	mcp    *mcpreg.Registry
+	// Skills is the seed cabinet roles pick their skills from.
+	Skills   *skills.Store
 	Notifier notify.Notifier
 	// KeySource is shown in settings (set by the caller that resolved the key).
 	KeySource KeySource
@@ -103,6 +106,11 @@ func Open(cfg config.Config, master crypto.Key, emit func(feed.Item)) (*Controll
 	bus := event.New(st)
 	c := &Controller{cfg: cfg, store: st, bus: bus, feed: &feed.Feed{Store: st, Bus: bus}, lib: &roles.Library{Store: st}, Notifier: notify.System(), runs: map[string]*runState{}, chats: map[string]*chatState{}, bud: newBudgets()}
 	c.mcp = &mcpreg.Registry{Store: st, Keychain: keychain.System()}
+	if c.Skills, err = skills.Default(cfg.DataDir); err != nil {
+		st.Close()
+		return nil, err
+	}
+	_ = os.RemoveAll(c.pluginsDir()) // left by a previous session; nothing runs yet
 	c.broker = &human.Broker{
 		Timeout:   time.Duration(cfg.GateReminderMinutes) * time.Minute,
 		OnRequest: c.notifyRequest,
@@ -286,6 +294,16 @@ func (c *Controller) StartTeam(ctx context.Context, templateID, goal, model, dir
 		return "", fmt.Errorf("%w: %s", ErrLimit, why)
 	}
 	runID := "run_" + strings.ToLower(domain.NewID())
+	if err := c.attachSkills(tpl, members, runID); err != nil {
+		_ = os.RemoveAll(c.pluginDir(runID))
+		return "", err
+	}
+	kept := false
+	defer func() {
+		if !kept {
+			_ = os.RemoveAll(c.pluginDir(runID))
+		}
+	}()
 	q := &queuedRun{id: runID, goal: strings.TrimSpace(goal), model: model, dir: filepath.Clean(dir), tpl: tpl, members: members}
 
 	c.mu.Lock()
@@ -300,6 +318,7 @@ func (c *Controller) StartTeam(ctx context.Context, templateID, goal, model, dir
 	if len(c.queue) == 0 && c.limitLocked(len(members)) == "" {
 		c.launchLocked(q)
 		c.mu.Unlock()
+		kept = true
 		return runID, nil
 	}
 	defer c.mu.Unlock()
@@ -318,6 +337,7 @@ func (c *Controller) StartTeam(ctx context.Context, templateID, goal, model, dir
 		return "", err
 	}
 	c.queue = append(c.queue, q)
+	kept = true
 	return runID, nil
 }
 
@@ -342,6 +362,7 @@ func (c *Controller) launchLocked(q *queuedRun) {
 			e.Payload = []byte(err.Error())
 			_, _ = c.bus.Publish(context.Background(), e)
 		}
+		_ = os.RemoveAll(c.pluginDir(q.id))
 		c.mu.Lock()
 		cancel()
 		delete(c.runs, q.id)
@@ -374,6 +395,7 @@ func (c *Controller) dequeueLocked(runID string) bool {
 
 // endQueued records that a waiting run will not start.
 func (c *Controller) endQueued(runID, why string) {
+	_ = os.RemoveAll(c.pluginDir(runID))
 	e := domain.NewEvent(domain.EventRunEnded, runID, "system", "", map[string]any{"reason": "canceled"})
 	e.Payload = []byte(why)
 	_, _ = c.bus.Publish(context.Background(), e)
@@ -535,4 +557,32 @@ func (c *Controller) Close() error {
 	}
 	c.bus.Close()
 	return c.store.Close()
+}
+
+// pluginsDir holds the plugin folders that hand roles their skills, one per
+// running project or chat, removed when it ends.
+func (c *Controller) pluginsDir() string { return filepath.Join(c.cfg.DataDir, "plugins") }
+
+func (c *Controller) pluginDir(id string) string { return filepath.Join(c.pluginsDir(), id) }
+
+// attachSkills: a role with OnlySkills gets no personal skills, only the
+// ones picked for it, copied into a plugin for this run. members[i] belongs
+// to tpl.Roles[i].
+func (c *Controller) attachSkills(tpl roles.Template, members []team.Member, runID string) error {
+	for i, r := range tpl.Roles {
+		if !r.OnlySkills {
+			continue
+		}
+		m := &members[i]
+		m.OnlySkills = true
+		if len(r.Skills) == 0 {
+			continue
+		}
+		dir := filepath.Join(c.pluginDir(runID), r.ID)
+		if err := c.Skills.BuildPlugin(dir, r.Skills); err != nil {
+			return fmt.Errorf("%s 역할: %w", r.Name, err)
+		}
+		m.PluginDir = dir
+	}
+	return nil
 }

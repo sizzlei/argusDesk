@@ -54,6 +54,10 @@ type Role struct {
 	Model   string          `json:"model"`         // "" = the model chosen when starting
 	Tools   map[string]Mode `json:"tools"`         // ToolGroup.Key -> mode; missing = deny
 	MCP     map[string]Mode `json:"mcp,omitempty"` // MCP server ID -> allow | gate; missing or deny = not connected
+	// OnlySkills gives the role just Skills (folder names in the seed
+	// cabinet) instead of every personal skill on this computer.
+	OnlySkills bool     `json:"onlySkills,omitempty"`
+	Skills     []string `json:"skills,omitempty"`
 }
 
 // Template is a team setup for one kind of project.
@@ -149,11 +153,26 @@ func (t Template) Validate() error {
 			}
 		}
 	}
+	for _, r := range t.Roles {
+		if len(r.Skills) > MaxSkills {
+			return fmt.Errorf("%s: 스킬은 %d개까지 고를 수 있습니다", r.ID, MaxSkills)
+		}
+		for _, n := range r.Skills {
+			if !skillRe.MatchString(n) {
+				return fmt.Errorf("%s: 스킬 이름 %q가 올바르지 않습니다", r.ID, n)
+			}
+		}
+	}
 	if !seen[t.Lead] {
 		return errors.New("리드 역할을 팀 안에서 골라 주세요")
 	}
 	return nil
 }
+
+// MaxSkills is how many skills one role may be given.
+const MaxSkills = 20
+
+var skillRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 func group(key string) (ToolGroup, bool) {
 	for _, g := range ToolGroups {

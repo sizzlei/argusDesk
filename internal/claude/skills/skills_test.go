@@ -128,3 +128,28 @@ func TestImportFolderAndZip(t *testing.T) {
 		t.Fatal("an empty folder has no SKILL.md")
 	}
 }
+
+func TestBuildPlugin(t *testing.T) {
+	s := newStore(t)
+	if _, err := s.Create("a-skill", "설명"); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(t.TempDir(), "p")
+	if err := s.BuildPlugin(dst, []string{"a-skill"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{".claude-plugin/plugin.json", "skills/a-skill/SKILL.md"} {
+		if _, err := os.Stat(filepath.Join(dst, f)); err != nil {
+			t.Fatal(f, err)
+		}
+	}
+	if err := s.BuildPlugin(dst, []string{"missing"}); err == nil {
+		t.Fatal("a missing skill must be named")
+	}
+	if err := s.BuildPlugin(dst, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dst, "skills", "a-skill")); !os.IsNotExist(err) {
+		t.Fatal("rebuilt from scratch")
+	}
+}

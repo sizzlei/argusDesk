@@ -202,9 +202,11 @@ export function roofMock() {
       settings = { ...st };
       return { ...settings };
     },
-    chatStart: async (title: string, dir: string, model: string) => {
+    chatStart: async (title: string, dir: string, model: string, onlySkills: boolean, picked: string[]) => {
       const id = `chat_${++chats}`;
-      push(id, 'chat.started', 'user', { text: title || '새 대화', meta: { dir: dir || `~/.argusdesk/roof/chats/${id}`, scratch: !dir, model: model || settings.defaultModel } });
+      const gone = picked.filter((n) => !skills.some((k) => k.name === n));
+      if (onlySkills && gone.length) throw new Error(`스킬 ${gone[0]}를 씨앗 보관함에서 찾을 수 없습니다`);
+      push(id, 'chat.started', 'user', { text: title || '새 대화', meta: { dir: dir || `~/.argusdesk/roof/chats/${id}`, scratch: !dir, model: model || settings.defaultModel, ...(onlySkills ? { onlySkills: true, skills: picked } : {}) } });
       return id;
     },
     chatSend: async (id: string, text: string) => {
