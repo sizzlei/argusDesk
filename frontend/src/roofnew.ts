@@ -4,6 +4,7 @@
 
 import type { Backend } from './backend';
 import { errText, h } from './ui';
+import { openTeams } from './roofteams';
 
 const MODELS: [string, string][] = [
   ['', '설정의 기본 모델'],
@@ -53,7 +54,7 @@ export async function openNewProject(backend: Backend, started: (id: string) => 
   dlg.append(
     h('h3', {}, '새 프로젝트'),
     h('label', { for: 'rn-tpl' }, '팀'),
-    tpl,
+    h('div', { class: 'rn-row' }, tpl, h('button', { type: 'button', onclick: () => void openTeams(backend, () => void reloadTeams()) }, '팀 관리')),
     about,
     h('label', { for: 'rn-goal' }, '목표'),
     goal,
@@ -69,18 +70,25 @@ export async function openNewProject(backend: Backend, started: (id: string) => 
   document.body.append(dlg);
   dlg.showModal();
   goal.focus();
-  try {
-    const list = await backend.roofTemplates();
-    tpl.append(...list.map((t) => h('option', { value: t.id }, t.name)));
-    const show = () => {
-      const t = list.find((x) => x.id === tpl.value);
-      about.textContent = t ? `${t.description}${t.roles.length ? ` · ${t.roles.map((r) => r.name).join(', ')}` : ''}` : '';
-    };
-    tpl.addEventListener('change', show);
-    show();
-    ready();
-  } catch (e) {
-    error.textContent = `팀 템플릿을 읽지 못했습니다: ${errText(e)}`;
-    error.hidden = false;
+  let list: Awaited<ReturnType<Backend['roofTemplates']>> = [];
+  const show = () => {
+    const t = list.find((x) => x.id === tpl.value);
+    about.textContent = t ? `${t.description}${t.roles.length ? ` · ${t.roles.map((r) => r.name).join(', ')}` : ''}` : '';
+  };
+  tpl.addEventListener('change', show);
+  // the teams, read again after they were changed in the team window
+  async function reloadTeams() {
+    try {
+      const keep = tpl.value;
+      list = await backend.roofTemplates();
+      tpl.replaceChildren(...list.map((t) => h('option', { value: t.id }, t.name)));
+      if (list.some((t) => t.id === keep)) tpl.value = keep;
+      show();
+      ready();
+    } catch (e) {
+      error.textContent = `팀 템플릿을 읽지 못했습니다: ${errText(e)}`;
+      error.hidden = false;
+    }
   }
+  await reloadTeams();
 }

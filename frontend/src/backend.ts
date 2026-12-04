@@ -4,7 +4,7 @@
 // In mock mode (npm run dev:mock) the same interface is served by mock.ts
 // with made-up data, so the screen runs in a plain browser.
 
-import type { Item, PendingReq, RoofSettings, RoofStatus, RoofTemplate } from './roofmodel';
+import type { Item, PendingReq, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
 import type { AppState, BoardError, BoardEvent, CreateForm, GameStats, Presence, Release, RoofSession, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
 
 export interface Backend {
@@ -67,6 +67,9 @@ export interface Backend {
   onRoofItem(cb: (it: Item) => void): void;
   roofPending(): Promise<PendingReq[]>;
   roofTemplates(): Promise<RoofTemplate[]>;
+  roofSaveTemplate(t: RoofTemplate): Promise<RoofTemplate>;
+  roofDeleteTemplate(id: string): Promise<void>;
+  roofToolGroups(): Promise<ToolGroup[]>;
   roofSettings(): Promise<RoofSettings>;
   roofStart(template: string, goal: string, model: string, dir: string): Promise<string>;
   roofStop(run: string): Promise<void>;
@@ -160,6 +163,9 @@ async function real(): Promise<Backend> {
     roofPending: () => call<PendingReq[] | null>('RoofPending').then((r) => r ?? []),
     roofTemplates: () => call<RoofTemplate[] | null>('RoofTemplates').then((r) => r ?? []),
     roofSettings: () => call('RoofSettings'),
+    roofSaveTemplate: (t) => call('RoofSaveTemplate', t),
+    roofDeleteTemplate: (id) => call('RoofDeleteTemplate', id),
+    roofToolGroups: () => call<ToolGroup[] | null>('RoofToolGroups').then((r) => r ?? []),
     roofStart: (template, goal, model, dir) => call('RoofStart', template, goal, model, dir),
     roofStop: (run) => call('RoofStop', run),
     roofDecide: (gate, approve, note) => call('RoofDecide', gate, approve, note),

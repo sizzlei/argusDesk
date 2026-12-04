@@ -226,3 +226,25 @@ func (a *App) RoofClaudeVersion(bin string) (string, error) {
 	}
 	return c.ClaudeVersion(context.Background(), bin)
 }
+
+// RoofSaveTemplate saves a team template (a new one, a copy, or a changed
+// builtin). Its version goes up by one.
+func (a *App) RoofSaveTemplate(t roles.Template) (roles.Template, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return roles.Template{}, err
+	}
+	return c.SaveTemplate(context.Background(), t)
+}
+
+// RoofDeleteTemplate removes a template I made, or puts a builtin back as shipped.
+func (a *App) RoofDeleteTemplate(id string) error {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return err
+	}
+	return c.DeleteTemplate(context.Background(), id)
+}
+
+// RoofToolGroups is the permission table of a role: which tools, and whether "allow" may be chosen.
+func (a *App) RoofToolGroups() []roles.ToolGroup { return roles.ToolGroups }

@@ -11,6 +11,7 @@ import { AGE, ROOF, Scene, TAGS } from './scene';
 import { roofActions, waitingSessions } from './scene/roof';
 import { buildRuns, hivesOf, merge, type Item, type PendingReq } from './roofmodel';
 import { openNewProject } from './roofnew';
+import { openTeams } from './roofteams';
 import { type ProfileAction, profileOpen, renderProfile, toggleProfile } from './profile';
 import { renderSetup } from './setup';
 import type { Presence, WeatherNow, AppState, Box, Change, GameStats, RoofSession, Snapshot } from './types';
@@ -453,7 +454,10 @@ async function boot() {
       },
       {
         title: '옥상 정원',
-        items: [{ label: roofOn ? '옥상 정원 끄기' : '옥상 정원 켜기', run: () => void setRoof(!roofOn), note: roofOn && roofProblem ? `멀티 에이전트를 열지 못했습니다: ${roofProblem}` : '이 PC의 Claude Code 세션(폴더와 상태만)과 멀티 에이전트 프로젝트를 옥상에서 봅니다. 나만 보입니다' }],
+        items: [
+          roofOn && roofReady && { label: '팀 관리', run: () => void openTeams(backend), note: '프로젝트 팀 템플릿 · 역할마다 미션, 모델, 도구 권한' },
+          { label: roofOn ? '옥상 정원 끄기' : '옥상 정원 켜기', run: () => void setRoof(!roofOn), note: roofOn && roofProblem ? `멀티 에이전트를 열지 못했습니다: ${roofProblem}` : '이 PC의 Claude Code 세션(폴더와 상태만)과 멀티 에이전트 프로젝트를 옥상에서 봅니다. 나만 보입니다' },
+        ],
       },
       {
         title: '알림',

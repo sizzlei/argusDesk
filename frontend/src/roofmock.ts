@@ -2,7 +2,7 @@
 // core's own format (internal/claude/feed.Item), so the roof is drawn through
 // the same model as in the app, and its buttons answer.
 
-import type { Item, PendingReq, RoofSettings, RoofTemplate } from './roofmodel';
+import type { Item, PendingReq, RoofSettings, RoofTemplate, ToolGroup } from './roofmodel';
 
 type Member = { id: string; name: string; abbr: string };
 
@@ -11,7 +11,17 @@ const TEMPLATES: (RoofTemplate & { members: Member[] })[] = [
   { id: 'research-brief', name: '조사·정리', description: '가벼운 조사와 요약', lead: 'researcher', roles: [], members: [{ id: 'researcher', name: '리서처', abbr: '조사' }, { id: 'writer', name: '작성자', abbr: '작성' }] },
   { id: 'service-dev', name: '서비스 개발', description: '기능 하나를 기획부터 검증까지', lead: 'planner', roles: [], members: [{ id: 'planner', name: '기획자', abbr: '기획' }, { id: 'backend', name: '백엔드', abbr: '백엔' }, { id: 'qa', name: 'QA', abbr: 'QA' }] },
 ];
-for (const t of TEMPLATES) t.roles = t.members.map((m) => ({ ...m, color: '' }));
+for (const t of TEMPLATES) t.roles = t.members.map((m) => ({ ...m, color: '', mission: `${m.name}로서 맡은 일을 합니다.`, model: '', tools: { read: 'allow', write: m.id === t.lead ? 'deny' : 'gate', shell: 'gate', websearch: 'deny', webfetch: 'deny', subagent: 'deny' } }));
+for (const t of TEMPLATES) Object.assign(t, { builtin: true, modified: false, version: 1 });
+const GROUPS: ToolGroup[] = [
+  { key: 'read', label: '파일 읽기', note: 'Read · Glob · Grep', tools: [], noAllow: false },
+  { key: 'write', label: '파일 쓰기', note: 'Write · Edit · 작업 폴더 안에서만', tools: [], noAllow: false },
+  { key: 'shell', label: '셸 명령', note: 'Bash · 위험', tools: [], noAllow: true },
+  { key: 'websearch', label: '웹 검색', note: 'WebSearch', tools: [], noAllow: false },
+  { key: 'webfetch', label: '웹 페이지 읽기', note: 'WebFetch', tools: [], noAllow: false },
+  { key: 'subagent', label: '하위 에이전트', note: 'Task · 비용 증가', tools: [], noAllow: false },
+];
+const shipped = JSON.stringify(TEMPLATES.map(({ members: _m, ...t }) => t));
 
 export function roofMock() {
   const items: Item[] = [];
@@ -91,7 +101,23 @@ export function roofMock() {
     history: async () => items.slice(),
     on: (cb: (it: Item) => void) => void listeners.push(cb),
     pending: async () => [...pending.values()],
-    templates: async () => TEMPLATES.map(({ members: _m, ...t }) => t),
+    templates: async () => JSON.parse(JSON.stringify(TEMPLATES.map(({ members: _m, ...t }) => t))) as RoofTemplate[],
+    toolGroups: async () => GROUPS,
+    saveTemplate: async (t: RoofTemplate) => {
+      const i = TEMPLATES.findIndex((x) => x.id === t.id);
+      const base = (JSON.parse(shipped) as RoofTemplate[]).find((x) => x.id === t.id);
+      const next = { ...JSON.parse(JSON.stringify(t)), builtin: !!base, modified: !!base, version: (t.version ?? 0) + 1, members: t.roles.map((r) => ({ id: r.id, name: r.name, abbr: r.abbr })) };
+      if (i >= 0) TEMPLATES[i] = next;
+      else TEMPLATES.push(next);
+      return next as RoofTemplate;
+    },
+    deleteTemplate: async (id: string) => {
+      const i = TEMPLATES.findIndex((x) => x.id === id);
+      const base = (JSON.parse(shipped) as RoofTemplate[]).find((x) => x.id === id);
+      if (i < 0) return;
+      if (base) TEMPLATES[i] = { ...base, members: base.roles.map((r) => ({ id: r.id, name: r.name, abbr: r.abbr })) } as (typeof TEMPLATES)[number];
+      else TEMPLATES.splice(i, 1);
+    },
     settings: async (): Promise<RoofSettings> => ({ claudeBin: 'claude', defaultModel: 'sonnet', projectBudget: 800_000, dailyLimit: 5_000_000, gateWaitMinutes: 10, budgetAction: 'stop', maxProjects: 4, maxAgents: 16, notifyGate: true, notifyAsk: true, animation: 'rich', neon: 'off' }),
     start: async (template: string, goal: string) => {
       const id = `r${++next}`;

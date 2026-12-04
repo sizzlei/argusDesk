@@ -35,8 +35,14 @@ export type RoofStatus = {
 /** Something waiting for me (internal/claude/human.Request). */
 export type PendingReq = { id: string; kind: 'gate' | 'ask'; runId: string; role: string; tool?: string; risk?: string; at: string };
 
-/** A team template (internal/claude/roles.Template), as far as the roof uses it. */
-export type RoofTemplate = { id: string; name: string; description: string; lead: string; roles: { id: string; name: string; abbr: string; color: string }[] };
+/** How a role may use a group of tools (internal/claude/roles.Mode). */
+export type ToolMode = 'allow' | 'gate' | 'deny';
+/** One role of a team (internal/claude/roles.Role). */
+export type RoofRole = { id: string; name: string; abbr: string; color: string; mission: string; model: string; tools: Record<string, ToolMode>; mcp?: Record<string, ToolMode> };
+/** A team template (internal/claude/roles.Template). */
+export type RoofTemplate = { id: string; name: string; description: string; lead: string; roles: RoofRole[]; builtin?: boolean; modified?: boolean; version?: number; updatedAt?: string };
+/** A row of a role's permission table (internal/claude/roles.ToolGroup). */
+export type ToolGroup = { key: string; label: string; note: string; tools: string[]; noAllow: boolean };
 
 /** The multi-agent settings (internal/claude/app.Settings). */
 export type RoofSettings = {
