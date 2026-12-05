@@ -157,6 +157,7 @@ func (c *Controller) loadChats(ctx context.Context) error {
 			guide, _ := it.Meta["guideId"].(string)
 			kind, _ := it.Meta["kind"].(string)
 			ro, _ := it.Meta["readOnly"].(bool)
+			ro = ro || kind == "slack" // the morning summary only reads (also one made before readOnly existed)
 			chats[it.RunID] = &chatState{id: it.RunID, dir: dir, model: model, scratch: scratch, onlySkills: only, skills: strList(it.Meta["skills"]), guide: guide, mcp: strList(it.Meta["mcp"]), kind: kind, readOnly: ro}
 		case string(domain.EventChatRoutine):
 			if ch := chats[it.RunID]; ch != nil {

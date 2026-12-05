@@ -57,7 +57,7 @@ export function chatsOf(items: Iterable<Item>, pending: PendingReq[]): ChatView[
   for (const it of items) {
     if (!isChat(it.runId)) continue;
     if (it.type === 'chat.started') {
-      chats.set(it.runId, { id: it.runId, title: it.text || NEW, dir: str(it.meta?.dir), scratch: !!it.meta?.scratch, onlySkills: !!it.meta?.onlySkills, guide: str(it.meta?.guide), skills: list(it.meta?.skills), mcp: list(it.meta?.mcp), kind: str(it.meta?.kind), readOnly: !!it.meta?.readOnly, ranDay: '', model: str(it.meta?.model), startedAt: it.at, lastAt: it.at, lines: [], busy: false, state: 'idle', tokens: 0, use: new Map() });
+      chats.set(it.runId, { id: it.runId, title: it.text || NEW, dir: str(it.meta?.dir), scratch: !!it.meta?.scratch, onlySkills: !!it.meta?.onlySkills, guide: str(it.meta?.guide), skills: list(it.meta?.skills), mcp: list(it.meta?.mcp), kind: str(it.meta?.kind), readOnly: !!it.meta?.readOnly || it.meta?.kind === 'slack', ranDay: '', model: str(it.meta?.model), startedAt: it.at, lastAt: it.at, lines: [], busy: false, state: 'idle', tokens: 0, use: new Map() });
       continue;
     }
     const c = chats.get(it.runId);
