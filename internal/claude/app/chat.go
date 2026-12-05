@@ -41,7 +41,7 @@ var chatTools = map[string]roles.Mode{
 	"websearch": roles.ModeAllow, "webfetch": roles.ModeAllow, "subagent": roles.ModeDeny,
 }
 
-const chatPrompt = `너는 사용자와 1:1로 대화하는 도우미 "정원사"다.
+const chatPrompt = `너는 AI 사무실에서 사용자와 1:1로 대화하는 도우미다.
 - 한국어로, 핵심부터 간결하게 답한다.
 - 파일은 작업 폴더 안에서만 다룬다. 파일 쓰기와 셸 명령은 사용자가 승인해야 실행된다. 거부되면 다시 시도하지 말고 이유를 묻거나 다른 방법을 제안한다.
 - 추측으로 사실을 만들지 않는다. 모르면 모른다고 쓴다.`
@@ -214,7 +214,7 @@ func (c *Controller) ChatOpen(ctx context.Context, sp ChatSpec) (string, error) 
 			continue
 		}
 		if _, err := c.mcp.Get(ctx, m); err != nil {
-			return "", fmt.Errorf("MCP 서버 %q가 안테나에 없습니다. 먼저 등록하세요", m)
+			return "", fmt.Errorf("MCP 서버 %q가 통신 랙에 없습니다. 먼저 등록하세요", m)
 		}
 		servers = append(servers, m)
 	}
@@ -337,14 +337,14 @@ func (c *Controller) chatSend(ctx context.Context, id, text, shown, day string) 
 	disallowed, policy := roles.Role{Tools: tools}.Permissions()
 	policy.ReadOnly = ch.readOnly
 	member := team.Member{
-		Role: ChatRole, Name: "정원사", Abbr: "정원", Prompt: text, RolePrompt: rolePrompt + guide.prompt(),
+		Role: ChatRole, Name: "도우미", Abbr: "도우미", Prompt: text, RolePrompt: rolePrompt + guide.prompt(),
 		DisallowedTools: disallowed, Policy: &policy, Resume: ch.session,
 		OnlySkills: ch.onlySkills, PluginDir: plugin,
 	}
 	for _, m := range ch.mcp {
 		if err := c.useMCP(ctx, &member, m, true); err != nil {
 			if errors.Is(err, errNoServer) {
-				return fmt.Errorf("MCP 서버 %q가 안테나에서 지워졌습니다. 다시 등록하거나 새 대화를 여세요", m)
+				return fmt.Errorf("MCP 서버 %q가 통신 랙에서 지워졌습니다. 다시 등록하거나 새 대화를 여세요", m)
 			}
 			return err
 		}

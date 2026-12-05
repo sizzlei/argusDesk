@@ -554,12 +554,12 @@ func (c *Controller) notifyRequest(r human.Request) {
 		if r.Risk == "high" {
 			sub += " (위험 높음)"
 		}
-		_ = n.Notify("옥상 정원", sub, r.Role+"이(가) "+notify.ToolLabel(r.Tool)+"을(를) 하려고 합니다. 앱에서 실행될 내용을 확인해 주세요.")
+		_ = n.Notify("AI 사무실", sub, r.Role+"이(가) "+notify.ToolLabel(r.Tool)+"을(를) 하려고 합니다. 앱에서 실행될 내용을 확인해 주세요.")
 	case human.KindAsk:
 		if !s.NotifyAsk {
 			return
 		}
-		_ = n.Notify("옥상 정원", r.Role+"의 질문", "답이 필요합니다. 앱에서 확인해 주세요.")
+		_ = n.Notify("AI 사무실", r.Role+"의 질문", "답이 필요합니다. 앱에서 확인해 주세요.")
 	}
 }
 

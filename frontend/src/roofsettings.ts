@@ -19,7 +19,7 @@ export async function openRoofSettings(backend: Backend, saved: (s: RoofSettings
   try {
     cur = await backend.roofSettings();
   } catch (e) {
-    toast(`옥상 설정을 읽지 못했습니다: ${errText(e)}`, 'error');
+    toast(`AI 사무실 설정을 읽지 못했습니다: ${errText(e)}`, 'error');
     return;
   }
   const dlg = h('dialog', { class: 'confirm roof-new roof-settings' }) as HTMLDialogElement;
@@ -88,7 +88,7 @@ export async function openRoofSettings(backend: Backend, saved: (s: RoofSettings
   });
   const row = (label: string, id: string, el: HTMLElement, unit = '') => h('div', { class: 'rs-row' }, h('label', { for: id }, label), el, unit ? h('span', { class: 'quiet' }, unit) : null);
   dlg.append(
-    h('h3', {}, '공구 창고 · 옥상 설정'),
+    h('h3', {}, '설비실 · AI 사무실 설정'),
     h('h4', {}, 'Claude'),
     h('label', { for: 'rs-bin' }, 'claude 실행 파일 (이름만 적으면 PATH와 설치 위치에서 찾습니다)'),
     h('div', { class: 'rn-row' }, bin, check),

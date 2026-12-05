@@ -5722,6 +5722,9 @@ dialog.find-person .people button {
 #floors button.roof b {
   color: #3f9c63;
 }
+#floors button.office b {
+  color: #8b6fc4;
+}
 
 /* the roof garden: a project's card and the new-project window */
 .roof-pre {

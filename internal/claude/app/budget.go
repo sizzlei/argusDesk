@@ -127,7 +127,7 @@ func (c *Controller) onTokens(e domain.Event) {
 	c.mu.Unlock()
 
 	if s.DailyLimit > 0 && dayUse >= s.DailyLimit && c.bud.dayNoticeOnce() && c.Notifier != nil {
-		_ = c.Notifier.Notify("옥상 정원", "오늘 토큰 한도에 닿았습니다",
+		_ = c.Notifier.Notify("AI 사무실", "오늘 토큰 한도에 닿았습니다",
 			fmt.Sprintf("오늘 %s 토큰을 썼습니다. 새 프로젝트는 시작되지 않습니다. 진행 중인 프로젝트는 계속합니다.", kTok(dayUse)))
 	}
 	if !running || s.ProjectBudget <= 0 {
@@ -142,7 +142,7 @@ func (c *Controller) onTokens(e domain.Event) {
 			if stop {
 				sub = "프로젝트 예산 초과 · 멈춤"
 			}
-			_ = c.Notifier.Notify("옥상 정원", sub, fmt.Sprintf("한 프로젝트가 예산 %s 토큰을 넘었습니다. 앱에서 확인해 주세요.", kTok(s.ProjectBudget)))
+			_ = c.Notifier.Notify("AI 사무실", sub, fmt.Sprintf("한 프로젝트가 예산 %s 토큰을 넘었습니다. 앱에서 확인해 주세요.", kTok(s.ProjectBudget)))
 		}
 		if stop {
 			go func() { _ = c.Stop(e.RunID) }()
@@ -150,7 +150,7 @@ func (c *Controller) onTokens(e domain.Event) {
 	case runUse*100 >= s.ProjectBudget*budgetWarnPct && runUse < s.ProjectBudget && c.bud.raise(e.RunID, "warn"):
 		c.publishBudget(e.RunID, "warn", runUse, s.ProjectBudget, false)
 		if c.Notifier != nil {
-			_ = c.Notifier.Notify("옥상 정원", fmt.Sprintf("프로젝트 예산 %d%% 사용", runUse*100/s.ProjectBudget),
+			_ = c.Notifier.Notify("AI 사무실", fmt.Sprintf("프로젝트 예산 %d%% 사용", runUse*100/s.ProjectBudget),
 				"한 프로젝트가 예산에 가까워졌습니다. 앱에서 확인해 주세요.")
 		}
 	}

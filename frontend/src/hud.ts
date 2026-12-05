@@ -32,7 +32,7 @@ export interface HudHooks {
   notices: { approvals: number; unread: number; urgent: number; open: boolean; toggle(): void };
   setSpace(index: number): void;
   /** The roof garden (my Claude work) is on: its floor button shows on top, with what waits for me. */
-  roof?: { waiting: number };
+  roof?: { waiting: number; working: number }; // the AI office and the roof: what waits for me, what runs
   game: GameStats | null;
   gameOpen: boolean;
   toggleGame(): void;
@@ -158,13 +158,22 @@ export function renderHud(state: AppState, snap: Snapshot | null, space: number,
   floors.hidden = !snap;
   fill(
     floors,
-    // the roof garden, above every floor: my own Claude work
+    // the roof, above every floor: the rest area
     snap && hooks.roof
       ? h(
           'button',
-          { class: space === -2 ? 'on roof' : 'roof', 'aria-pressed': String(space === -2), 'aria-label': '옥상 정원', 'data-tip': '옥상 정원 · 내 Claude 작업', onclick: () => hooks.setSpace(-2) },
+          { class: space === -2 ? 'on roof' : 'roof', 'aria-pressed': String(space === -2), 'aria-label': '옥상', 'data-tip': '옥상 · 쉬는 곳, 아침 슬랙 요약', onclick: () => hooks.setSpace(-2) },
           h('b', {}, 'R'),
-          h('span', { class: 'count' }, hooks.roof.waiting ? String(hooks.roof.waiting) : '옥상'),
+          h('span', { class: 'count' }, '옥상'),
+        )
+      : null,
+    // the AI office, under the roof: my own Claude work
+    snap && hooks.roof
+      ? h(
+          'button',
+          { class: space === -3 ? 'on office' : 'office', 'aria-pressed': String(space === -3), 'aria-label': 'AI 사무실', 'data-tip': 'AI 사무실 · 내 Claude 작업', onclick: () => hooks.setSpace(-3) },
+          h('b', {}, `${snap.spaces.length + 1}F`),
+          h('span', { class: 'count' }, hooks.roof.waiting ? String(hooks.roof.waiting) : String(hooks.roof.working)),
           hooks.roof.waiting ? h('span', { class: 'old-dot', title: '내 승인이나 답을 기다리는 일 있음' }) : null,
         )
       : null,
@@ -183,7 +192,7 @@ export function renderHud(state: AppState, snap: Snapshot | null, space: number,
     snap
       ? h(
           'button',
-          { class: space < 0 ? 'on' : '', 'aria-pressed': String(space < 0), 'aria-label': '지하 숙소', 'data-tip': '숙소 · 휴가 중인 사람', onclick: () => hooks.setSpace(-1) },
+          { class: space === -1 ? 'on' : '', 'aria-pressed': String(space === -1), 'aria-label': '지하 숙소', 'data-tip': '숙소 · 휴가 중인 사람', onclick: () => hooks.setSpace(-1) },
           h('b', {}, 'B1'),
           h('span', { class: 'count' }, String((hooks.game?.away ?? []).filter((a) => a.active).length)),
         )

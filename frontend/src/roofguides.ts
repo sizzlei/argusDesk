@@ -135,7 +135,7 @@ export async function openGuides(backend: Backend, changed: () => void = () => {
     }
     fill(
       dlg,
-      h('h3', {}, '지침 서가 · 프로젝트 지침'),
+      h('h3', {}, '규정 바인더 · 프로젝트 지침'),
       h('p', { class: 'quiet' }, '목표 말고도 지켜야 할 규칙을 묶어 둡니다: 사내 규칙, 결과 형식, 참고할 문서. 사용자가 직접 한 지시가 지침보다 앞섭니다.'),
       h('div', { class: 'rt-body' }, left, main),
       note ? h('p', { class: /했습니다|웠습니다/.test(note) ? 'quiet' : 'error' }, note) : null,

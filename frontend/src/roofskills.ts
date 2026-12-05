@@ -79,7 +79,7 @@ export async function openSkills(backend: Backend) {
       busy = false;
       if (msg.startsWith('exists:') && !replace) {
         const name = msg.split(': ').pop() ?? '';
-        if (await confirmAction('스킬 가져오기', `${name} 스킬이 이미 있습니다. 바꿀까요? 지금 것은 옥상 휴지통(~/.argusdesk/roof/skills-trash)으로 옮깁니다.`, '바꾸기', true)) return bring(true, src);
+        if (await confirmAction('스킬 가져오기', `${name} 스킬이 이미 있습니다. 바꿀까요? 지금 것은 휴지통(~/.argusdesk/roof/skills-trash)으로 옮깁니다.`, '바꾸기', true)) return bring(true, src);
         note = '가져오지 않았습니다.';
       } else note = msg;
     }
@@ -200,8 +200,8 @@ export async function openSkills(backend: Backend) {
     }
     fill(
       dlg,
-      h('h3', {}, '씨앗 보관함 · 스킬'),
-      h('p', { class: 'quiet' }, `이 PC의 Claude Code 개인 스킬(${dir})입니다. 여기서 고친 스킬은 옥상의 대화와 프로젝트, 터미널의 Claude Code에서 함께 쓰입니다.`),
+      h('h3', {}, '자료실 · 스킬'),
+      h('p', { class: 'quiet' }, `이 PC의 Claude Code 개인 스킬(${dir})입니다. 여기서 고친 스킬은 AI 사무실의 대화와 프로젝트, 터미널의 Claude Code에서 함께 쓰입니다.`),
       h('div', { class: 'rt-body' }, left, main),
       note ? h('p', { class: /했습니다|왔습니다|었습니다/.test(note) ? 'quiet' : 'error' }, note) : null,
       h(
@@ -213,7 +213,7 @@ export async function openSkills(backend: Backend) {
               disabled: busy || undefined,
               onclick: async () => {
                 const o = open!;
-                if (!(await confirmAction('스킬 치우기', `${o.name}을(를) 치울까요? 옥상 휴지통(~/.argusdesk/roof/skills-trash)으로 옮기고, 그 뒤로 Claude가 쓰지 않습니다.`, '치우기', true))) return;
+                if (!(await confirmAction('스킬 치우기', `${o.name}을(를) 치울까요? 휴지통(~/.argusdesk/roof/skills-trash)으로 옮기고, 그 뒤로 Claude가 쓰지 않습니다.`, '치우기', true))) return;
                 void run(async () => {
                   await backend.roofRemoveSkill(o.name);
                   open = null;
@@ -305,10 +305,10 @@ export function skillPicker(list: SkillInfo[], only: boolean, picked: string[], 
           changed(on, chosen);
           draw();
         });
-        return h('label', { class: 'sk-item task-blocked' }, c, h('code', {}, n), h('span', {}, '씨앗 보관함에 없음 · 이대로면 시작하지 못합니다'));
+        return h('label', { class: 'sk-item task-blocked' }, c, h('code', {}, n), h('span', {}, '자료실에 없음 · 이대로면 시작하지 못합니다'));
       }),
     ];
-    if (!rows.length) rows.push(h('p', { class: 'quiet small' }, '씨앗 보관함에 스킬이 없습니다. 고르지 않으면 작업 폴더의 .claude/skills만 씁니다.'));
+    if (!rows.length) rows.push(h('p', { class: 'quiet small' }, '자료실에 스킬이 없습니다. 고르지 않으면 작업 폴더의 .claude/skills만 씁니다.'));
     box.replaceChildren(radio(false, '내 스킬 모두 · 터미널과 같게'), radio(true, '고른 스킬만 · 내 다른 스킬과 플러그인은 쓰지 않음'));
     if (on) box.append(h('div', { class: 'sk-list' }, ...rows));
   };

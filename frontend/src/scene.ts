@@ -21,9 +21,14 @@ import { Sprite, Leg, BeltTile, Belt, BELT_SPEED, BELT_UP, CALM, easeInOut, SQUA
 import { drawBuilding, beltTile } from './scene/building';
 import { drawLodge } from './scene/lodge';
 import { drawRoof, type RoofData } from './scene/roof';
+import { drawOffice } from './scene/office';
 
 /** The roof garden's floor index (the lodge is -1). */
 export const ROOF = -2;
+/** The AI office: the floor between the team's top floor and the roof. */
+export const OFFICE = -3;
+/** Where a space stands in the building, bottom up (the lodge, the floors, the office, the roof). */
+export const level = (space: number) => (space === ROOF ? 1e4 : space === OFFICE ? 1e4 - 1 : space);
 
 export { AGE, TAGS, ageStep, shortName } from './scene/palette';
 
@@ -126,7 +131,7 @@ export class Scene {
   /** New things for the roof garden: drawn again when it is the floor shown. */
   setRoof(data: RoofData) {
     this.roof = data;
-    if (this.space === ROOF && this.snap && !document.hidden) this.update(this.snap, []);
+    if ((this.space === ROOF || this.space === OFFICE) && this.snap && !document.hidden) this.update(this.snap, []);
   }
   private selected = '';
   private inset = 0; // screen width kept free on the right (the ticket panel)
@@ -268,7 +273,7 @@ export class Scene {
   setSpace(index: number) {
     if (index !== this.space) {
       // Going up, the new floor comes down into view; going down, it rises.
-      this.lift.y = index > this.space ? -70 : 70;
+      this.lift.y = level(index) > level(this.space) ? -70 : 70;
       this.lift.alpha = 0;
       this.held = false; // another floor: start from the whole view
     }
@@ -390,7 +395,7 @@ export class Scene {
   /** Moves the weather on by one frame: positions, turns and sizes only. */
   private drawSky(ms: number) {
     const w = this.weather;
-    this.sky.visible = w !== 'clear' && (this.space >= 0 || this.space === ROOF); // outdoors: the floors' yard and the roof, not the lodge
+    this.sky.visible = w !== 'clear' && (this.space >= 0 || this.space === ROOF || this.space === OFFICE); // outdoors: the floors' yard and the roof, not the lodge
     if (!this.sky.visible) return;
     const { width, height } = this.app.screen;
     if (this.veil) this.veil.scale.set(width, height);
@@ -865,7 +870,12 @@ export class Scene {
     this.hidden = hidden;
     if (this.space === ROOF) {
       this.light(this.hours ? hourLight(new Date()) : 'day');
-      this.roofTick = drawRoof(this, snap.spaces.length, this.roof);
+      this.roofTick = drawRoof(this, snap.spaces.length + 1, this.roof); // the office is a storey under it
+      return;
+    }
+    if (this.space === OFFICE) {
+      this.light(this.hours ? hourLight(new Date()) : 'day');
+      this.roofTick = drawOffice(this, snap.spaces.length, this.roof);
       return;
     }
     this.roofTick = null;

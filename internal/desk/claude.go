@@ -30,7 +30,7 @@ type roofCore struct {
 	err  error
 }
 
-var errRoofClosed = errors.New("옥상 정원의 멀티 에이전트 저장소가 열려 있지 않습니다")
+var errRoofClosed = errors.New("AI 사무실의 멀티 에이전트 저장소가 열려 있지 않습니다")
 
 func (a *App) roofCtrl() (*capp.Controller, error) {
 	a.roof.mu.Lock()
@@ -92,7 +92,7 @@ func (a *App) openRoofCore() (*capp.Controller, error) {
 		a.notify.send([]board.Note{{Kind: "approval", Title: title, Body: text}})
 		return nil
 	})
-	a.note("옥상 정원: 멀티 에이전트 저장소 열림 (%s)", cfg.DBPath)
+	a.note("AI 사무실: 멀티 에이전트 저장소 열림 (%s)", cfg.DBPath)
 	return c, nil
 }
 

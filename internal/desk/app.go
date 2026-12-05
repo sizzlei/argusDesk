@@ -1054,7 +1054,7 @@ func (a *App) NotesToShow() string {
 func (a *App) InstallUpdate(tag string) error {
 	if a.roofBusy() {
 		// installing restarts the app, which would cut the agents off mid-work
-		return errors.New("옥상 정원에서 프로젝트가 진행 중이거나 대기 중입니다. 끝난 뒤에 업데이트해 주세요")
+		return errors.New("AI 사무실에서 프로젝트가 진행 중이거나 대기 중입니다. 끝난 뒤에 업데이트해 주세요")
 	}
 	if !a.updating.CompareAndSwap(false, true) {
 		return errors.New("이미 업데이트 중입니다")

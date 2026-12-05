@@ -1,29 +1,32 @@
-// The left side of a project window: its hive up close, drawn the way the
-// roof is (the same hive, flowers, honey jar, robot bees and robot dog),
-// only bigger. Thinking, a bee circles over the hive; at work, it sits on its
-// task's flower; waiting for me, at the door. When one writes to another it
-// flies over with the first words in a bubble, and every message stays
-// below as a conversation.
+// The left side of a project window: its meeting room up close, drawn the
+// way the AI office is (the same glass room, whiteboard, table and robots),
+// only bigger. Thinking, a robot sits at the table; at work, it stands at
+// the whiteboard; waiting for me, at the door, under a red lamp. When one
+// writes to another a paper plane flies over with the first words in a
+// bubble, and every message stays below as a conversation.
 
 import { Application, Container, Graphics } from 'pixi.js';
 import type { HiveView } from './roofmodel';
-import { flower, hive, honey, robotBee, robotDog } from './scene/roof';
+import { chair, coffee, doorLamp, glassBack, glassFront, ROOM, seats, taskBoard, WOOD } from './scene/office';
+import { robot, ROBOT_H } from './scene/robot';
 import { iso } from './scene/grid';
-import { INK, TAGS, tint } from './scene/palette';
-import { floorPoly, hedge, label } from './scene/props';
+import { INK, TAGS, shade, tint } from './scene/palette';
+import { block, floorPoly, label, shadow } from './scene/props';
 import { CALM, GONE } from './scene/parts';
 import { h } from './ui';
 
-const TURF = 0xd5e8c9;
-const R = 2.3; // how far the flowers stand from the hive, in tiles
+const RX = -2.75; // the room, in tiles, round the origin
+const RY = -2.75;
+const RW = 5.5;
+const RD = 5.5;
 
-type Bee = { role: string; c: Container; x: number; y: number; phase: number };
+type Bot = { role: string; g: Graphics; x: number; y: number; phase: number };
 type Flight = { from: string; to: string; text: string; t: number };
 type Stage = { el: HTMLElement; update: (p: HiveView) => void; destroy: () => void };
 
 const stages = new Map<string, Stage>();
 
-/** The hive of one project; the same one comes back for the same project, so its bees keep flying. */
+/** The meeting room of one project; the same one comes back for the same project, so its robots keep their places. */
 export function hiveStage(p: HiveView): HTMLElement {
   let s = stages.get(p.id);
   if (!s) {
@@ -34,17 +37,10 @@ export function hiveStage(p: HiveView): HTMLElement {
   return s.el;
 }
 
-/** Lets a closed project's hive go (its drawing surface too). */
+/** Lets a closed project's room go (its drawing surface too). */
 export function dropStage(id: string) {
   stages.get(id)?.destroy();
   stages.delete(id);
-}
-
-/** Where task i of n stands: round the hive's sides and front, its door left free. */
-function spot(i: number, n: number) {
-  // as on the roof: from the front-left, round the back, to the right
-  const a = n === 1 ? 0 : Math.PI * (0.62 + (1.4 * i) / (n - 1));
-  return { gx: 0.6 + Math.cos(a) * R, gy: 0.6 + Math.sin(a) * R };
 }
 
 function bubble(text: string, colour: number) {
@@ -62,110 +58,95 @@ function bubble(text: string, colour: number) {
 }
 
 function makeStage(first: HiveView): Stage {
-  const canvasHost = h('div', { class: 'rh-canvas', role: 'img', 'aria-label': '벌통: 에이전트가 일하고 이야기하는 모습' });
+  const canvasHost = h('div', { class: 'rh-canvas', role: 'img', 'aria-label': '회의실: 에이전트가 일하고 이야기하는 모습' });
   const log = h('ol', { class: 'rh-log', 'aria-live': 'polite' });
-  const el = h('div', { class: 'rh' }, canvasHost, h('h4', {}, '벌들의 대화'), log);
+  const el = h('div', { class: 'rh' }, canvasHost, h('h4', {}, '회의실 대화'), log);
 
   let cur = first;
   let seen = -1; // messages already flown
   const flights: Flight[] = [];
-  const beeOf = new Map<string, Bee>();
+  const botOf = new Map<string, Bot>();
   let app: Application | null = null;
   let dead = false;
   const world = new Container();
   const ground = new Graphics();
-  const props = new Container(); // flowers, hive, honey jar and dog, nearer ones drawn over farther ones
+  const props = new Container(); // board, table, chairs and robots, nearer ones drawn over farther ones
   props.sortableChildren = true;
-  const dog = new Graphics();
-  const beeLayer = new Container();
+  const front = new Graphics(); // the near glass
+  const lamp = new Graphics();
   const trail = new Graphics();
-  const over = new Container(); // bubbles and the dog's call
-  world.addChild(ground, props, trail, beeLayer, over);
-  const DOG = { gx: 0.9, gy: 2.5 }; // in front, by the door
-  const JAR = { gx: 2.5, gy: 1.7 };
+  const over = new Container(); // bubbles
+  world.addChild(ground, props, front, lamp, trail, over);
 
   const colourOf = (r: string) => TAGS[cur.agents.find((a) => a.role === r)?.colour ?? 'gray'] ?? 0x8a8f99;
   const name = (r: string) => (r === 'user' ? '나' : r === 'all' ? '모두' : r === 'board' ? '보드' : cur.agents.find((a) => a.role === r)?.name ?? r);
-  const top = iso(0.6, 0.6);
-  const door = iso(0.6, 1.35);
-  const home = (r: string, T: number) => {
+  const chairs = seats(RX, RY);
+  /** Where a robot belongs now, in tiles: its seat, the board, or the door. */
+  const spot = (r: string) => {
     const i = cur.agents.findIndex((a) => a.role === r);
     const a = cur.agents[i];
-    if (!a) return { x: top.x, y: top.y - 120 };
-    if (a.state === 'tool' && a.task !== undefined) {
-      const f = iso(spot(a.task, cur.tasks.length).gx, spot(a.task, cur.tasks.length).gy);
-      return { x: f.x, y: f.y - 52 + Math.sin(T * 5 + i) * 1.2 };
-    }
-    if (a.state === 'wait') return { x: door.x - 30 + i * 16, y: door.y - 22 };
-    if (a.state === 'think') return { x: top.x + Math.cos(T * 0.7 + i * 2.1) * 46, y: top.y - 96 + Math.sin(T * 1.3 + i) * 9 };
-    return { x: top.x - 18 + i * 14, y: top.y - 58 }; // resting on the lid
+    if (!a) return { gx: RX + 1.0, gy: RY + RD + 0.6, sit: false, back: false };
+    if (a.state === 'tool') return { gx: RX + 0.9 + (i % 4) * 0.8, gy: RY + 0.95, sit: false, back: true };
+    if (a.state === 'wait') return { gx: RX + 0.5 + i * 0.45, gy: RY + RD + 0.6, sit: false, back: false };
+    const s = chairs[i % chairs.length];
+    return { gx: s.gx, gy: s.gy, sit: true, back: s.back };
   };
-  const target = (r: string, T: number) => (beeOf.has(r) ? home(r, T) : { x: top.x, y: top.y - 140 });
 
   const drawStill = () => {
+    const stuck = cur.tasks.some((t) => t.state === 'blocked');
+    const tone = stuck ? ROOM.stuck : cur.budget >= 0.8 ? ROOM.hot : ROOM.work;
     ground.clear();
-    ground.poly(floorPoly(-2.6, -2.6, 6.4, 6.4)).fill(TURF);
-    ground.poly(floorPoly(-2.3, -2.3, 5.8, 5.8)).fill(tint(TURF, 0.25));
-    for (let k = 0; k < 40; k++) {
-      // tufts of grass, the same each time
-      const gx = -2.2 + ((k * 37) % 56) / 10;
-      const gy = -2.2 + ((k * 53) % 56) / 10;
-      const c = iso(gx, gy);
-      ground.poly([c.x - 3, c.y, c.x, c.y - 6, c.x + 3, c.y]).fill(0x9cc98a);
-    }
-    hedge(ground, -2.6, -2.9, 'x', 6.4);
-    hedge(ground, -2.9, -2.6, 'y', 6.4);
-    props.children.filter((c) => c !== dog).forEach((c) => c.destroy(GONE));
+    ground.poly(floorPoly(RX - 0.6, RY - 0.6, RW + 1.6, RD + 1.8)).fill(0xe4e9f0); // the office floor round it
+    ground.poly(floorPoly(RX, RY, RW, RD)).fill(tone);
+    ground.poly(floorPoly(RX + 0.15, RY + 0.15, RW - 0.3, RD - 0.3)).fill(tint(tone, 0.35));
+    glassBack(ground, RX, RY, RW, RD);
+    props.children.filter((c) => c.label !== 'bot').forEach((c) => c.destroy(GONE));
     const put = (gx: number, gy: number, draw: (g: Graphics) => void) => {
       const g = new Graphics();
       draw(g);
       g.zIndex = (gx + gy) * 100;
       props.addChild(g);
     };
-    cur.tasks.forEach((t, i) => {
-      const s = spot(i, cur.tasks.length);
-      put(s.gx, s.gy, (g) => flower(g, s.gx, s.gy, t.state, TAGS[cur.agents.find((a) => a.role === t.role)?.colour ?? 'gray']));
+    put(RX + 2.2, RY + 0.2, (g) => taskBoard(g, RX + 0.5, RX + 3.9, RY + 0.18, cur.tasks.map((t) => ({ state: t.state, colour: colourOf(t.role) }))));
+    put(RX + 2.8, RY + 3.1, (g) => {
+      shadow(g, RX + 1.4, RY + 2.4, 2.8, 1.4);
+      block(g, RX + 2.4, RY + 2.9, 0.6, 0.6, 10, shade(WOOD, 0.3));
+      block(g, RX + 1.4, RY + 2.4, 2.8, 1.4, 4, WOOD, 10);
     });
-    put(0.6, 0.6, (g) => hive(g, 0, 0));
-    put(JAR.gx + 0.25, JAR.gy + 0.25, (g) => honey(g, JAR.gx, JAR.gy, cur.budget));
-    dog.zIndex = (DOG.gx + DOG.gy) * 100;
-    if (!dog.parent) props.addChild(dog);
-    over.children.filter((c) => c.label === 'task').forEach((c) => c.destroy(GONE));
-    cur.tasks.forEach((t, i) => {
-      const s = spot(i, cur.tasks.length);
-      const c = iso(s.gx, s.gy);
-      const tag = label(t.code, 10, 0x5b6475, '700');
-      tag.label = 'task';
-      tag.position.set(c.x - tag.width / 2, c.y + 4);
-      over.addChild(tag);
-    });
-    over.children.filter((c) => c.label === 'jar').forEach((c) => c.destroy(GONE));
-    const jar = label(`예산 ${Math.round(cur.budget * 100)}%`, 10, 0x8a6a2a, '600');
-    jar.label = 'jar';
-    const j = iso(JAR.gx + 0.25, JAR.gy + 0.25);
+    put(RX + RW - 0.5, RY + 0.6, (g) => coffee(g, RX + RW - 0.85, RY + 0.3, cur.budget));
+    chairs.slice(0, Math.max(6, cur.agents.length)).forEach((c) => put(c.gx, c.gy, (g) => chair(g, c.gx - 0.2, c.gy - 0.2)));
+    front.clear();
+    glassFront(front, RX, RY, RW, RD);
+    over.children.filter((c) => c.label === 'note').forEach((c) => c.destroy(GONE));
+    const jar = label(`예산 ${Math.round(cur.budget * 100)}%`, 11, cur.budget >= 0.8 ? 0xb5651d : 0x5b6475, '600');
+    jar.label = 'note';
+    const j = iso(RX + RW - 0.55, RY + 0.55);
     jar.position.set(j.x - jar.width / 2, j.y + 4);
     over.addChild(jar);
+    // the codes of the Task notes, under the board
+    const b0 = iso(RX + 0.5, RY + 0.18);
+    const b1 = iso(RX + 3.9, RY + 0.18);
+    const done = cur.tasks.filter((t) => t.state === 'done').length;
+    const cap = label(cur.tasks.length ? `할 일 · 하는 중 · 끝남   (${done}/${cur.tasks.length})` : '아직 Task가 없습니다', 10, 0x5b6475, '600');
+    cap.label = 'note';
+    cap.position.set((b0.x + b1.x) / 2 - cap.width / 2, (b0.y + b1.y) / 2 - 64); // over the board
+    over.addChild(cap);
   };
 
-  const drawBees = () => {
-    for (const [r, b] of beeOf) {
+  const drawBots = () => {
+    for (const [r, b] of botOf) {
       if (cur.agents.some((a) => a.role === r)) continue;
-      b.c.destroy(GONE);
-      beeOf.delete(r);
+      b.g.destroy(GONE);
+      botOf.delete(r);
     }
     cur.agents.forEach((a, i) => {
-      const old = beeOf.get(a.role);
-      const c = robotBee(a);
-      c.scale.set((a.lead ? 1.25 : 1) * 1.15);
-      if (old) {
-        c.position.copyFrom(old.c.position);
-        old.c.destroy(GONE);
-        old.c = c;
-      } else {
-        const p0 = home(a.role, 0);
-        beeOf.set(a.role, { role: a.role, c, x: p0.x, y: p0.y, phase: i * 1.7 });
-      }
-      beeLayer.addChild(c);
+      if (botOf.has(a.role)) return;
+      const g = new Graphics();
+      g.label = 'bot';
+      props.addChild(g);
+      const s = spot(a.role);
+      const p = iso(s.gx, s.gy);
+      botOf.set(a.role, { role: a.role, g, x: p.x, y: p.y, phase: i * 1.7 });
     });
   };
 
@@ -174,9 +155,8 @@ function makeStage(first: HiveView): Stage {
     const { width, height } = app.screen;
     world.scale.set(1);
     world.position.set(0, 0);
-    // the lawn fills the view, with room above it for the bees that fly
     const b = ground.getLocalBounds();
-    const top = 110;
+    const top = 70;
     const k = Math.min(width / (b.width + 20), height / (b.height + top + 10));
     world.scale.set(k);
     world.position.set(width / 2 - (b.x + b.width / 2) * k, (height - (b.height + top) * k) / 2 - (b.y - top) * k);
@@ -209,7 +189,7 @@ function makeStage(first: HiveView): Stage {
     drawLog();
     if (app) {
       drawStill();
-      drawBees();
+      drawBots();
     }
   };
 
@@ -219,41 +199,56 @@ function makeStage(first: HiveView): Stage {
     if (!app) return;
     const T = performance.now() / 1000;
     const dt = Math.min(0.1, app.ticker.deltaMS / 1000);
-    const fl = flights[0];
-    if (fl) fl.t = Math.min(1, fl.t + dt / 2.8);
     trail.clear();
-    say?.destroy(GONE);
-    say = null;
-    for (const b of beeOf.values()) {
-      let to = home(b.role, T);
-      if (fl && fl.from === b.role) {
-        // out to the one it writes to, and back, its words over it
-        const there = target(fl.to, T);
-        const u = fl.t < 0.5 ? fl.t * 2 : 2 - fl.t * 2;
-        const at = (v: number) => ({ x: to.x + (there.x - to.x) * v, y: to.y + (there.y - to.y) * v - Math.sin(v * Math.PI) * 50 });
-        for (let v = 0; v < u; v += 0.05) {
+    for (const b of botOf.values()) {
+      const a = cur.agents.find((x) => x.role === b.role);
+      if (!a) continue;
+      const s = spot(b.role);
+      const to = iso(s.gx, s.gy);
+      b.x += (to.x - b.x) * Math.min(1, dt * 3);
+      b.y += (to.y - b.y) * Math.min(1, dt * 3);
+      const moving = Math.hypot(to.x - b.x, to.y - b.y) > 3;
+      const sit = s.sit && !moving;
+      b.g.position.set(b.x, b.y);
+      b.g.zIndex = b.y * 3.2 + 50; // y on screen follows gx + gy
+      b.g.clear();
+      robot(b.g, colourOf(b.role), { sit, back: s.back && !moving, lead: a.lead, type: a.state === 'tool' ? T + b.phase : undefined, arm: a.state === 'tool' ? 0.4 + (CALM ? 0 : Math.abs(Math.sin(T * 2 + b.phase)) * 0.4) : a.state === 'wait' ? 0.9 : 0, dim: a.state === 'idle' });
+      b.g.scale.set(1.15);
+      if (a.state === 'think' && !CALM) {
+        for (let d = 0; d < 3; d++) trail.circle(b.x - 7 + d * 7, b.y - ROBOT_H.sit * 1.15 - 8 - Math.max(0, Math.sin(T * 4 - d * 0.7)) * 5, 2.4).fill({ color: colourOf(b.role), alpha: 0.8 });
+      }
+    }
+    // a paper plane from the one who writes to the one it writes to, its words over it
+    const fl = flights[0];
+    if (fl) {
+      fl.t = Math.min(1, fl.t + dt / 2.4);
+      const A = botOf.get(fl.from);
+      const Bb = botOf.get(fl.to);
+      if (A) {
+        const B = Bb ? { x: Bb.x, y: Bb.y } : { x: A.x + 80, y: A.y - 120 };
+        const at = (v: number) => ({ x: A.x + (B.x - A.x) * v, y: A.y - 44 + (B.y - A.y) * v - Math.sin(v * Math.PI) * 50 });
+        for (let v = 0; v < fl.t; v += 0.05) {
           const d = at(v);
-          trail.circle(d.x, d.y, 1.8).fill({ color: colourOf(b.role), alpha: 0.55 });
+          trail.circle(d.x, d.y, 1.6).fill({ color: colourOf(fl.from), alpha: 0.5 });
         }
-        to = at(u);
+        const d = at(fl.t);
+        const dir = B.x >= A.x ? 1 : -1;
+        trail.poly([d.x + 10 * dir, d.y, d.x - 8 * dir, d.y - 6, d.x - 4 * dir, d.y, d.x - 8 * dir, d.y + 4]).fill(0xffffff).stroke({ width: 1.2, color: colourOf(fl.from) });
         if (!say) {
-          say = bubble(fl.text || '…', colourOf(b.role));
+          say = bubble(fl.text || '…', colourOf(fl.from));
           over.addChild(say);
         }
+        say.position.set(d.x, d.y - 12);
       }
-      b.x += (to.x - b.x) * Math.min(1, dt * (fl && fl.from === b.role ? 12 : 4));
-      b.y += (to.y - b.y) * Math.min(1, dt * (fl && fl.from === b.role ? 12 : 4));
-      b.c.position.set(b.x, b.y);
-      if (say && fl && fl.from === b.role) say.position.set(b.x, b.y - 36);
-      const a = cur.agents.find((x) => x.role === b.role);
-      const wings = b.c.getChildByLabel('wings');
-      const flying = a?.state === 'think' || (fl && fl.from === b.role);
-      if (wings) wings.scale.y = CALM ? 1 : flying || a?.state === 'tool' ? 0.45 + 0.55 * Math.abs(Math.sin(T * 38 + b.phase)) : 0.35;
+      if (fl.t >= 1) {
+        flights.shift();
+        say?.destroy(GONE);
+        say = null;
+      }
     }
-    if (fl && fl.t >= 1) flights.shift();
-    // the robot dog at the door, up and barking while something waits for me
+    // the lamp over the door, red and blinking while something waits for me
     const calling = !!cur.gate || !!cur.ask;
-    robotDog(dog, calling, T);
+    doorLamp(lamp, RX + 0.4, RX + 1.4, RY + RD, calling, T);
     if (calling && !call) {
       call = bubble(cur.gate ? '승인 대기' : '질문', 0xc7352f);
       over.addChild(call);
@@ -262,9 +257,8 @@ function makeStage(first: HiveView): Stage {
       call = null;
     }
     if (call) {
-      // under the dog, out of the way of the bees waiting at the door
-      const d = iso(DOG.gx, DOG.gy);
-      call.position.set(d.x + 6, d.y + 52);
+      const d = iso(RX + 0.9, RY + RD);
+      call.position.set(d.x, d.y - 62);
     }
   };
 
@@ -275,11 +269,9 @@ function makeStage(first: HiveView): Stage {
     if (dead) return a.destroy(true, GONE);
     app = a;
     canvasHost.append(a.canvas);
-    const d = iso(DOG.gx, DOG.gy);
-    dog.position.set(d.x, d.y);
     a.stage.addChild(world);
     drawStill();
-    drawBees();
+    drawBots();
     fit();
     a.renderer.on('resize', fit);
     a.ticker.add(tick);

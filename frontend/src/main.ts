@@ -7,7 +7,7 @@ import { initKeys, keyLabel, openKeySettings } from './keys';
 import { renderHud } from './hud';
 import { addNotes, noticeCount, noticesOpen, renderNotices, seenTicket, setServerFeed, toggleNotices } from './notices';
 import { setViewers, closeFront, closeTickets, onAnswered, openTicket, openTickets, setStrength, syncTickets } from './panel';
-import { AGE, ROOF, Scene, TAGS } from './scene';
+import { AGE, OFFICE, ROOF, Scene, TAGS } from './scene';
 import { roofActions } from './scene/roof';
 import { buildRuns, hivesOf, merge, type Item, type PendingReq } from './roofmodel';
 import { openNewProject } from './roofnew';
@@ -271,12 +271,12 @@ async function boot() {
     roofItems = merge(roofItems, [it]);
     const chat = isChat(it.runId);
     if (it.type === 'gate.requested' || it.type === 'user.asked') {
-      addNotes([{ key: '', kind: 'approval', title: chat ? 'Claude 대화 승인 요청' : it.type === 'gate.requested' ? 'Claude 프로젝트 승인 요청' : 'Claude 프로젝트 질문', body: '옥상 정원에서 확인해 주세요' }], it.at);
+      addNotes([{ key: '', kind: 'approval', title: chat ? 'Claude 대화 승인 요청' : it.type === 'gate.requested' ? 'Claude 프로젝트 승인 요청' : 'Claude 프로젝트 질문', body: 'AI 사무실 알림판에서 확인해 주세요' }], it.at);
     }
     // a ticket project ended: its draft note waits on the lift
     if (it.type === 'run.ended' && it.meta?.reason === 'done') {
       const v = buildRuns([...roofItems.values()].filter((x) => x.runId === it.runId))[0];
-      if (v?.ticket && v.result) addNotes([{ key: '', kind: 'summary', title: `옥상 결과 · ${v.ticket}`, body: '화물 리프트에서 결과 메모를 확인하고 올려 주세요' }], it.at);
+      if (v?.ticket && v.result) addNotes([{ key: '', kind: 'summary', title: `AI 사무실 결과 · ${v.ticket}`, body: 'AI 사무실 우편실에서 결과 메모를 확인하고 올려 주세요' }], it.at);
     }
     if (it.type.startsWith('gate.') || it.type.startsWith('user.') || it.type === 'run.ended' || it.type === 'chat.turn') void roofPending();
     else roofDraw();
@@ -300,7 +300,7 @@ async function boot() {
     } catch (e) {
       toast(`티켓 내용을 읽지 못해 요약만 넘깁니다: ${errText(e)}`, 'error');
     }
-    void openNewProject(backend, (id) => toast(`${b.key}을(를) 옥상에 맡겼습니다 (${id.slice(0, 8)})`), { key: b.key, title: `${b.key} ${b.summary}`, context: ticketContext(b, detail) });
+    void openNewProject(backend, (id) => toast(`${b.key}을(를) AI 사무실에 맡겼습니다 (${id.slice(0, 8)})`), { key: b.key, title: `${b.key} ${b.summary}`, context: ticketContext(b, detail) });
   }
   roofActions.newChat = () => openNewChat(backend, (id) => window.setTimeout(() => openChat(backend, roofChats, id), 300));
   roofActions.chat = (id) => openChat(backend, roofChats, id);
@@ -324,7 +324,7 @@ async function boot() {
   roofActions.send = (run, to, text) => backend.roofSend(run, to, text).then(() => void toast('메시지를 보냈습니다.'), (e) => (toast(errText(e), 'error'), Promise.reject(e)));
   const setRoof = async (on: boolean) => {
     if (!on && scene.roof.hives.length + scene.roof.queued.length + scene.roof.chats.filter((c) => c.busy).length > 0) {
-      if (!(await confirmAction('옥상 정원 끄기', '진행 중이거나 대기 중인 프로젝트, 답을 쓰는 대화가 있습니다. 끄면 모두 멈춥니다.', '끄기', true))) return;
+      if (!(await confirmAction('AI 사무실 끄기', '진행 중이거나 대기 중인 프로젝트, 답을 쓰는 대화가 있습니다. 끄면 모두 멈춥니다.', '끄기', true))) return;
     }
     roofOn = on;
     try {
@@ -338,7 +338,7 @@ async function boot() {
       roofReady = false;
       roofItems = new Map();
       roofPend = [];
-      if (space === ROOF) {
+      if (space === ROOF || space === OFFICE) {
         space = 0;
         scene.setSpace(0);
         legend();
@@ -480,9 +480,9 @@ async function boot() {
         ],
       },
       {
-        title: '옥상 정원',
+        title: 'AI 사무실',
         items: [
-          { label: roofOn ? '옥상 정원 끄기' : '옥상 정원 켜기', run: () => void setRoof(!roofOn), note: roofOn && roofProblem ? `멀티 에이전트를 열지 못했습니다: ${roofProblem}` : '이 PC의 Claude와 1:1 대화, 멀티 에이전트 프로젝트를 옥상에서 합니다. 팀·설정·MCP·스킬·지침은 옥상의 게시판, 공구 창고, 안테나, 씨앗 보관함, 지침 서가에서. 나만 보입니다' },
+          { label: roofOn ? 'AI 사무실 끄기' : 'AI 사무실 켜기', run: () => void setRoof(!roofOn), note: roofOn && roofProblem ? `멀티 에이전트를 열지 못했습니다: ${roofProblem}` : '이 PC의 Claude와 1:1 대화(책상), 멀티 에이전트 프로젝트(회의실)를 AI 사무실 층에서 합니다. 승인과 질문은 알림판, 팀·설정·MCP·스킬·지침은 조직도, 설비실, 통신 랙, 자료실, 규정 바인더에서 관리합니다. 맨 위 옥상은 쉬는 곳입니다. 나만 보입니다.' },
         ],
       },
       {
@@ -560,6 +560,7 @@ async function boot() {
   let presence: Presence = { on: false, members: [] };
   const tellPresence = () => {
     if (!snap) return;
+    if (space === ROOF || space === OFFICE) return; // my own Claude floors: the team sees where I was
     const sp = space < 0 ? 'lodge' : snap.spaces[space]?.id;
     if (!sp) return;
     const zone = space < 0 ? '' : scene.myZone();
@@ -669,7 +670,7 @@ async function boot() {
         hud();
         legend();
       },
-      roof: roofOn ? { waiting: roofPend.length } : undefined,
+      roof: roofOn ? { waiting: roofPend.length, working: scene.roof.hives.length + scene.roof.chats.filter((c) => c.busy).length } : undefined,
     });
   };
   let legendOpen = false;
@@ -711,25 +712,33 @@ async function boot() {
   scene.onCore = async (what) => {
     if (!snap) return;
     const n = snap.spaces.length;
-    const name = (i: number) => (i === ROOF ? 'R 옥상 정원' : i < 0 ? 'B1 숙소' : `${i + 1}F ${snap!.spaces[i].name}`);
+    const name = (i: number) => (i === ROOF ? 'R 옥상' : i === OFFICE ? `${n + 1}F AI 사무실` : i < 0 ? 'B1 숙소' : `${i + 1}F ${snap!.spaces[i].name}`);
+    // the building bottom up: the lodge, the floors, then (when it is on) the AI office and the roof
+    const order = [-1, ...snap.spaces.map((_, i) => i), ...(roofOn ? [OFFICE, ROOF] : [])];
+    const at = order.indexOf(space);
     if (what === 'lift') {
-      if (!roofOn) return void toast('화물 리프트는 옥상 정원으로 올라갑니다. 설정에서 옥상 정원을 켜면 티켓 창의 "옥상에 맡기기"로 티켓을 Claude 팀에 맡길 수 있습니다.');
-      goTo(ROOF);
-      return void toast('티켓은 티켓 창 위쪽의 "옥상에 맡기기"로 올립니다. 결과는 여기 리프트에서 내부 메모로 내립니다.');
+      if (!roofOn) return void toast('화물 리프트는 AI 사무실로 올라갑니다. 설정에서 AI 사무실을 켜면 티켓 창의 "AI 사무실에 맡기기"로 티켓을 Claude 팀에 맡길 수 있습니다.');
+      if (space === OFFICE) {
+        // the lift goes anywhere from here
+        const to = await chooseAction('화물 리프트', '어디로 갈까요?', order.filter((i) => i !== OFFICE).reverse().map((i) => ({ label: name(i), value: String(i) })));
+        return void (to !== null && goTo(Number(to)));
+      }
+      goTo(OFFICE);
+      if (space !== ROOF) toast('티켓은 티켓 창 위쪽의 "AI 사무실에 맡기기"로 올립니다. 결과는 리프트 옆 우편실에서 내부 메모로 내립니다.');
+      return;
     }
-    if (space === ROOF) return goTo(n - 1); // from the roof the stairs only go down
-    const at = space < 0 ? -1 : space;
     const options = [
-      at + 1 < n ? { label: `위층 · ${name(at + 1)}`, value: String(at + 1) } : roofOn && at === n - 1 ? { label: `위층 · ${name(ROOF)}`, value: String(ROOF) } : null,
-      at - 1 >= -1 ? { label: `아래층 · ${name(at - 1)}`, value: String(at - 1) } : null,
+      at + 1 < order.length ? { label: `위층 · ${name(order[at + 1])}`, value: String(order[at + 1]) } : null,
+      at - 1 >= 0 ? { label: `아래층 · ${name(order[at - 1])}`, value: String(order[at - 1]) } : null,
     ].filter((o): o is { label: string; value: string } => !!o);
     if (options.length === 1) return goTo(Number(options[0].value));
-    const to = await chooseAction('계단', `지금 ${name(at)}입니다. 어디로 갈까요?`, options);
+    const to = await chooseAction('계단', `지금 ${name(space)}입니다. 어디로 갈까요?`, options);
     if (to !== null) goTo(Number(to));
   };
   const floor = (step: number) => {
     if (!snap) return;
-    const next = Math.max(0, Math.min(snap.spaces.length - 1, (space < 0 ? -1 : space) + step));
+    const order = [...snap.spaces.map((_, i) => i), ...(roofOn ? [OFFICE, ROOF] : [])];
+    const next = order[Math.max(0, Math.min(order.length - 1, order.indexOf(space) + step))];
     if (next === space) return;
     space = next;
     scene.setSpace(next);

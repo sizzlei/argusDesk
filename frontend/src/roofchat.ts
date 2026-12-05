@@ -180,15 +180,15 @@ export function openNewChat(backend: Backend, started: (id: string) => void) {
   const guide = guidePicker(backend, 'nc-guide');
   // the antenna's servers: tools whose names only read run without asking
   let mcp: string[] = [];
-  const mcpBox = h('div', { class: 'nc-mcp' }, h('p', { class: 'quiet' }, '안테나를 읽는 중…'));
+  const mcpBox = h('div', { class: 'nc-mcp' }, h('p', { class: 'quiet' }, '통신 랙을 읽는 중…'));
   void backend.roofMCPServers().then(
     (list) =>
       mcpBox.replaceChildren(
         list.length
           ? h('div', { class: 'rn-checks' }, ...list.map((x) => h('label', { class: 'rn-check' }, h('input', { type: 'checkbox', value: x.id, onchange: (e: Event) => ((mcp = (e.target as HTMLInputElement).checked ? [...mcp, x.id] : mcp.filter((m) => m !== x.id)), undefined) }), ` ${x.name}`)))
-          : h('p', { class: 'quiet' }, '안테나에 등록한 서버가 없습니다.'),
+          : h('p', { class: 'quiet' }, '통신 랙에 등록한 서버가 없습니다.'),
       ),
-    () => mcpBox.replaceChildren(h('p', { class: 'quiet' }, '안테나를 읽지 못했습니다.')),
+    () => mcpBox.replaceChildren(h('p', { class: 'quiet' }, '통신 랙을 읽지 못했습니다.')),
   );
   // a message it sends itself every day
   const daily = h('input', { type: 'checkbox', id: 'nc-daily' }) as HTMLInputElement;

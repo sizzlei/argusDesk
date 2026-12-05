@@ -49,7 +49,7 @@ export function ticketGoal(context: string, todo: string): string {
 
 /** The draft note for a finished project. */
 export function noteDraft(team: string, result: string): string {
-  return `[옥상 정원 · ${team || 'Claude 팀'}] 결과\n\n${result.trim()}`;
+  return `[AI 사무실 · ${team || 'Claude 팀'}] 결과\n\n${result.trim()}`;
 }
 
 /**

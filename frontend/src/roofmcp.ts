@@ -98,7 +98,7 @@ export async function openMCP(backend: Backend) {
         });
         return sel;
       })(),
-      h('p', { class: 'quiet small' }, '역할마다 쓸 서버는 팀 게시판(팀 관리)에서 정합니다.'),
+      h('p', { class: 'quiet small' }, '역할마다 쓸 서버는 조직도(팀 관리)에서 정합니다.'),
     );
     let main: HTMLElement;
     if (!draft) main = h('section', { class: 'rt-main' }, h('p', { class: 'quiet' }, '왼쪽에서 서버를 고르거나 새로 등록하세요.'));
@@ -161,7 +161,7 @@ export async function openMCP(backend: Backend) {
               d.auth === 'connector'
                 ? h('p', { class: 'quiet small' }, 'claude.ai 설정 > 커넥터에서 연결한 서버를 씁니다. 로그인은 Claude 계정에 있고, 터미널 claude가 같은 계정으로 로그인되어 있으면 에이전트가 그대로 씁니다. 이 서버를 쓰는 대화·역할은 다른 MCP 서버를 쓰지 못하게 막습니다.')
                 : d.auth === 'oauth'
-                ? h('p', { class: 'quiet small' }, '로그인은 브라우저에서 하고, 그 정보는 이 PC의 Claude Code가 보관합니다(앱은 토큰을 보지 않습니다). 로그인하면 이 서버가 터미널의 Claude Code에도 같은 이름으로 추가되고, 에이전트는 그 로그인으로 연결됩니다. 로그인 창이 뜨지 않으면 브라우저를 확인하세요. 로그인이 풀려 연결하지 못하면 벌통 카드에 알려 드립니다.')
+                ? h('p', { class: 'quiet small' }, '로그인은 브라우저에서 하고, 그 정보는 이 PC의 Claude Code가 보관합니다(앱은 토큰을 보지 않습니다). 로그인하면 이 서버가 터미널의 Claude Code에도 같은 이름으로 추가되고, 에이전트는 그 로그인으로 연결됩니다. 로그인 창이 뜨지 않으면 브라우저를 확인하세요. 로그인이 풀려 연결하지 못하면 프로젝트 창에 알려 드립니다.')
                 : field('헤더 · 이름: 값, 비밀값은 ${이름}', area(lines(d.headers, ': '), (v) => (d.headers = pairs(v, /^([^:]+):(.*)$/)), 'Authorization: Bearer ${API_TOKEN}')),
             ),
         d.auth === 'oauth' || d.auth === 'connector'
@@ -189,7 +189,7 @@ export async function openMCP(backend: Backend) {
     const keyed = (d: MCPServer) => Object.fromEntries(Object.entries(secrets).filter(([k, v]) => v && (d.secrets ?? []).includes(k)));
     fill(
       dlg,
-      h('h3', {}, '안테나 · MCP 서버'),
+      h('h3', {}, '통신 랙 · MCP 서버'),
       h('p', { class: 'quiet' }, '에이전트가 쓸 외부 도구를 등록합니다. 비밀값은 설정에 적지 않고 키체인에 둡니다.'),
       h('div', { class: 'rt-body' }, left, main),
       note ? h('p', { class: /했습니다|읽었습니다|있습니다|하세요|주세요|바꿨습니다/.test(note) ? 'quiet' : 'error' }, note) : null,
@@ -202,7 +202,7 @@ export async function openMCP(backend: Backend) {
               disabled: busy || undefined,
               onclick: async () => {
                 const d = draft!;
-                if (!(await confirmAction('서버 지우기', `${d.name}을(를) 지울까요? 이 서버를 쓰는 팀은 팀 게시판에서 그 역할의 MCP를 금지로 바꿔야 시작할 수 있습니다.`, '지우기', true))) return;
+                if (!(await confirmAction('서버 지우기', `${d.name}을(를) 지울까요? 이 서버를 쓰는 팀은 조직도에서 그 역할의 MCP를 금지로 바꿔야 시작할 수 있습니다.`, '지우기', true))) return;
                 void run(async () => {
                   await backend.roofDeleteMCPServer(d.id);
                   await load();

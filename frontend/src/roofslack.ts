@@ -68,7 +68,7 @@ export function openSlackSetup(backend: Backend, made: (id: string) => void) {
     h('li', { class: done ? 'done' : '' }, h('b', {}, done ? `${title} · 완료` : title), h('span', { class: 'quiet' }, note), done ? null : action);
 
   const draw = () => {
-    const add = h('button', { type: 'button' }, '안테나에 Slack 추가') as HTMLButtonElement;
+    const add = h('button', { type: 'button' }, '통신 랙에 Slack 추가') as HTMLButtonElement;
     add.onclick = async () => {
       add.disabled = true;
       error.hidden = true;
@@ -99,7 +99,7 @@ export function openSlackSetup(backend: Backend, made: (id: string) => void) {
       draw();
     };
     steps.replaceChildren(
-      step(!!srv, '1 · Slack을 안테나에 연결', '공식 Slack MCP 서버(mcp.slack.com)를 등록합니다.', add),
+      step(!!srv, '1 · Slack을 통신 랙에 연결', '공식 Slack MCP 서버(mcp.slack.com)를 등록합니다.', add),
       step(signed, '2 · Slack 로그인', !srv ? '먼저 1단계를 마치세요.' : srv.auth === 'connector' ? 'claude.ai에 연결된 Slack 커넥터를 씁니다. claude.ai 설정 > 커넥터에서 Slack이 연결되어 있어야 합니다.' : 'claude.ai에서 Slack을 이미 연결했다면 그 연결을 찾아 씁니다. 아니면 브라우저에서 로그인합니다.', srv ? login : null),
       h('li', {}, h('b', {}, '3 · 시각과 요약할 내용'), h('div', { class: 'rn-row' }, at, h('span', { class: 'quiet' }, '앱이 켜져 있으면 이 시각 뒤 첫 기회에 하루 한 번 요약합니다.')), h('details', {}, h('summary', {}, '요약 요청 내용 고치기'), prompt)),
     );

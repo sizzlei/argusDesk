@@ -1543,7 +1543,7 @@ export function openTicket(b: Box, snap: Snapshot, backend: Backend, hooks: Tick
   const shut = h('button', { class: 'close', 'aria-label': `${b.key} 창 닫기` }, '×');
   const fold = h('button', { class: 'close fold', 'aria-label': `${b.key} 창 최소화`, title: '최소화' }, '–');
   const grow = h('button', { class: 'close grow', 'aria-label': `${b.key} 창 크게 보기`, title: '크게 보기 (제목 두 번 클릭)' }, '□');
-  const lift = h('button', { class: 'close tw-lift', 'aria-label': `${b.key}을 옥상 화물 리프트로 올려 Claude 팀에 맡기기`, title: '옥상 화물 리프트로 올려 Claude 팀에 맡깁니다', hidden: !lifter || undefined }, '옥상에 맡기기');
+  const lift = h('button', { class: 'close tw-lift', 'aria-label': `${b.key}을 AI 사무실로 올려 Claude 팀에 맡기기`, title: 'AI 사무실로 올려 Claude 팀에 맡깁니다', hidden: !lifter || undefined }, 'AI 사무실에 맡기기');
   lift.addEventListener('click', () => lifter?.(win.box));
   const head = h('header', { class: 'tw-head' }, title, h('span', { class: 'tw-buttons' }, lift, fold, grow, shut));
   const body = h('div', { class: 'tw-body' });
