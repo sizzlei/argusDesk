@@ -201,3 +201,39 @@ func TestStandingApprovals(t *testing.T) {
 		t.Fatal("another role is asked")
 	}
 }
+
+func TestFewerApprovals(t *testing.T) {
+	s, _ := newService(t)
+	asked := 0
+	dir, ap := newApprover(t, s, func(context.Context, Identity, PermissionRequest, gate.Risk) (bool, string, error) {
+		asked++
+		return false, "", nil
+	})
+	ctx := context.Background()
+	w := PermissionRequest{ToolName: "Write", Input: map[string]any{"file_path": filepath.Join(dir, "a.md"), "content": "x"}}
+	ls := PermissionRequest{ToolName: "Bash", Input: map[string]any{"command": "ls -la && git status"}}
+	rm := PermissionRequest{ToolName: "Bash", Input: map[string]any{"command": "rm -rf build"}}
+	for _, r := range []PermissionRequest{w, ls} {
+		if got, _ := ap.Approve(ctx, researcher, r); got.Allow {
+			t.Fatal("asked by default")
+		}
+	}
+	ap.AutoWrite, ap.SafeShell = true, true
+	asked = 0
+	for _, r := range []PermissionRequest{w, ls} {
+		if got, _ := ap.Approve(ctx, researcher, r); !got.Allow {
+			t.Fatalf("passes: %v", r)
+		}
+	}
+	if got, _ := ap.Approve(ctx, researcher, rm); got.Allow || asked != 1 {
+		t.Fatal("a command that changes things is still asked")
+	}
+	out := PermissionRequest{ToolName: "Write", Input: map[string]any{"file_path": filepath.Join(filepath.Dir(dir), "x.md"), "content": "x"}}
+	if got, _ := ap.Approve(ctx, researcher, out); got.Allow {
+		t.Fatal("never outside the folder")
+	}
+	ap.Policy.Disallowed = map[string]bool{"Write": true}
+	if got, _ := ap.Approve(ctx, researcher, w); got.Allow {
+		t.Fatal("a role that forbids writing still does")
+	}
+}

@@ -49,6 +49,11 @@ type PolicyApprover struct {
 	Pub      Publisher
 	Human    HumanFunc // nil: anything that needs a person is denied
 	Standing *Standing // approvals given for the rest of the run (nil = none)
+	// Fewer approvals (settings): writes inside the folder, and shell
+	// commands that only read (gate.ReadOnlyShell), pass without asking
+	// where the role would have asked. A role that forbids them still does.
+	AutoWrite bool
+	SafeShell bool
 }
 
 // fileTools maps Claude Code tools to the input field holding a path and
@@ -125,6 +130,14 @@ func (p *PolicyApprover) decide(ctx context.Context, id Identity, req Permission
 		return Approval{Allow: true}, "policy"
 	case gate.Deny:
 		return Approval{Message: req.ToolName + "은(는) 이 역할에 허용되지 않은 도구입니다"}, "policy"
+	}
+	if ft, ok := fileTools[req.ToolName]; ok && ft.write && p.AutoWrite {
+		return Approval{Allow: true}, "auto" // inside the folder: checked above
+	}
+	if req.ToolName == "Bash" && p.SafeShell {
+		if cmd, _ := req.Input["command"].(string); gate.ReadOnlyShell(cmd) {
+			return Approval{Allow: true}, "auto"
+		}
 	}
 	if r != gate.RiskHigh && p.Standing.Allowed(id.Role, req.ToolName) {
 		return Approval{Allow: true}, "standing" // the path was checked above, as for every call

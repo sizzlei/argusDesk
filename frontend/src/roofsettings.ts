@@ -52,6 +52,8 @@ export async function openRoofSettings(backend: Backend, saved: (s: RoofSettings
   const agents = input('rs-agents', cur.maxAgents, { type: 'number', min: '2', max: '32' });
   const wait = input('rs-wait', cur.gateWaitMinutes, { type: 'number', min: '1', max: '120' });
   const box = (on: boolean) => h('input', { type: 'checkbox', checked: on }) as HTMLInputElement;
+  const autoWrite = box(!!cur.autoWrite);
+  const safeShell = box(!!cur.safeShell);
   const gate = box(cur.notifyGate);
   const ask = box(cur.notifyAsk);
   const error = h('p', { class: 'error', hidden: true });
@@ -71,6 +73,8 @@ export async function openRoofSettings(backend: Backend, saved: (s: RoofSettings
         maxProjects: n(projects),
         maxAgents: n(agents),
         gateWaitMinutes: n(wait),
+        autoWrite: autoWrite.checked,
+        safeShell: safeShell.checked,
         notifyGate: gate.checked,
         notifyAsk: ask.checked,
       });
@@ -97,6 +101,10 @@ export async function openRoofSettings(backend: Backend, saved: (s: RoofSettings
     h('h4', {}, '동시 실행'),
     row('프로젝트', 'rs-projects', projects, '개 · 넘으면 대기'),
     row('에이전트', 'rs-agents', agents, '명'),
+    h('h4', {}, '승인 줄이기'),
+    h('label', { class: 'rs-check' }, autoWrite, '작업 폴더 안의 파일 쓰기는 묻지 않음'),
+    h('label', { class: 'rs-check' }, safeShell, '읽기만 하는 셸 명령은 묻지 않음 (ls, cat, grep, find, git status · log · diff 등)'),
+    h('p', { class: 'quiet' }, '역할에서 "승인 필요"로 둔 것에만 적용됩니다. 폴더 밖은 항상 막히고, 지우기 · 덮어쓰기 · 설치 같은 셸 명령은 계속 묻습니다. 새로 시작하는 프로젝트와 대화부터 바뀝니다.'),
     h('h4', {}, '승인과 알림'),
     row('승인 기다림', 'rs-wait', wait, '분 · 지나면 거절로 처리'),
     h('label', { class: 'rs-check' }, gate, '승인 요청이 오면 OS 알림'),

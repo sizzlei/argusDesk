@@ -649,7 +649,7 @@ function flowerSpots(hx: number, hy: number, n: number) {
   return out;
 }
 
-function flower(g: Graphics, gx: number, gy: number, state: HiveView['tasks'][number]['state'], colour: number) {
+export function flower(g: Graphics, gx: number, gy: number, state: HiveView['tasks'][number]['state'], colour: number) {
   const c = iso(gx, gy);
   g.ellipse(c.x, c.y, 8, 4).fill({ color: 0x1b2233, alpha: 0.1 });
   if (state === 'done') {
@@ -680,7 +680,7 @@ function flower(g: Graphics, gx: number, gy: number, state: HiveView['tasks'][nu
 }
 
 /** A beehive: a stand, two boxes and a lid. An empty one waits for its project. */
-function hive(g: Graphics, gx: number, gy: number, empty = false) {
+export function hive(g: Graphics, gx: number, gy: number, empty = false) {
   const body = empty ? 0xd9dde4 : HIVE;
   shadow(g, gx, gy, 1.2, 1.2);
   block(g, gx + 0.05, gy + 0.05, 1.1, 1.1, 6, 0x8a6a4a);
@@ -700,7 +700,7 @@ function hive(g: Graphics, gx: number, gy: number, empty = false) {
 }
 
 /** The project's budget: a jar of honey that empties as it is spent. */
-function honey(g: Graphics, gx: number, gy: number, used: number) {
+export function honey(g: Graphics, gx: number, gy: number, used: number) {
   shadow(g, gx, gy, 0.5, 0.5);
   const H = 30;
   block(g, gx, gy, 0.5, 0.5, H, 0xeef4f8);
@@ -720,7 +720,7 @@ function parasol(g: Graphics, gx: number, gy: number) {
 }
 
 /** A robot bee: a striped body in its role's colour, wings and a tag. The lead is bigger, with a lamp. */
-function robotBee(a: HiveView['agents'][number]) {
+export function robotBee(a: HiveView['agents'][number]) {
   const c = new Container();
   const colour = TAGS[a.colour];
   const shadowG = new Graphics().ellipse(0, 30, 7, 2.5).fill({ color: 0x1b2233, alpha: 0.12 });
@@ -752,7 +752,7 @@ function robotBee(a: HiveView['agents'][number]) {
 }
 
 /** The robot dog at a hive's door. With an approval waiting it stands and its lamp blinks. */
-function robotDog(g: Graphics, calling: boolean, T: number) {
+export function robotDog(g: Graphics, calling: boolean, T: number) {
   g.clear();
   const steel = 0xc3cad6;
   const dark = shade(steel, 0.35);

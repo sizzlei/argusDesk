@@ -57,6 +57,8 @@ export type RoofSettings = {
   maxAgents: number;
   notifyGate: boolean;
   notifyAsk: boolean;
+  autoWrite?: boolean; // file writes inside the work folder pass without asking
+  safeShell?: boolean; // shell commands that only read pass without asking
   animation: string;
   neon: string;
 };

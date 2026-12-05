@@ -414,6 +414,7 @@ func (c *Controller) launchLocked(q *queuedRun) {
 		Members: q.members,
 		Pub:     c.bus, Events: c.store, Human: c.broker.Human, Asker: c.broker,
 		LeadOnlyBroadcast: c.cfg.LeadOnlyBroadcast, Standing: c.standingLocked(q.id),
+		AutoWrite: c.settings.AutoWrite, SafeShell: c.settings.SafeShell,
 	}
 	go func() {
 		defer close(rs.done)

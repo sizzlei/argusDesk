@@ -30,8 +30,11 @@ type Settings struct {
 	MaxAgents       int    `json:"maxAgents"`   // agents across running runs
 	NotifyGate      bool   `json:"notifyGate"`
 	NotifyAsk       bool   `json:"notifyAsk"`
-	Animation       string `json:"animation"` // rich, normal, minimal
-	Neon            string `json:"neon"`      // strong, normal, off
+	// fewer approvals: where a role asks, these pass without asking
+	AutoWrite bool   `json:"autoWrite"` // file writes inside the work folder
+	SafeShell bool   `json:"safeShell"` // shell commands that only read (ls, cat, grep, git status …)
+	Animation string `json:"animation"` // rich, normal, minimal
+	Neon      string `json:"neon"`      // strong, normal, off
 }
 
 const settingsKey = "app"

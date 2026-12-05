@@ -6542,3 +6542,16 @@ dialog.confirm.roof-replay {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+
+.rh-canvas {
+  position: relative;
+  flex: none;
+  height: clamp(260px, 46vh, 460px);
+  border-radius: 10px;
+  background: linear-gradient(#eef5fb, #f4f8ef);
+  overflow: hidden;
+}
+.rh-canvas canvas {
+  position: absolute;
+  inset: 0;
+}

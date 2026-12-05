@@ -197,7 +197,8 @@ func (c *Controller) ChatSend(ctx context.Context, id, text string) error {
 			OnlySkills: ch.onlySkills, PluginDir: plugin,
 		}},
 		Pub: c.bus, Events: c.store, Human: c.broker.Human, Asker: c.broker,
-		Standing: c.standingLocked(id), // kept across turns until the chat is closed
+		Standing:  c.standingLocked(id), // kept across turns until the chat is closed
+		AutoWrite: c.settings.AutoWrite, SafeShell: c.settings.SafeShell,
 	}
 	go func() {
 		defer close(rs.done)

@@ -75,6 +75,8 @@ type Team struct {
 	Human             commmcp.HumanFunc // nil = calls that need a person are denied
 	Asker             commmcp.Asker     // nil = ask_user tells the agent to assume
 	Standing          *commmcp.Standing // approvals given for the rest of the run
+	AutoWrite         bool              // writes inside the folder pass without asking
+	SafeShell         bool              // read-only shell commands pass without asking
 	LeadOnlyBroadcast bool
 	BaseEnv           []string                    // nil = os.Environ()
 	Tee               func(role string) io.Writer // raw stream per member (debug)
@@ -144,7 +146,7 @@ func (t *Team) Run(ctx context.Context) (Result, error) {
 		Asker:    t.Asker,
 		Roles:    func(string) []string { return roles },
 		Approver: &commmcp.PolicyApprover{
-			Policy: policy, Policies: perRole, Pub: t.Pub, Human: t.Human, Standing: t.Standing,
+			Policy: policy, Policies: perRole, Pub: t.Pub, Human: t.Human, Standing: t.Standing, AutoWrite: t.AutoWrite, SafeShell: t.SafeShell,
 			Guard: func(string) *workspace.Guard { return guard },
 		},
 	}
