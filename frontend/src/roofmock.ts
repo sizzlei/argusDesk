@@ -169,6 +169,9 @@ export function roofMock() {
     { id: 'guide_2', name: '변경 요청 검토', body: '- 잠금 시간과 롤백 방법을 반드시 적는다.\n- 배포 창 밖의 작업은 제안하지 않는다.', updatedAt: new Date(Date.now() - 9 * 86400_000).toISOString() },
   ];
   const guideName = (id: string) => guides.find((g) => g.id === id)?.name ?? '';
+  const versions = new Map<string, { id: string; at: string; size: number; title: string; body: string }[]>([
+    ['slow-query-review', [{ id: 'v1.md', at: new Date(Date.now() - 3 * 86400_000).toISOString(), size: 120, title: '슬로우 쿼리를 볼 때 쓴다.', body: skills[0].content.replace('3. 결과는 표로 정리한다.\n', '').replace('실행 계획, 인덱스 후보, 재작성안을 정해진 순서로 정리한다.', '') }]],
+  ]);
   const info = ({ content: _c, others: _o, dir: _d, ...x }: SkillDetail) => x;
   return {
     skills: async () => skills.map(info),
@@ -177,9 +180,16 @@ export function roofMock() {
       if (!x) throw new Error(`스킬 ${name}가 없습니다`);
       return { ...x };
     },
+    skillVersions: async (name: string) => (versions.get(name) ?? []).map(({ body: _b, ...v }) => v),
+    skillVersion: async (name: string, id: string) => {
+      const v = versions.get(name)?.find((x) => x.id === id);
+      if (!v) throw new Error('없는 판입니다');
+      return v.body;
+    },
     saveSkill: async (name: string, content: string) => {
       const x = skills.find((k) => k.name === name);
       if (!x) throw new Error(`스킬 ${name}가 없습니다`);
+      if (x.content !== content) versions.set(name, [{ id: `${Date.now()}.md`, at: new Date().toISOString(), size: x.content.length, title: x.description, body: x.content }, ...(versions.get(name) ?? [])].slice(0, 30));
       const f = front(content);
       if (!f.ok) throw new Error('맨 앞에 --- 로 둘러싼 머리말(name, description)이 있어야 합니다');
       if (!f.title) throw new Error('머리말에 name이 있어야 합니다');

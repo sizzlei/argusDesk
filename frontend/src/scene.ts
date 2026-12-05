@@ -327,7 +327,7 @@ export class Scene {
     return out;
   }
 
-  /** Sets the weather outside (none in the lodge, underground). */
+  /** Sets the weather outside (on the floors and the roof; none in the lodge). */
   setWeather(w: Weather) {
     if (w === this.weather) return;
     this.weather = w;
@@ -388,7 +388,7 @@ export class Scene {
   /** Moves the weather on by one frame: positions, turns and sizes only. */
   private drawSky(ms: number) {
     const w = this.weather;
-    this.sky.visible = w !== 'clear' && this.space >= 0;
+    this.sky.visible = w !== 'clear' && (this.space >= 0 || this.space === ROOF); // outdoors: the floors' yard and the roof, not the lodge
     if (!this.sky.visible) return;
     const { width, height } = this.app.screen;
     if (this.veil) this.veil.scale.set(width, height);

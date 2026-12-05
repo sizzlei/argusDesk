@@ -6324,3 +6324,39 @@ dialog.confirm.roof-replay {
 .roof-guides .buttons .rt-left-btn {
   margin-right: auto;
 }
+
+/* earlier versions of a skill */
+.sk-hist {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 12px;
+}
+.sk-vers {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 46vh;
+  overflow: auto;
+}
+.sk-diff {
+  max-height: 40vh;
+  overflow: auto;
+  margin: 4px 0 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.sk-diff .del {
+  display: block;
+  background: #fdecea;
+  color: #9b2c24;
+}
+.sk-diff .add {
+  display: block;
+  background: #e6f4ea;
+  color: #1e6b3a;
+}

@@ -4,7 +4,8 @@
 // everywhere on this computer, the terminal too, so the window says so.
 
 import type { Backend } from './backend';
-import type { SkillDetail, SkillInfo } from './roofmodel';
+import type { SkillDetail, SkillInfo, SkillVersion } from './roofmodel';
+import { lineDiff } from './linediff';
 import { confirmAction, errText, fill, h } from './ui';
 
 const when = (iso: string) => {
@@ -23,6 +24,7 @@ export async function openSkills(backend: Backend) {
   let open: SkillDetail | null = null;
   let text = ''; // SKILL.md as edited
   let making = false; // the new-skill form
+  let hist: { list: SkillVersion[]; id: string; body: string } | null = null; // earlier versions, when shown
   let note = '';
   let busy = false;
   const dirty = () => !!open && text !== open.content;
@@ -53,6 +55,7 @@ export async function openSkills(backend: Backend) {
   const choose = async (name: string) => {
     if (!(await leave())) return;
     making = false;
+    hist = null;
     note = '';
     await run(async () => {
       open = await backend.roofSkill(name);
@@ -124,6 +127,51 @@ export async function openSkills(backend: Backend) {
       );
       queueMicrotask(() => name.focus());
     } else if (!open) main = h('section', { class: 'rt-main' }, h('p', { class: 'quiet' }, '왼쪽에서 스킬을 고르거나 새로 만드세요.'));
+    else if (hist) {
+      const hs = hist;
+      const pick = async (id: string) => {
+        try {
+          hs.body = await backend.roofSkillVersion(open!.name, id);
+          hs.id = id;
+        } catch (e) {
+          note = errText(e);
+        }
+        draw();
+      };
+      const diff = hs.id ? lineDiff(hs.body, text) : [];
+      main = h(
+        'section',
+        { class: 'rt-main' },
+        h('h4', {}, `${open.name} · 이전 판`),
+        hs.list.length
+          ? h(
+              'div',
+              { class: 'sk-hist' },
+              h(
+                'div',
+                { class: 'sk-vers' },
+                ...hs.list.map((v) =>
+                  h(
+                    'button',
+                    { class: `rt-item${v.id === hs.id ? ' on' : ''}`, onclick: () => void pick(v.id) },
+                    h('b', {}, new Date(v.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })),
+                    h('span', { class: 'quiet' }, (v.title || '설명 없음').slice(0, 40)),
+                  ),
+                ),
+              ),
+              hs.id
+                ? h(
+                    'div',
+                    {},
+                    h('p', { class: 'quiet small' }, '이 판(빨강)에서 지금 편집 중인 내용(초록)으로 바뀐 줄'),
+                    h('pre', { class: 'sk-diff' }, ...diff.map((l) => h('span', { class: l.op === '-' ? 'del' : l.op === '+' ? 'add' : '' }, `${l.op} ${l.text}\n`))),
+                    h('div', { class: 'buttons' }, h('button', { onclick: () => ((text = hs.body), (hist = null), (note = '이 판의 내용을 편집기에 넣었습니다. 저장해야 바뀝니다.'), draw()) }, '이 판 내용으로 되돌리기')),
+                  )
+                : h('p', { class: 'quiet' }, '왼쪽에서 판을 고르면 바뀐 줄을 보여 줍니다.'),
+            )
+          : h('p', { class: 'quiet' }, '아직 이전 판이 없습니다. 여기서 저장할 때마다 바뀌기 전 내용을 남깁니다(30개까지).'),
+      );
+    }
     else {
       const o = open;
       const area = h('textarea', { class: 'rs-md mono', spellcheck: 'false', 'aria-label': 'SKILL.md' }) as HTMLTextAreaElement;
@@ -175,6 +223,21 @@ export async function openSkills(backend: Backend) {
               },
             }, '치우기')
           : null,
+        open && !making
+          ? h('button', {
+              disabled: busy || undefined,
+              onclick: async () => {
+                if (hist) return void ((hist = null), draw());
+                try {
+                  hist = { list: await backend.roofSkillVersions(open!.name), id: '', body: '' };
+                  note = '';
+                } catch (e) {
+                  note = errText(e);
+                }
+                draw();
+              },
+            }, hist ? '편집으로' : '이전 판')
+          : null,
         open && !making ? h('button', { disabled: busy || undefined, onclick: () => void backend.roofRevealSkill(open!.name).catch((e) => ((note = errText(e)), draw())) }, '폴더 열기') : null,
         h('button', { onclick: () => void close() }, '닫기'),
         open && !making
@@ -184,6 +247,7 @@ export async function openSkills(backend: Backend) {
               onclick: () =>
                 void run(async () => {
                   const d = await backend.roofSaveSkill(open!.name, text);
+                  hist = null;
                   list = await backend.roofSkills();
                   open = d;
                   text = d.content;

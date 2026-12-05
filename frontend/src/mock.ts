@@ -695,6 +695,8 @@ export function mockBackend(): Backend {
     roofNewSkill: (name, description) => roof.newSkill(name, description),
     roofImportSkill: (_path, replace) => roof.importSkill(replace),
     roofRemoveSkill: (name) => roof.removeSkill(name),
+    roofSkillVersions: (name) => roof.skillVersions(name),
+    roofSkillVersion: (name, id) => roof.skillVersion(name, id),
     roofRevealSkill: async () => {},
     chooseSkillSource: async () => '/Users/me/Downloads/query-checklist.skill',
     roofSaveTemplate: (t) => roof.saveTemplate(t),

@@ -100,3 +100,21 @@ func (a *App) RoofRevealSkill(name string) error {
 	}
 	return reveal(d.Dir)
 }
+
+// RoofSkillVersions lists the earlier versions of a skill's SKILL.md, newest first.
+func (a *App) RoofSkillVersions(name string) ([]skills.Version, error) {
+	s, err := skillStore()
+	if err != nil {
+		return nil, err
+	}
+	return s.Versions(name)
+}
+
+// RoofSkillVersion reads one earlier SKILL.md.
+func (a *App) RoofSkillVersion(name, id string) (string, error) {
+	s, err := skillStore()
+	if err != nil {
+		return "", err
+	}
+	return s.Version(name, id)
+}

@@ -3,10 +3,12 @@ package skills
 import (
 	"archive/zip"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newStore(t *testing.T) *Store {
@@ -151,5 +153,40 @@ func TestBuildPlugin(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dst, "skills", "a-skill")); !os.IsNotExist(err) {
 		t.Fatal("rebuilt from scratch")
+	}
+}
+
+func TestVersions(t *testing.T) {
+	s := newStore(t)
+	s.History = filepath.Join(filepath.Dir(s.Trash), "skills-history")
+	clock := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	s.Now = func() time.Time { clock = clock.Add(time.Second); return clock }
+	if _, err := s.Create("v-skill", "처음"); err != nil {
+		t.Fatal(err)
+	}
+	body := func(d string) string { return "---\nname: v-skill\ndescription: " + d + "\n---\n" }
+	for _, d := range []string{"둘째", "셋째", "셋째"} { // the same text again keeps nothing
+		if _, err := s.Save("v-skill", body(d)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	vs, err := s.Versions("v-skill")
+	if err != nil || len(vs) != 2 || vs[0].Title != "둘째" || vs[1].Title != "처음" {
+		t.Fatalf("%+v %v", vs, err)
+	}
+	old, err := s.Version("v-skill", vs[1].ID)
+	if err != nil || !strings.Contains(old, "description: 처음") {
+		t.Fatalf("%q %v", old, err)
+	}
+	if _, err := s.Version("v-skill", "../../etc/passwd"); err == nil {
+		t.Fatal("a path out of the folder")
+	}
+	for i := 0; i < MaxVersions+5; i++ {
+		if _, err := s.Save("v-skill", body(fmt.Sprint(i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if vs, _ := s.Versions("v-skill"); len(vs) != MaxVersions {
+		t.Fatalf("kept %d", len(vs))
 	}
 }

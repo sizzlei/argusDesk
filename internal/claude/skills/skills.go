@@ -54,9 +54,10 @@ var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 // Store is a skills folder and the trash removed skills go to.
 type Store struct {
-	Dir   string
-	Trash string
-	Now   func() time.Time
+	Dir     string
+	Trash   string
+	History string // earlier SKILL.md versions, one folder per skill ("" = none kept)
+	Now     func() time.Time
 }
 
 // Default is ~/.claude/skills ($CLAUDE_CONFIG_DIR/skills when set) with the
@@ -70,7 +71,7 @@ func Default(dataDir string) (*Store, error) {
 		}
 		base = filepath.Join(home, ".claude")
 	}
-	return &Store{Dir: filepath.Join(base, "skills"), Trash: filepath.Join(dataDir, "skills-trash")}, nil
+	return &Store{Dir: filepath.Join(base, "skills"), Trash: filepath.Join(dataDir, "skills-trash"), History: filepath.Join(dataDir, "skills-history")}, nil
 }
 
 func (s *Store) now() time.Time {
@@ -215,10 +216,97 @@ func (s *Store) Save(name, content string) (Detail, error) {
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 		return Detail{}, fmt.Errorf("스킬 %s가 없습니다", name)
 	}
-	if err := writeFile(filepath.Join(dir, "SKILL.md"), []byte(content)); err != nil {
+	f := filepath.Join(dir, "SKILL.md")
+	if old, err := os.ReadFile(f); err == nil && string(old) != content {
+		if err := s.keep(name, old); err != nil {
+			return Detail{}, fmt.Errorf("이전 판을 남기지 못해 저장하지 않았습니다: %w", err)
+		}
+	}
+	if err := writeFile(f, []byte(content)); err != nil {
 		return Detail{}, err
 	}
 	return s.Get(name)
+}
+
+// MaxVersions is how many earlier versions of one SKILL.md are kept.
+const MaxVersions = 30
+
+// Version is one earlier SKILL.md.
+type Version struct {
+	ID    string    `json:"id"` // its file name: when it was replaced
+	At    time.Time `json:"at"`
+	Size  int64     `json:"size"`
+	Title string    `json:"title"` // its description, as it was
+}
+
+// keep stores the SKILL.md being replaced, and drops the oldest past MaxVersions.
+func (s *Store) keep(name string, old []byte) error {
+	if s.History == "" {
+		return nil
+	}
+	dir := filepath.Join(s.History, name)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	id := s.now().UTC().Format("20060102-150405.000") + ".md"
+	if err := os.WriteFile(filepath.Join(dir, id), old, 0o600); err != nil {
+		return err
+	}
+	vs, _ := s.Versions(name)
+	for _, v := range vs[min(len(vs), MaxVersions):] {
+		_ = os.Remove(filepath.Join(dir, v.ID))
+	}
+	return nil
+}
+
+// Versions lists the earlier SKILL.md versions, newest first.
+func (s *Store) Versions(name string) ([]Version, error) {
+	if err := CheckName(name); err != nil {
+		return nil, err
+	}
+	out := []Version{}
+	if s.History == "" {
+		return out, nil
+	}
+	ents, err := os.ReadDir(filepath.Join(s.History, name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range ents {
+		at, err := time.Parse("20060102-150405.000", strings.TrimSuffix(e.Name(), ".md"))
+		if err != nil || e.IsDir() {
+			continue
+		}
+		v := Version{ID: e.Name(), At: at}
+		if fi, err := e.Info(); err == nil {
+			v.Size = fi.Size()
+		}
+		if b, err := readHead(filepath.Join(s.History, name, e.Name()), 64<<10); err == nil {
+			meta, _ := Front(string(b))
+			v.Title = meta["description"]
+		}
+		out = append(out, v)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID > out[j].ID })
+	return out, nil
+}
+
+// Version reads one earlier SKILL.md.
+func (s *Store) Version(name, id string) (string, error) {
+	if err := CheckName(name); err != nil {
+		return "", err
+	}
+	if s.History == "" || id != filepath.Base(id) || !strings.HasSuffix(id, ".md") {
+		return "", errors.New("없는 판입니다")
+	}
+	b, err := os.ReadFile(filepath.Join(s.History, name, id))
+	if err != nil {
+		return "", errors.New("없는 판입니다")
+	}
+	return string(b), nil
 }
 
 // Create makes a new skill folder with a starting SKILL.md.

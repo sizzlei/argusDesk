@@ -4,7 +4,7 @@
 // In mock mode (npm run dev:mock) the same interface is served by mock.ts
 // with made-up data, so the screen runs in a plain browser.
 
-import type { Guide, Item, MCPServer, PendingReq, ProjectSpec, SkillDetail, SkillInfo, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
+import type { Guide, Item, MCPServer, PendingReq, ProjectSpec, SkillDetail, SkillInfo, SkillVersion, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
 import type { AppState, BoardError, BoardEvent, CreateForm, GameStats, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
 
 export interface Backend {
@@ -91,6 +91,9 @@ export interface Backend {
   /** Fails with a message starting "exists:" when replace is false and one of that name is there. */
   roofImportSkill(path: string, replace: boolean): Promise<SkillDetail>;
   roofRemoveSkill(name: string): Promise<void>;
+  /** Earlier SKILL.md versions, newest first, and one of them. */
+  roofSkillVersions(name: string): Promise<SkillVersion[]>;
+  roofSkillVersion(name: string, id: string): Promise<string>;
   roofRevealSkill(name: string): Promise<void>;
   /** Asks for a skill to bring in: a folder or a .skill/.zip file ("" = none). */
   chooseSkillSource(): Promise<string>;
@@ -209,6 +212,8 @@ async function real(): Promise<Backend> {
     roofNewSkill: (name, description) => call('RoofNewSkill', name, description),
     roofImportSkill: (path, replace) => call('RoofImportSkill', path, replace),
     roofRemoveSkill: (name) => call('RoofRemoveSkill', name),
+    roofSkillVersions: (name) => call<SkillVersion[] | null>('RoofSkillVersions', name).then((r) => r ?? []),
+    roofSkillVersion: (name, id) => call('RoofSkillVersion', name, id),
     roofRevealSkill: (name) => call('RoofRevealSkill', name),
     chooseSkillSource: async () => {
       const r = await Dialogs.OpenFile({ Title: '가져올 스킬 (폴더 또는 .skill · .zip)', CanChooseDirectories: true, CanChooseFiles: true, Filters: [{ DisplayName: '스킬', Pattern: '*.skill;*.zip' }] });
