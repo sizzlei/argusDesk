@@ -64,7 +64,7 @@ describe('chatsOf', () => {
     expect(c.title).toBe('어제 슬랙 요약');
     expect(c.kind).toBe('slack');
     expect(c.mcp).toEqual(['slack']);
-    expect(c.routine).toEqual({ at: '09:00', prompt: '{어제} 요약' });
+    expect(c.routine).toEqual({ at: '09:00', prompt: '{어제} 요약', save: false, saveDir: '' });
     expect(c.ranDay).toBe('2026-12-04');
     expect(c.lines[0].who).toBe('auto');
     const [off] = chatsOf([...items, it_('chat_s', 'chat.routine', { meta: { off: true } })], []);

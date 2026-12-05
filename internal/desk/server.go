@@ -67,6 +67,17 @@ func reveal(path string) error {
 	return exec.Command("xdg-open", filepath.Dir(path)).Start()
 }
 
+// openFolder shows a folder in the file manager.
+func openFolder(dir string) error {
+	switch runtime.GOOS {
+	case "darwin":
+		return exec.Command("open", dir).Start()
+	case "windows":
+		return exec.Command("explorer", dir).Start()
+	}
+	return exec.Command("xdg-open", dir).Start()
+}
+
 // openBrowser shows a page in the user's browser.
 func openBrowser(url string) error {
 	switch runtime.GOOS {

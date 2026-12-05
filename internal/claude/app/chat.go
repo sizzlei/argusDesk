@@ -58,6 +58,8 @@ type chatState struct {
 	routine                 *Routine  // a message sent by itself once a day, nil = none
 	readOnly                bool      // only reads: everything else is refused, nobody is asked
 	ran                     string    // the day the routine last ran (2006-01-02)
+	until                   time.Time // where the last routine run's time range ended
+	title                   string
 	turn                    *runState // the turn running now, nil between turns
 }
 
@@ -79,11 +81,16 @@ const readOnlyPrompt = `
 - 이 대화는 읽기 전용이다. 파일 쓰기, 셸 명령, 메시지 보내기·반응·만들기·고치기 같은 도구는 쓸 수 없고 시도해도 거부된다. 필요하면 사용자에게 직접 하라고 안내한다.`
 
 // Routine is a message a chat sends itself once a day: at the first chance
-// after At (local time), while the app runs. {어제} in the prompt becomes the
-// day before (on Monday: Friday to Sunday).
+// after At (local time), while the app runs. {기간} (or {어제}) in the prompt
+// becomes the time it covers: from where the last run ended to now (the
+// first time, from the start of the day before; on a Monday, of Friday).
+// With Save, each answer is also written to a Markdown file in SaveDir
+// ("" = Documents/ArgusDesk/<chat title>), its time range on top.
 type Routine struct {
-	At     string `json:"at"` // "09:00"
-	Prompt string `json:"prompt"`
+	At      string `json:"at"` // "09:00"
+	Prompt  string `json:"prompt"`
+	Save    bool   `json:"save,omitempty"`
+	SaveDir string `json:"saveDir,omitempty"`
 }
 
 // MaxChatMCP caps the servers of one chat.
@@ -106,7 +113,11 @@ func checkRoutine(r *Routine) (*Routine, error) {
 	if utf8.RuneCountInString(p) > commmcp.MaxTextChars {
 		return nil, fmt.Errorf("매일 보낼 내용은 %d자까지입니다", commmcp.MaxTextChars)
 	}
-	return &Routine{At: at, Prompt: p}, nil
+	dir := strings.TrimSpace(r.SaveDir)
+	if dir != "" && !filepath.IsAbs(dir) {
+		return nil, errors.New("저장 폴더는 전체 경로로 골라 주세요")
+	}
+	return &Routine{At: at, Prompt: p, Save: r.Save, SaveDir: dir}, nil
 }
 
 func strList(v any) []string {
@@ -127,7 +138,11 @@ func routineEvent(id string, r *Routine) domain.Event {
 	if r == nil {
 		return domain.NewEvent(domain.EventChatRoutine, id, "user", "", map[string]any{"off": true})
 	}
-	e := domain.NewEvent(domain.EventChatRoutine, id, "user", "", map[string]any{"at": r.At})
+	meta := map[string]any{"at": r.At}
+	if r.Save {
+		meta["save"], meta["saveDir"] = true, r.SaveDir
+	}
+	e := domain.NewEvent(domain.EventChatRoutine, id, "user", "", meta)
 	e.Payload = []byte(r.Prompt)
 	return e
 }
@@ -137,7 +152,9 @@ func routineOf(it feed.Item) *Routine {
 	if at == "" || it.Text == "" {
 		return nil
 	}
-	return &Routine{At: at, Prompt: it.Text}
+	save, _ := it.Meta["save"].(bool)
+	dir, _ := it.Meta["saveDir"].(string)
+	return &Routine{At: at, Prompt: it.Text, Save: save, SaveDir: dir}
 }
 
 // loadChats rebuilds open chats from history (sessions survive restarts).
@@ -147,6 +164,7 @@ func (c *Controller) loadChats(ctx context.Context) error {
 		return err
 	}
 	chats := map[string]*chatState{}
+	pending := map[string]time.Time{} // a routine run started: where its range ends
 	for _, it := range items {
 		switch it.Type {
 		case string(domain.EventChatStarted):
@@ -158,7 +176,7 @@ func (c *Controller) loadChats(ctx context.Context) error {
 			kind, _ := it.Meta["kind"].(string)
 			ro, _ := it.Meta["readOnly"].(bool)
 			ro = ro || kind == "slack" // the morning summary only reads (also one made before readOnly existed)
-			chats[it.RunID] = &chatState{id: it.RunID, dir: dir, model: model, scratch: scratch, onlySkills: only, skills: strList(it.Meta["skills"]), guide: guide, mcp: strList(it.Meta["mcp"]), kind: kind, readOnly: ro}
+			chats[it.RunID] = &chatState{id: it.RunID, dir: dir, model: model, scratch: scratch, onlySkills: only, skills: strList(it.Meta["skills"]), guide: guide, mcp: strList(it.Meta["mcp"]), kind: kind, readOnly: ro, title: it.Text}
 		case string(domain.EventChatRoutine):
 			if ch := chats[it.RunID]; ch != nil {
 				ch.routine = routineOf(it)
@@ -173,6 +191,14 @@ func (c *Controller) loadChats(ctx context.Context) error {
 			}
 			if d, ok := it.Meta["routine"].(string); ok && d != "" {
 				ch.ran = d
+			}
+			if t, err := time.Parse(time.RFC3339, fmt.Sprint(it.Meta["to"])); err == nil && it.Meta["state"] == "start" {
+				pending[it.RunID] = t
+			} else if it.Meta["state"] == "end" {
+				if t, ok := pending[it.RunID]; ok && it.Meta["reason"] == "done" {
+					ch.until = t // the range of a run that ended well is covered
+				}
+				delete(pending, it.RunID)
 			}
 		case string(domain.EventChatEnded):
 			delete(chats, it.RunID)
@@ -277,19 +303,26 @@ func (c *Controller) ChatOpen(ctx context.Context, sp ChatSpec) (string, error) 
 		}
 	}
 	c.mu.Lock()
-	c.chats[id] = &chatState{id: id, dir: dir, model: model, scratch: scratch, onlySkills: onlySkills, skills: names, guide: guide.ID, mcp: servers, kind: sp.Kind, routine: routine, readOnly: sp.ReadOnly}
+	c.chats[id] = &chatState{id: id, dir: dir, model: model, scratch: scratch, onlySkills: onlySkills, skills: names, guide: guide.ID, mcp: servers, kind: sp.Kind, routine: routine, readOnly: sp.ReadOnly, title: title}
 	c.mu.Unlock()
 	return id, nil
 }
 
 // ChatSend starts one turn with the user's message. One turn at a time.
 func (c *Controller) ChatSend(ctx context.Context, id, text string) error {
-	return c.chatSend(ctx, id, text, "", "")
+	return c.chatSend(ctx, id, text, "", nil)
+}
+
+// routineRun is one run of a chat's daily message: its day and the time it covers.
+type routineRun struct {
+	day      string
+	from, to time.Time
+	span     string
 }
 
 // chatSend starts a turn. shown is what the chat shows as my line ("" = the
-// text); day marks a routine's run of that day.
-func (c *Controller) chatSend(ctx context.Context, id, text, shown, day string) error {
+// text); run is set for a routine's run.
+func (c *Controller) chatSend(ctx context.Context, id, text, shown string, run *routineRun) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return errors.New("보낼 내용을 적어 주세요")
@@ -353,15 +386,20 @@ func (c *Controller) chatSend(ctx context.Context, id, text, shown, day string) 
 		shown = text
 	}
 	var extra map[string]any
-	if day != "" {
-		extra = map[string]any{"routine": day}
+	var save *Routine
+	if run != nil {
+		extra = map[string]any{"routine": run.day, "from": run.from.Format(time.RFC3339), "to": run.to.Format(time.RFC3339)}
+		if ch.routine != nil && ch.routine.Save {
+			save = ch.routine
+		}
 	}
 	runCtx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	rs := &runState{id: id, cancel: cancel, done: make(chan struct{}), dir: ch.dir, started: time.Now(), roles: []string{ChatRole}}
 	ch.turn = rs
-	if day != "" {
-		ch.ran = day // not again today, even if this turn fails
+	if run != nil {
+		ch.ran = run.day // not again today, even if this turn fails
 	}
+	title := ch.title
 	tm := &team.Team{
 		RunID: id, Title: shown, Chat: true, Dir: ch.dir, Extra: extra,
 		ClaudeBin: c.settings.ClaudeBin, Model: ch.model, Members: []team.Member{member},
@@ -372,6 +410,7 @@ func (c *Controller) chatSend(ctx context.Context, id, text, shown, day string) 
 	go func() {
 		defer close(rs.done)
 		res, err := tm.Run(runCtx)
+		stopped := runCtx.Err() != nil // asked to stop, or out of time: before cancel() below
 		if err != nil {
 			e := domain.NewEvent(domain.EventChatTurn, id, "system", "", map[string]any{"state": "end", "reason": "error"})
 			e.Payload = []byte(err.Error())
@@ -380,10 +419,25 @@ func (c *Controller) chatSend(ctx context.Context, id, text, shown, day string) 
 		c.mu.Lock()
 		cancel()
 		ch.turn = nil
-		if r, ok := res.Agents[ChatRole]; ok && r.SessionID != "" {
+		r, ok := res.Agents[ChatRole]
+		if ok && r.SessionID != "" {
 			ch.session = r.SessionID
 		}
+		good := err == nil && ok && r.Success && !stopped
+		if run != nil && good {
+			ch.until = run.to // the next run starts where this one ended
+		}
 		c.mu.Unlock()
+		if save != nil && good && strings.TrimSpace(r.Text) != "" {
+			// the answer, with the time it covers, as a Markdown file
+			e := domain.NewEvent(domain.EventChatSaved, id, "system", "", nil)
+			if path, err := saveSummary(save.SaveDir, title, run, r.Text); err != nil {
+				e.Meta = map[string]any{"error": err.Error()}
+			} else {
+				e.Meta = map[string]any{"path": path}
+			}
+			_, _ = c.bus.Publish(context.Background(), e)
+		}
 	}()
 	return nil
 }
@@ -480,19 +534,22 @@ func (c *Controller) ChatRunRoutine(ctx context.Context, id string) error {
 func (c *Controller) runRoutine(ctx context.Context, id string, now time.Time, manual bool) error {
 	c.mu.Lock()
 	var r *Routine
+	var until time.Time
 	if ch := c.chats[id]; ch != nil {
-		r = ch.routine
+		r, until = ch.routine, ch.until
 	}
 	c.mu.Unlock()
 	if r == nil {
 		return errors.New("매일 보낼 내용이 없는 대화입니다")
 	}
-	text, label := routineText(r, now)
+	run := &routineRun{day: now.Format("2006-01-02"), from: rangeStart(until, now), to: now}
+	text, span := routineText(r, run.from, run.to)
+	run.span = span
+	label := fmt.Sprintf("매일 %s 자동 · %s", r.At, span)
 	if manual {
-		_, span, _ := strings.Cut(label, " · ")
 		label = "지금 실행 · " + span
 	}
-	return c.chatSend(ctx, id, text, label, now.Format("2006-01-02"))
+	return c.chatSend(ctx, id, text, label, run)
 }
 
 // runDue sends every routine whose time has come today and that has not run
@@ -550,20 +607,85 @@ func dayName(t time.Time) string {
 	return fmt.Sprintf("%s(%s)", t.Format("2006-01-02"), weekdays[t.Weekday()])
 }
 
-// routineText fills {어제} with the day before (on Monday, Friday to Sunday)
-// and gives the short line the chat shows for it.
-func routineText(r *Routine, now time.Time) (text, label string) {
-	from := now.AddDate(0, 0, -1)
-	span := dayName(from)
+// rangeStart is where a run's time range starts: where the last one ended,
+// or (the first time, or after a week away) the start of the day before;
+// on a Monday, of Friday.
+func rangeStart(until, now time.Time) time.Time {
+	if !until.IsZero() && until.Before(now) && now.Sub(until) <= 7*24*time.Hour {
+		return until
+	}
+	back := 1
 	if now.Weekday() == time.Monday {
-		from = now.AddDate(0, 0, -3)
-		span = dayName(from) + " ~ " + dayName(now.AddDate(0, 0, -1))
+		back = 3
 	}
+	d := now.AddDate(0, 0, -back)
+	return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, now.Location())
+}
+
+func when(t time.Time) string { return dayName(t) + " " + t.Format("15:04") }
+
+// routineText fills {기간} (or {어제}) with the time range and says it
+// again exactly at the end, with Unix times for Slack-like searches. span
+// is the range as the chat shows it.
+func routineText(r *Routine, from, to time.Time) (text, span string) {
+	span = when(from) + " ~ " + when(to)
 	text = r.Prompt
-	if strings.Contains(text, "{어제}") {
-		text = strings.ReplaceAll(text, "{어제}", span)
-	} else {
-		text += "\n\n(기간: " + span + ")"
+	if strings.Contains(text, "{기간}") || strings.Contains(text, "{어제}") {
+		text = strings.ReplaceAll(strings.ReplaceAll(text, "{기간}", span), "{어제}", span)
 	}
-	return text, fmt.Sprintf("매일 %s 자동 · %s", r.At, span)
+	text += fmt.Sprintf("\n\n(기간: %s. 이 기간의 메시지만 다룬다. 검색 도구의 after·before에는 유닉스 시각 %d · %d를 쓴다.)", span, from.Unix(), to.Unix())
+	return text, span
+}
+
+var unsafeName = regexp.MustCompile(`[\\/:*?"<>|\x00-\x1f]+`)
+
+// saveSummary writes an answer to a Markdown file: the chat's title, the time
+// range and when it was made on top. dir "" = Documents/ArgusDesk/<title>.
+func saveSummary(dir, title string, run *routineRun, text string) (string, error) {
+	name := strings.TrimSpace(unsafeName.ReplaceAllString(title, " "))
+	if name == "" {
+		name = "요약"
+	}
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		dir = filepath.Join(home, "Documents", "ArgusDesk", name)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("저장 폴더를 만들지 못했습니다: %w", err)
+	}
+	base := run.to.Format("2006-01-02 1504") + " " + name
+	path := filepath.Join(dir, base+".md")
+	for n := 2; ; n++ {
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			break
+		}
+		path = filepath.Join(dir, fmt.Sprintf("%s (%d).md", base, n))
+	}
+	body := fmt.Sprintf("# %s\n\n- 기간: %s\n- 만든 시각: %s\n\n---\n\n%s\n", name, run.span, when(time.Now()), strings.TrimSpace(text))
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		return "", fmt.Errorf("요약을 저장하지 못했습니다: %w", err)
+	}
+	return path, nil
+}
+
+// ChatSaveDir is where a chat's routine writes its files ("" = it does not).
+func (c *Controller) ChatSaveDir(id string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ch := c.chats[id]
+	if ch == nil || ch.routine == nil || !ch.routine.Save {
+		return ""
+	}
+	if ch.routine.SaveDir != "" {
+		return ch.routine.SaveDir
+	}
+	home, _ := os.UserHomeDir()
+	name := strings.TrimSpace(unsafeName.ReplaceAllString(ch.title, " "))
+	if name == "" {
+		name = "요약"
+	}
+	return filepath.Join(home, "Documents", "ArgusDesk", name)
 }

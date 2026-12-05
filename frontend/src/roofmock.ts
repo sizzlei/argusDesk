@@ -157,7 +157,7 @@ export function roofMock() {
     if (busy2.has(id)) throw new Error('답을 쓰는 중입니다. 끝난 뒤에 보내세요');
     const d = new Date(Date.now() - 86400_000);
     const day = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-    const span = `${day(d)}(${'일월화수목금토'[d.getDay()]})`;
+    const span = `${day(d)}(${'일월화수목금토'[d.getDay()]}) 00:00 ~ 지금`;
     busy2.set(id, 1);
     ran.add(id);
     push(id, 'chat.turn', 'user', { meta: { state: 'start', routine: day(new Date()) }, text: `${manual ? '지금 실행' : `매일 ${r.at} 자동`} · ${span}` });
@@ -172,6 +172,7 @@ export function roofMock() {
         ),
       3600,
     );
+    if (r.save) setTimeout(() => push(id, 'chat.saved', 'system', { meta: { path: `~/Documents/ArgusDesk/슬랙 요약/${day(new Date())} 0900 슬랙 요약.md` } }), 3800);
   };
   let settings: RoofSettings = { claudeBin: 'claude', defaultModel: 'sonnet', projectBudget: 800_000, dailyLimit: 5_000_000, gateWaitMinutes: 10, budgetAction: 'stop', maxProjects: 4, maxAgents: 16, notifyGate: true, notifyAsk: true, animation: 'rich', neon: 'off' };
   const servers: MCPServer[] = [
@@ -291,7 +292,7 @@ export function roofMock() {
       push(id, 'chat.started', 'user', { text: sp.title || '새 대화', meta: { dir: sp.dir || `~/.argusdesk/roof/chats/${id}`, scratch: !sp.dir, model: sp.model || settings.defaultModel, ...(sp.onlySkills ? { onlySkills: true, skills: sp.skills } : {}), ...(g ? { guideId: g, guide: guideName(g) } : {}), ...(sp.mcp.length ? { mcp: sp.mcp } : {}), ...(sp.kind ? { kind: sp.kind } : {}), ...(sp.readOnly ? { readOnly: true } : {}) } });
       if (sp.routine) {
         routines.set(id, sp.routine);
-        push(id, 'chat.routine', 'user', { meta: { at: sp.routine.at }, text: sp.routine.prompt });
+        push(id, 'chat.routine', 'user', { meta: { at: sp.routine.at, ...(sp.routine.save ? { save: true, saveDir: sp.routine.saveDir ?? '' } : {}) }, text: sp.routine.prompt });
         const [hh, mm] = sp.routine.at.split(':').map(Number);
         const now = new Date();
         if (now.getHours() * 60 + now.getMinutes() >= hh * 60 + mm) setTimeout(() => !ran.has(id) && void runRoutine(id).catch(() => {}), 1500); // today's, at the first look
@@ -302,7 +303,7 @@ export function roofMock() {
       if (r && !/^([01]\d|2[0-3]):[0-5]\d$/.test(r.at)) throw new Error('시각은 09:00처럼 적어 주세요');
       if (r) routines.set(id, r);
       else routines.delete(id);
-      push(id, 'chat.routine', 'user', r ? { meta: { at: r.at }, text: r.prompt } : { meta: { off: true } });
+      push(id, 'chat.routine', 'user', r ? { meta: { at: r.at, ...(r.save ? { save: true, saveDir: r.saveDir ?? '' } : {}) }, text: r.prompt } : { meta: { off: true } });
     },
     chatRun: (id: string) => runRoutine(id, true),
     chatSend: async (id: string, text: string) => {

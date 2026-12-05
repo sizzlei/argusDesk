@@ -79,6 +79,8 @@ export interface Backend {
   roofChatSetRoutine(id: string, r: Routine | null): Promise<void>;
   /** Sends the daily message now (it counts as today's). */
   roofChatRunRoutine(id: string): Promise<void>;
+  /** Opens the folder a chat's routine saves its Markdown files in. */
+  roofChatOpenSaved(id: string): Promise<void>;
   roofChatSend(id: string, text: string): Promise<void>;
   roofChatStop(id: string): Promise<void>;
   roofChatEnd(id: string): Promise<void>;
@@ -208,6 +210,7 @@ async function real(): Promise<Backend> {
     roofChatOpen: (spec) => call('RoofChatOpen', spec),
     roofChatSetRoutine: (id, r) => call('RoofChatSetRoutine', id, r),
     roofChatRunRoutine: (id) => call('RoofChatRunRoutine', id),
+    roofChatOpenSaved: (id) => call('RoofChatOpenSaved', id),
     roofChatSend: (id, text) => call('RoofChatSend', id, text),
     roofChatStop: (id) => call('RoofChatStop', id),
     roofChatEnd: (id) => call('RoofChatEnd', id),

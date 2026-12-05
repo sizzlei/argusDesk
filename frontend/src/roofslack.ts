@@ -11,8 +11,8 @@ import { errText, h, toast } from './ui';
 export const SLACK_KIND = 'slack';
 const SLACK_URL = 'https://mcp.slack.com/mcp';
 
-/** What is sent each morning. {어제} becomes the day before (Friday to Sunday on a Monday). */
-export const SLACK_PROMPT = `{어제} 하루 동안 Slack에서 있었던 일을 요약해 줘.
+/** What is sent each morning. {기간} becomes the time since the last summary (the first time, from the start of the day before). */
+export const SLACK_PROMPT = `{기간} 동안 Slack에서 있었던 일을 요약해 줘.
 - 내가 속한 채널의 주요 논의와 결정 사항
 - 나를 멘션했거나 나에게 온 DM 가운데 답이 필요한 것
 - 내가 해야 할 일 (누가 무엇을 요청했는지, 기한)
@@ -55,6 +55,15 @@ export function openSlackSetup(backend: Backend, made: (id: string) => void) {
   let checking = true;
   const steps = h('ol', { class: 'rs-steps' });
   const at = h('input', { type: 'time', value: '09:00', 'aria-label': '매일 요약할 시각' }) as HTMLInputElement;
+  let saveDir = ''; // '' = Documents/ArgusDesk/슬랙 요약
+  const where = h('span', { class: 'quiet rn-dir' }, '문서/ArgusDesk/슬랙 요약 (기본)');
+  const pickDir = h('button', { type: 'button' }, '폴더 고르기') as HTMLButtonElement;
+  pickDir.onclick = async () => {
+    const d = await backend.chooseFolder('슬랙 요약을 저장할 폴더').catch(() => '');
+    if (!d) return;
+    saveDir = d;
+    where.textContent = d;
+  };
   const prompt = h('textarea', { rows: '8', 'aria-label': '매일 보낼 내용' }, SLACK_PROMPT) as HTMLTextAreaElement;
   const error = h('p', { class: 'error', hidden: true });
   const go = h('button', { class: 'primary' }, '만들기') as HTMLButtonElement;
@@ -101,7 +110,7 @@ export function openSlackSetup(backend: Backend, made: (id: string) => void) {
     steps.replaceChildren(
       step(!!srv, '1 · Slack을 통신 랙에 연결', '공식 Slack MCP 서버(mcp.slack.com)를 등록합니다.', add),
       step(signed, '2 · Slack 로그인', !srv ? '먼저 1단계를 마치세요.' : srv.auth === 'connector' ? 'claude.ai에 연결된 Slack 커넥터를 씁니다. claude.ai 설정 > 커넥터에서 Slack이 연결되어 있어야 합니다.' : 'claude.ai에서 Slack을 이미 연결했다면 그 연결을 찾아 씁니다. 아니면 브라우저에서 로그인합니다.', srv ? login : null),
-      h('li', {}, h('b', {}, '3 · 시각과 요약할 내용'), h('div', { class: 'rn-row' }, at, h('span', { class: 'quiet' }, '앱이 켜져 있으면 이 시각 뒤 첫 기회에 하루 한 번 요약합니다.')), h('details', {}, h('summary', {}, '요약 요청 내용 고치기'), prompt)),
+      h('li', {}, h('b', {}, '3 · 시각과 요약할 내용'), h('div', { class: 'rn-row' }, at, h('span', { class: 'quiet' }, '앱이 켜져 있으면 이 시각 뒤 첫 기회에 하루 한 번 요약합니다.')), h('div', { class: 'rn-row rs-save' }, h('span', {}, '저장'), pickDir, where), h('p', { class: 'quiet small' }, '요약마다 기간을 머리에 적은 Markdown 파일(날짜 시각 슬랙 요약.md)로 남깁니다. 지난 요약 뒤부터 지금까지를 요약하고, 처음엔 전날 0시부터입니다.'), h('details', {}, h('summary', {}, '요약 요청 내용 고치기'), prompt)),
     );
     go.disabled = now.disabled = !srv || !signed;
   };
@@ -111,7 +120,7 @@ export function openSlackSetup(backend: Backend, made: (id: string) => void) {
     go.disabled = now.disabled = true;
     error.hidden = true;
     try {
-      const id = await backend.roofChatOpen({ title: '어제 슬랙 요약', dir: '', model: '', onlySkills: false, skills: [], guide: '', mcp: [srv.id], kind: SLACK_KIND, readOnly: true, routine: { at: at.value, prompt: prompt.value.trim() } });
+      const id = await backend.roofChatOpen({ title: '슬랙 요약', dir: '', model: '', onlySkills: false, skills: [], guide: '', mcp: [srv.id], kind: SLACK_KIND, readOnly: true, routine: { at: at.value, prompt: prompt.value.trim(), save: true, saveDir } });
       if (right) await backend.roofChatRunRoutine(id); // today's now; the schedule starts tomorrow
       close();
       const [hh, mm] = at.value.split(':').map(Number);
@@ -128,7 +137,7 @@ export function openSlackSetup(backend: Backend, made: (id: string) => void) {
 
   dlg.append(
     h('h3', {}, '아침 슬랙 요약'),
-    h('p', { class: 'quiet' }, '매일 아침 Claude가 전날 Slack을 읽고 AI 사무실 프린터로 요약을 뽑아 둡니다. 읽기 전용이라 승인을 묻지 않습니다: 검색·채널·스레드 읽기만 하고, 메시지 보내기·반응처럼 바꾸는 도구는 묻지 않고 막습니다.'),
+    h('p', { class: 'quiet' }, '매일 아침 Claude가 지난 요약 뒤의 Slack을 읽고 AI 사무실 프린터로 요약을 뽑아 둡니다. 읽기 전용이라 승인을 묻지 않습니다: 검색·채널·스레드 읽기만 하고, 메시지 보내기·반응처럼 바꾸는 도구는 묻지 않고 막습니다.'),
     steps,
     error,
     h('div', { class: 'buttons' }, h('button', { onclick: close }, '취소'), now, go),

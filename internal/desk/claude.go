@@ -3,6 +3,7 @@ package desk
 import (
 	"context"
 	"errors"
+	"os"
 	"sync"
 
 	"github.com/sizzlei/argusDesk/internal/board"
@@ -262,6 +263,22 @@ func (a *App) RoofChatOpen(spec capp.ChatSpec) (string, error) {
 		return "", err
 	}
 	return c.ChatOpen(context.Background(), spec)
+}
+
+// RoofChatOpenSaved opens the folder a chat's routine saves its Markdown files in.
+func (a *App) RoofChatOpenSaved(id string) error {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return err
+	}
+	dir := c.ChatSaveDir(id)
+	if dir == "" {
+		return errors.New("이 대화는 요약을 파일로 저장하지 않습니다")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return openFolder(dir)
 }
 
 // RoofChatSetRoutine changes (or, with nil, removes) a chat's daily message.

@@ -37,6 +37,7 @@ const (
 	EventChatStarted EventType = "chat.started" // payload: title
 	EventChatTurn    EventType = "chat.turn"    // meta state start|end; start payload: the user's message
 	EventChatEnded   EventType = "chat.ended"   // the user closed the chat
+	EventChatSaved   EventType = "chat.saved"   // meta path (a routine's answer written to a file) or error
 	EventChatRoutine EventType = "chat.routine" // meta at, payload the daily message; or meta off
 	// A project handed over from a ticket (the cargo lift): its result was
 	// put on the ticket as an internal note. Meta: ticket.

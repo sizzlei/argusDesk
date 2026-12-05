@@ -26,6 +26,15 @@ type Stage = { el: HTMLElement; update: (p: HiveView) => void; destroy: () => vo
 
 const stages = new Map<string, Stage>();
 
+/**
+ * How a room's drawing surface is let go: its canvas goes, but not Pixi's
+ * shared pools. `destroy(true)` also releases those (releaseGlobalResources),
+ * which leaves the building's own renderer holding batches that were
+ * destroyed under it: "null is not an object (evaluating 'textureBatch.clear')"
+ * on the next frame (pixi.js 8.23, Batcher/GlobalResourceRegistry).
+ */
+const KEEP_SHARED = { removeView: true, releaseGlobalResources: false };
+
 /** The meeting room of one project; the same one comes back for the same project, so its robots keep their places. */
 export function hiveStage(p: HiveView): HTMLElement {
   let s = stages.get(p.id);
@@ -266,7 +275,7 @@ function makeStage(first: HiveView): Stage {
   void (async () => {
     const a = new Application();
     await a.init({ backgroundAlpha: 0, antialias: true, resolution: Math.min(2, window.devicePixelRatio || 1), autoDensity: true, resizeTo: canvasHost });
-    if (dead) return a.destroy(true, GONE);
+    if (dead) return a.destroy(KEEP_SHARED, GONE);
     app = a;
     canvasHost.append(a.canvas);
     a.stage.addChild(world);
@@ -282,7 +291,7 @@ function makeStage(first: HiveView): Stage {
     update,
     destroy: () => {
       dead = true;
-      app?.destroy(true, GONE);
+      app?.destroy(KEEP_SHARED, GONE);
       app = null;
     },
   };

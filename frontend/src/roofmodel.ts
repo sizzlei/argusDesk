@@ -86,7 +86,7 @@ export type Guide = { id: string; name: string; body: string; updatedAt?: string
 /** What a project starts from (internal/claude/app.ProjectSpec). */
 export type ProjectSpec = { template: string; title: string; goal: string; model: string; dir: string; ticket: string; guide: string };
 /** What a chat is opened with (internal/claude/app.ChatSpec). */
-export type ChatSpec = { title: string; dir: string; model: string; onlySkills: boolean; skills: string[]; guide: string; mcp: string[]; kind?: string; readOnly?: boolean; routine?: { at: string; prompt: string } };
+export type ChatSpec = { title: string; dir: string; model: string; onlySkills: boolean; skills: string[]; guide: string; mcp: string[]; kind?: string; readOnly?: boolean; routine?: { at: string; prompt: string; save?: boolean; saveDir?: string } };
 
 /** One of my Claude Code skills (internal/claude/skills). */
 export type SkillInfo = { name: string; title: string; description: string; files: number; modified: string; problem?: string };

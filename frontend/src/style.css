@@ -6046,6 +6046,9 @@ dialog.confirm.roof-chat[open] {
 .rc-routine .rc-gap {
   flex: 1;
 }
+.rc-routine > * {
+  white-space: nowrap;
+}
 .roof-new .rn-checks {
   display: flex;
   flex-wrap: wrap;
@@ -6822,4 +6825,21 @@ dialog.confirm.roof-slack {
   margin-top: 6px;
   width: 100%;
   box-sizing: border-box;
+}
+
+.roof-slack .rs-save {
+  margin-top: 6px;
+}
+.rc-routine .rc-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.rc-routine button.link {
+  border: 0;
+  padding: 0 2px;
+  background: none;
+  color: var(--accent);
 }

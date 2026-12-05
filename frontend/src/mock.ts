@@ -683,6 +683,7 @@ export function mockBackend(): Backend {
     roofChatOpen: (spec) => roof.chatOpen(spec),
     roofChatSetRoutine: (id, r) => roof.chatRoutine(id, r),
     roofChatRunRoutine: (id) => roof.chatRun(id),
+    roofChatOpenSaved: async () => {},
     roofChatSend: (id, text) => roof.chatSend(id, text),
     roofChatStop: (id) => roof.chatStop(id),
     roofChatEnd: (id) => roof.chatEnd(id),

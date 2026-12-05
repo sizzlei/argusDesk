@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -350,7 +351,7 @@ func TestChatRoutineRunsOncePerDay(t *testing.T) {
 		t.Fatalf("once a day: %v", got)
 	}
 	b, _ := os.ReadFile(log)
-	if !strings.Contains(string(b), "2026-12-04(금) ~ 2026-12-06(일) 슬랙 요약") || !strings.Contains(string(b), "https://mcp.slack.com/mcp") {
+	if !strings.Contains(string(b), "2026-12-04(금) 00:00 ~ 2026-12-07(월) 09:30 슬랙 요약") || !strings.Contains(string(b), "https://mcp.slack.com/mcp") {
 		t.Fatalf("calls = %s", b)
 	}
 	var shown string
@@ -364,7 +365,7 @@ func TestChatRoutineRunsOncePerDay(t *testing.T) {
 		}
 	}
 	s.mu.Unlock()
-	if shown != "매일 09:00 자동 · 2026-12-04(금) ~ 2026-12-06(일)" {
+	if shown != "매일 09:00 자동 · 2026-12-04(금) 00:00 ~ 2026-12-07(월) 09:30" {
 		t.Fatalf("shown = %q", shown)
 	}
 
@@ -394,11 +395,54 @@ func TestChatRoutineRunsOncePerDay(t *testing.T) {
 	}
 }
 
-func TestRoutineTextOnOtherDays(t *testing.T) {
+func TestRoutineRange(t *testing.T) {
 	r := &Routine{At: "08:30", Prompt: "요약해 줘"}
-	text, label := routineText(r, time.Date(2026, 12, 9, 8, 30, 0, 0, time.Local)) // Wednesday
-	if text != "요약해 줘\n\n(기간: 2026-12-08(화))" || label != "매일 08:30 자동 · 2026-12-08(화)" {
-		t.Fatalf("%q %q", text, label)
+	wed := time.Date(2026, 12, 9, 8, 30, 0, 0, time.Local)
+	from := rangeStart(time.Time{}, wed) // the first time: from the start of the day before
+	text, span := routineText(r, from, wed)
+	if span != "2026-12-08(화) 00:00 ~ 2026-12-09(수) 08:30" || !strings.HasPrefix(text, "요약해 줘\n\n(기간: "+span) || !strings.Contains(text, fmt.Sprint(from.Unix())) {
+		t.Fatalf("%q %q", text, span)
+	}
+	last := time.Date(2026, 12, 8, 17, 5, 0, 0, time.Local)
+	if got := rangeStart(last, wed); !got.Equal(last) {
+		t.Fatalf("from the last run's end: %v", got)
+	}
+	if got := rangeStart(last.AddDate(0, 0, -10), wed); !got.Equal(from) {
+		t.Fatalf("after a long time away, the day before: %v", got)
+	}
+}
+
+func TestRoutineSavesMarkdown(t *testing.T) {
+	bin, _ := argsClaude(t)
+	c, s, _, _ := newController(t, bin)
+	defer c.Close()
+	ctx := context.Background()
+	dir := t.TempDir()
+	id, err := c.ChatOpen(ctx, ChatSpec{Title: "슬랙 요약", Routine: &Routine{At: "23:59", Prompt: "{기간} 요약", Save: true, SaveDir: dir}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ChatOpen(ctx, ChatSpec{Routine: &Routine{At: "09:00", Prompt: "x", Save: true, SaveDir: "relative"}}); err == nil {
+		t.Fatal("a save folder must be a full path")
+	}
+	if err := c.ChatRunRoutine(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return s.has("chat.saved", id) })
+	files, _ := filepath.Glob(filepath.Join(dir, "*.md"))
+	if len(files) != 1 || !strings.HasSuffix(files[0], " 슬랙 요약.md") {
+		t.Fatalf("files = %v", files)
+	}
+	b, _ := os.ReadFile(files[0])
+	if !strings.HasPrefix(string(b), "# 슬랙 요약\n\n- 기간: ") || !strings.Contains(string(b), "안녕하세요") {
+		t.Fatalf("file = %s", b)
+	}
+	// the next run starts where this one ended
+	c.mu.Lock()
+	until := c.chats[id].until
+	c.mu.Unlock()
+	if until.IsZero() || c.ChatSaveDir(id) != dir {
+		t.Fatalf("until = %v, dir = %q", until, c.ChatSaveDir(id))
 	}
 }
 

@@ -17,7 +17,7 @@ export const isChat = (runId: string) => runId.startsWith(CHAT);
 
 export type ChatLine = { who: 'me' | 'auto' | 'bot' | 'tool' | 'note'; text: string; at: string };
 /** A message a chat sends itself every day (app.Routine). */
-export type Routine = { at: string; prompt: string };
+export type Routine = { at: string; prompt: string; save?: boolean; saveDir?: string };
 export type ChatGate = { id: string; tool: string; label: string; body: string; cut: boolean; risk: string };
 
 export interface ChatView {
@@ -66,11 +66,14 @@ export function chatsOf(items: Iterable<Item>, pending: PendingReq[]): ChatView[
       chats.delete(it.runId);
       continue;
     }
-    if (it.type !== 'chat.routine') c.lastAt = it.at;
+    if (it.type !== 'chat.routine' && it.type !== 'chat.saved') c.lastAt = it.at;
     const last = c.lines[c.lines.length - 1];
     switch (it.type) {
       case 'chat.routine':
-        c.routine = it.meta?.off || !it.text ? undefined : { at: str(it.meta?.at), prompt: it.text };
+        c.routine = it.meta?.off || !it.text ? undefined : { at: str(it.meta?.at), prompt: it.text, save: !!it.meta?.save, saveDir: str(it.meta?.saveDir) };
+        break;
+      case 'chat.saved':
+        c.lines.push({ who: 'note', text: it.meta?.path ? `요약을 파일로 저장했습니다 · ${str(it.meta.path).split(/[\\/]/).pop()}` : `요약을 저장하지 못했습니다 · ${str(it.meta?.error)}`, at: it.at });
         break;
       case 'chat.turn':
         if (it.meta?.state === 'start') {
@@ -286,11 +289,13 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
   const error = h('p', { class: 'error', hidden: true });
   // the daily message: when, and a button to get today's now
   const rAt = h('input', { type: 'time', 'aria-label': '매일 보낼 시각' }) as HTMLInputElement;
-  const rSave = h('button', { type: 'button' }, '시각 바꾸기') as HTMLButtonElement;
+  const rSaveAt = h('button', { type: 'button' }, '시각 바꾸기') as HTMLButtonElement;
   const rNow = h('button', { type: 'button', class: 'primary', title: '정한 시각을 기다리지 않고 지금 보냅니다. 오늘 몫으로 칩니다.' }, '지금 받기') as HTMLButtonElement;
   const rOff = h('button', { type: 'button' }, '끄기') as HTMLButtonElement;
+  const rSave = h('input', { type: 'checkbox', 'aria-label': '요약을 md 파일로 저장' }) as HTMLInputElement;
+  const rFolder = h('button', { type: 'button', class: 'link', title: '저장 폴더 열기' }, '폴더') as HTMLButtonElement;
   const rNote = h('span', { class: 'quiet' });
-  const routineBar = h('div', { class: 'rc-routine', hidden: true }, h('b', {}, '매일'), rAt, rSave, rNote, h('span', { class: 'rc-gap' }), rNow, rOff);
+  const routineBar = h('div', { class: 'rc-routine', hidden: true }, h('b', {}, '매일'), rAt, rSaveAt, rNote, h('span', { class: 'rc-gap' }), h('label', { class: 'rc-save', title: '답을 기간과 함께 Markdown 파일로 남깁니다' }, rSave, ' md로 저장'), rFolder, rNow, rOff);
   let cur = first;
   let shown = -1; // lines drawn
   let gateId = '';
@@ -313,11 +318,17 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
     send.disabled = cur.busy;
   };
   send.addEventListener('click', () => void submit());
-  rSave.addEventListener('click', async () => {
+  rSaveAt.addEventListener('click', async () => {
     if (!cur.routine) return;
     error.hidden = true;
-    await backend.roofChatSetRoutine(cur.id, { at: rAt.value, prompt: cur.routine.prompt }).catch(fail);
+    await backend.roofChatSetRoutine(cur.id, { ...cur.routine, at: rAt.value }).catch(fail);
   });
+  rSave.addEventListener('change', async () => {
+    if (!cur.routine) return;
+    error.hidden = true;
+    await backend.roofChatSetRoutine(cur.id, { ...cur.routine, save: rSave.checked }).catch(fail);
+  });
+  rFolder.addEventListener('click', () => void backend.roofChatOpenSaved(cur.id).catch(fail));
   rNow.addEventListener('click', async () => {
     rNow.disabled = true;
     error.hidden = true;
@@ -392,9 +403,12 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
     routineBar.hidden = !c.routine;
     if (c.routine) {
       if (document.activeElement !== rAt) rAt.value = c.routine.at;
-      rNote.textContent = c.ranDay === today() ? '오늘 몫은 받았습니다' : '오늘 몫은 아직입니다';
+      rNote.textContent = c.ranDay === today() ? '오늘 받음' : '오늘 아직';
       rNow.disabled = c.busy;
       rNow.textContent = c.kind === SLACK_KIND ? '지금 요약하기' : '지금 받기';
+      rNow.title = '지난번 요약 뒤부터 지금까지를 바로 요약합니다. 오늘 몫으로 칩니다.';
+      rSave.checked = !!c.routine.save;
+      rFolder.hidden = !c.routine.save;
     }
     state.textContent = c.gate ? '승인을 기다립니다' : c.busy ? (c.state === 'tool' && c.tool ? `작업 중 · ${c.tool}` : '답을 쓰는 중…') : '';
     send.disabled = c.busy;
