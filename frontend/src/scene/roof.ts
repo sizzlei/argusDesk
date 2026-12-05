@@ -292,7 +292,7 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
     const a = iso(0.9, 2.5);
     const b = iso(1.9, 2.5);
     g.poly([a.x, a.y, b.x, b.y, b.x, b.y - 36, a.x, a.y - 36]).fill(0x8fa3c2); // the door
-  });
+  }, () => s.onCore?.('stairs')); // down to the top floor
   for (let i = 0; i < 4; i++) add(5.6 + i * 2.1, 0.9, (g) => solar(g, 4.6 + i * 2.1, 0.3));
   add(14.2, 1.2, (g) => tank(g, 13.6, 0.5));
   add(23, 1.6, (g) => {

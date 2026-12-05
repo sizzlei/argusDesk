@@ -693,6 +693,32 @@ async function boot() {
       celebrate: () => scene.celebrate(),
     }, () => {}, full);
   };
+  // the core on every floor: the stairs go to another floor, the cargo lift up to the roof
+  const goTo = (i: number) => {
+    space = i;
+    scene.setSpace(i);
+    hud();
+    legend();
+  };
+  scene.onCore = async (what) => {
+    if (!snap) return;
+    const n = snap.spaces.length;
+    const name = (i: number) => (i === ROOF ? 'R 옥상 정원' : i < 0 ? 'B1 숙소' : `${i + 1}F ${snap!.spaces[i].name}`);
+    if (what === 'lift') {
+      if (!roofOn) return void toast('화물 리프트는 옥상 정원으로 올라갑니다. 설정에서 옥상 정원을 켜면 티켓 창의 "옥상에 맡기기"로 티켓을 Claude 팀에 맡길 수 있습니다.');
+      goTo(ROOF);
+      return void toast('티켓은 티켓 창 위쪽의 "옥상에 맡기기"로 올립니다. 결과는 여기 리프트에서 내부 메모로 내립니다.');
+    }
+    if (space === ROOF) return goTo(n - 1); // from the roof the stairs only go down
+    const at = space < 0 ? -1 : space;
+    const options = [
+      at + 1 < n ? { label: `위층 · ${name(at + 1)}`, value: String(at + 1) } : roofOn && at === n - 1 ? { label: `위층 · ${name(ROOF)}`, value: String(ROOF) } : null,
+      at - 1 >= -1 ? { label: `아래층 · ${name(at - 1)}`, value: String(at - 1) } : null,
+    ].filter((o): o is { label: string; value: string } => !!o);
+    if (options.length === 1) return goTo(Number(options[0].value));
+    const to = await chooseAction('계단', `지금 ${name(at)}입니다. 어디로 갈까요?`, options);
+    if (to !== null) goTo(Number(to));
+  };
   const floor = (step: number) => {
     if (!snap) return;
     const next = Math.max(0, Math.min(snap.spaces.length - 1, (space < 0 ? -1 : space) + step));

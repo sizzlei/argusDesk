@@ -36,6 +36,9 @@ export function drawBuilding(s: Scene, width: number, depth: number, rows: numbe
   g.poly([fr.x, fr.y, rr.x, rr.y, rr.x, rr.y + 12, fr.x, fr.y + 12]).fill(shade(SLAB, 0.28));
   g.poly(floorPoly(x0, y0, x1 - x0, y1 - y0)).fill(SLAB);
 
+  // the core behind the back wall: stairs and the cargo lift, on every floor
+  core(s, g, x1, y0, floor);
+
   // back walls: we look at their inner faces
   const back = iso(x0, y0);
   const left = iso(x0, y1);
@@ -53,6 +56,7 @@ export function drawBuilding(s: Scene, width: number, depth: number, rows: numbe
   const t = 0.18;
   g.poly([...Object.values(iso(x0, y0)), ...Object.values(iso(x1, y0)), ...Object.values(iso(x1, y0 + t)), ...Object.values(iso(x0 + t, y0 + t)), ...Object.values(iso(x0 + t, y1)), ...Object.values(iso(x0, y1))].map((v, i) => (i % 2 ? v - WALL_H : v))).fill(tint(WALL, 0.5));
   s.ground.addChild(g);
+  coreDoors(s, x1, y0);
   if (floors > 1) {
     // which floor this is, on the front corner of the slab
     const t = label(`${floor < 0 ? "B1" : `${floor + 1}F`}  ${name}`, 13, INK, '700');
@@ -168,6 +172,67 @@ export function drawBuilding(s: Scene, width: number, depth: number, rows: numbe
       }
     }
   }
+}
+
+/**
+ * The building's core, behind the right end of the back wall: a stair house
+ * and the cargo lift's glass shaft stand up over the wall, and their doors
+ * open in the wall's inner face. Clicking them goes to another floor, or
+ * up to the roof garden.
+ */
+function core(s: Scene, g: Graphics, x1: number, y0: number, floor: number) {
+  const sx = coreX(x1); // the stair house
+  const lx = sx + 2.8; // the lift shaft
+  // behind the wall (drawn before it, so the wall hides their feet)
+  block(g, sx, y0 - 2.4, 2.4, 2.2, WALL_H + 30, 0xeef1f5);
+  block(g, sx - 0.1, y0 - 2.5, 2.6, 2.4, 5, 0xd5dbe5, WALL_H + 30);
+  block(g, lx, y0 - 1.9, 1.7, 1.7, WALL_H + 46, 0x9fb3cc);
+  // the lift's glass: a lighter face with the cab inside
+  const a = iso(lx + 1.7, y0 - 1.9);
+  const b = iso(lx + 1.7, y0 - 0.2);
+  g.poly([a.x, a.y - 12, b.x, b.y - 12, b.x, b.y - WALL_H - 40, a.x, a.y - WALL_H - 40]).fill({ color: 0xdff0ff, alpha: 0.7 });
+  const cab = iso(lx + 1.7, y0 - 1.05);
+  const up = floor < 0 ? 18 : 30;
+  g.rect(cab.x - 7, cab.y - up - 30, 14, 22).fill(0xd9a866); // a ticket box riding up
+  block(g, lx - 0.08, y0 - 1.98, 1.86, 1.86, 6, 0xf0a54a, WALL_H + 46); // the orange frame on top
+  void s;
+}
+
+/** Where the core stands along the back wall: near its middle, never past its end. */
+const coreX = (x1: number) => Math.max(0.6, Math.min(x1 - 5.4, 8.6));
+
+/** The doors of the core in the back wall's inner face, clickable: drawn after the walls. */
+export function coreDoors(s: Scene, x1: number, y0: number) {
+  const sx = coreX(x1);
+  const door = (gx0: number, gx1: number, colour: number, frame: number, what: 'stairs' | 'lift', text: string) => {
+    const g = new Graphics();
+    const p = iso(gx0, y0);
+    const q = iso(gx1, y0);
+    g.poly([p.x, p.y - 2, q.x, q.y - 2, q.x, q.y - 40, p.x, p.y - 40]).fill(frame);
+    g.poly([p.x + 3, p.y - 3, q.x - 3, q.y - 3, q.x - 3, q.y - 37, p.x + 3, p.y - 37]).fill(colour);
+    if (what === 'lift') {
+      const m = iso((gx0 + gx1) / 2, y0);
+      g.moveTo(m.x, m.y - 4).lineTo(m.x, m.y - 36).stroke({ width: 1.5, color: shade(colour, 0.25) });
+    } else {
+      // steps going up, seen through the open door
+      for (let k = 0; k < 4; k++) {
+        const u = iso(gx0 + 0.15 + k * 0.18, y0);
+        const v = iso(gx1 - 0.15, y0);
+        g.poly([u.x, u.y - 6 - k * 8, v.x, v.y - 6 - k * 8, v.x, v.y - 10 - k * 8, u.x, u.y - 10 - k * 8]).fill(tint(colour, 0.35));
+      }
+    }
+    g.label = 'prop';
+    g.zIndex = (gx0 + y0) * 100 - 50;
+    g.eventMode = 'static';
+    g.cursor = 'pointer';
+    g.on('pointertap', () => s.onCore?.(what));
+    s.things.addChild(g);
+    const m = iso((gx0 + gx1) / 2, y0);
+    const t = s.tag(text, (gx0 + gx1) / 2, y0, 0, false);
+    t.position.set(m.x - t.width / 2, m.y - 66);
+  };
+  door(sx + 0.5, sx + 1.7, 0x6f7f99, 0xc9d1dd, 'stairs', '계단');
+  door(sx + 3.1, sx + 4.2, 0x9aa6b8, 0xf0a54a, 'lift', '화물 리프트');
 }
 
 /** One stretch of conveyor with its moving slats. */

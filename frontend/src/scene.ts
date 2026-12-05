@@ -98,6 +98,8 @@ export class Scene {
   private spot = ''; // the teammate whose boxes are lit
   private hidden: ReadonlySet<string> = new Set(); // boxes the view filter hides
   bounds = { x: 0, y: 0, w: 1, h: 1 };
+  /** The core's doors on a floor were clicked: the stairs or the cargo lift. */
+  onCore: ((what: 'stairs' | 'lift') => void) | null = null;
   roofTick: ((ms: number, T: number) => void) | null = null; // what moves on the roof garden, while it is shown
   roof: RoofData = { chats: [], hives: [], queued: [], done: [], ready: false, today: 0, lifted: [], now: Date.now() }; // what the roof garden shows
 
