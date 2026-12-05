@@ -77,7 +77,7 @@ export async function openMCP(backend: Backend) {
           'button',
           { class: `rt-item${draft && !fresh && s.id === draft.id ? ' on' : ''}`, onclick: () => ((draft = JSON.parse(JSON.stringify(s))), (fresh = false), (secrets = {}), (note = ''), draw()) },
           h('b', {}, s.name),
-          h('span', { class: `quiet${s.lastError ? ' task-blocked' : ''}` }, s.auth === 'oauth' ? (s.lastError ? '로그인 필요 · OAuth' : tested(s) ? '연결됨 · OAuth' : '확인 전 · OAuth') : s.lastError ? '연결 실패' : tested(s) ? `도구 ${s.tools?.length ?? 0}개` : '시험 전'),
+          h('span', { class: `quiet${s.lastError ? ' task-blocked' : ''}` }, s.auth === 'oauth' || s.auth === 'connector' ? `${s.lastError ? (s.auth === 'oauth' ? '로그인 필요' : '연결 필요') : tested(s) ? '연결됨' : '확인 전'} · ${s.auth === 'oauth' ? 'OAuth' : 'claude.ai 커넥터'}` : s.lastError ? '연결 실패' : tested(s) ? `도구 ${s.tools?.length ?? 0}개` : '시험 전'),
         ),
       ),
       !list.length && !fresh ? h('p', { class: 'quiet small' }, '등록한 서버가 없습니다.') : null,
@@ -124,11 +124,11 @@ export async function openMCP(backend: Backend) {
         if (d.transport !== 'http') d.auth = '';
         draw();
       });
-      const auth = h('select', {}, h('option', { value: '' }, '토큰 · 헤더에 비밀값'), h('option', { value: 'oauth' }, 'OAuth 로그인 · 브라우저에서')) as HTMLSelectElement;
+      const auth = h('select', {}, h('option', { value: '' }, '토큰 · 헤더에 비밀값'), h('option', { value: 'oauth' }, 'OAuth 로그인 · 브라우저에서'), h('option', { value: 'connector' }, 'claude.ai 커넥터 · Claude 계정에 연결된 것')) as HTMLSelectElement;
       auth.value = d.auth ?? '';
       auth.addEventListener('change', () => {
         d.auth = auth.value as MCPServer['auth'];
-        if (d.auth === 'oauth') {
+        if (d.auth === 'oauth' || d.auth === 'connector') {
           d.headers = {};
           d.secrets = [];
         }
@@ -158,20 +158,22 @@ export async function openMCP(backend: Backend) {
               {},
               field('URL', text(d.url ?? '', (v) => (d.url = v.trim()), { class: 'mono', placeholder: 'https://…/mcp' })),
               field('인증', auth),
-              d.auth === 'oauth'
+              d.auth === 'connector'
+                ? h('p', { class: 'quiet small' }, 'claude.ai 설정 > 커넥터에서 연결한 서버를 씁니다. 로그인은 Claude 계정에 있고, 터미널 claude가 같은 계정으로 로그인되어 있으면 에이전트가 그대로 씁니다. 이 서버를 쓰는 대화·역할은 다른 MCP 서버를 쓰지 못하게 막습니다.')
+                : d.auth === 'oauth'
                 ? h('p', { class: 'quiet small' }, '로그인은 브라우저에서 하고, 그 정보는 이 PC의 Claude Code가 보관합니다(앱은 토큰을 보지 않습니다). 로그인하면 이 서버가 터미널의 Claude Code에도 같은 이름으로 추가되고, 에이전트는 그 로그인으로 연결됩니다. 로그인 창이 뜨지 않으면 브라우저를 확인하세요. 로그인이 풀려 연결하지 못하면 벌통 카드에 알려 드립니다.')
                 : field('헤더 · 이름: 값, 비밀값은 ${이름}', area(lines(d.headers, ': '), (v) => (d.headers = pairs(v, /^([^:]+):(.*)$/)), 'Authorization: Bearer ${API_TOKEN}')),
             ),
-        d.auth === 'oauth'
+        d.auth === 'oauth' || d.auth === 'connector'
           ? null
           : field(
               '비밀값 이름 · 쉼표로 구분 (값은 키체인에 저장)',
               text((d.secrets ?? []).join(', '), (v) => (d.secrets = v.split(',').map((x) => x.trim()).filter(Boolean)), { class: 'mono', placeholder: 'API_TOKEN' }),
             ),
-        ...(d.auth === 'oauth' ? [] : secretRows),
-        h('h4', {}, d.auth === 'oauth' ? '상태' : '도구'),
-        d.auth === 'oauth'
-          ? h('p', { class: d.lastError ? 'error' : 'quiet small' }, d.lastError ? d.lastError : t ? '연결됨. 도구 목록은 Claude Code가 가지고 있어서, 이 서버의 도구는 역할에서 허용해도 모두 승인을 받습니다.' : '저장한 뒤 로그인하세요.')
+        ...(d.auth === 'oauth' || d.auth === 'connector' ? [] : secretRows),
+        h('h4', {}, d.auth === 'oauth' || d.auth === 'connector' ? '상태' : '도구'),
+        d.auth === 'oauth' || d.auth === 'connector'
+          ? h('p', { class: d.lastError ? 'error' : 'quiet small' }, d.lastError ? d.lastError : t ? '연결됨. 도구 목록은 Claude Code가 가지고 있어서, 역할에서 허용하면 이름이 읽기인 도구(search · list · get · read 등)만 묻지 않고 나머지는 승인을 받습니다.' : d.auth === 'oauth' ? '저장한 뒤 로그인하세요.' : '저장한 뒤 "연결 시험"을 누르세요.')
           : d.lastError
           ? h('p', { class: 'error' }, d.lastError)
           : !t
@@ -181,7 +183,7 @@ export async function openMCP(backend: Backend) {
                 { class: 'roof-list' },
                 ...(d.tools ?? []).map((x) => h('li', {}, h('b', {}, x.name), h('span', { class: `quiet rl-name${x.risk === 'high' ? ' task-blocked' : ''}`, title: x.description ?? '' }, `위험도 ${RISK[x.risk] ?? x.risk}${x.description ? ` · ${x.description}` : ''}`))),
               ),
-        t ? h('p', { class: 'quiet small' }, `${t.toLocaleString('ko-KR')} 확인${d.auth === 'oauth' ? '' : ' · 위험도 높음은 역할에서 허용해도 항상 승인을 받습니다.'}`) : null,
+        t ? h('p', { class: 'quiet small' }, `${t.toLocaleString('ko-KR')} 확인${d.auth === 'oauth' || d.auth === 'connector' ? '' : ' · 위험도 높음은 역할에서 허용해도 항상 승인을 받습니다.'}`) : null,
       );
     }
     const keyed = (d: MCPServer) => Object.fromEntries(Object.entries(secrets).filter(([k, v]) => v && (d.secrets ?? []).includes(k)));
@@ -190,7 +192,7 @@ export async function openMCP(backend: Backend) {
       h('h3', {}, '안테나 · MCP 서버'),
       h('p', { class: 'quiet' }, '에이전트가 쓸 외부 도구를 등록합니다. 비밀값은 설정에 적지 않고 키체인에 둡니다.'),
       h('div', { class: 'rt-body' }, left, main),
-      note ? h('p', { class: /했습니다|읽었습니다|있습니다|하세요|주세요/.test(note) ? 'quiet' : 'error' }, note) : null,
+      note ? h('p', { class: /했습니다|읽었습니다|있습니다|하세요|주세요|바꿨습니다/.test(note) ? 'quiet' : 'error' }, note) : null,
       h(
         'div',
         { class: 'buttons' },
@@ -221,7 +223,7 @@ export async function openMCP(backend: Backend) {
                     throw e;
                   });
                   await load(out.id);
-                  return '로그인했습니다.';
+                  return out.auth === 'connector' ? 'Slack처럼 Claude 계정의 커넥터로 연결된 서버라 그것을 쓰도록 바꿨습니다.' : '로그인했습니다.';
                 }),
             }, busy ? '기다리는 중' : '로그인')
           : null,
@@ -235,7 +237,7 @@ export async function openMCP(backend: Backend) {
                     throw e;
                   });
                   await load(out.id);
-                  return out.auth === 'oauth' ? '연결되어 있습니다.' : `연결했습니다 · 도구 ${out.tools?.length ?? 0}개를 읽었습니다.`;
+                  return out.auth === 'oauth' || out.auth === 'connector' ? '연결되어 있습니다.' : `연결했습니다 · 도구 ${out.tools?.length ?? 0}개를 읽었습니다.`;
                 }),
             }, busy ? '시험하는 중' : '연결 시험')
           : null,

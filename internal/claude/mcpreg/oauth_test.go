@@ -52,7 +52,11 @@ get)
   if [ -f "$D/in" ]; then st="✓ Connected"; else st="! Needs authentication"; fi
   printf '%s:\n  Scope: User config\n  Status: %s\n  Type: http\n  URL: https://mcp.example.com/mcp\n' "$3" "$st";;
 add-json) echo "$5" > "$D/added";;
-login) [ -f "$D/old" ] && { echo "error: unknown command 'login'"; exit 1; }; touch "$D/in"; echo "Authenticated";;
+login) [ -f "$D/old" ] && { echo "error: unknown command 'login'"; exit 1; }
+  [ -f "$D/conn" ] && { echo "Couldn't complete authentication for \"$3\": This service doesn't accept sign-ins from Claude Code. It's already connected through your Claude account, and its tools load as a claude.ai connector."; exit 1; }
+  touch "$D/in"; echo "Authenticated";;
+list) echo "Checking MCP server health…"; [ -f "$D/conn" ] && echo "claude.ai Slack: https://mcp.slack.com/mcp - ✓ Connected";;
+remove) touch "$D/removed";;
 --version) echo "2.1.170 (Claude Code)";;
 esac
 `
@@ -99,5 +103,31 @@ func TestOAuthLoginFlow(t *testing.T) {
 	}
 	if _, err := r.Test(ctx, "notes"); err == nil || !strings.Contains(err.Error(), "다른 주소") {
 		t.Fatalf("other URL: %v", err)
+	}
+}
+
+func TestLoginTurnsIntoAClaudeAIConnector(t *testing.T) {
+	bin := fakeCLI(t)
+	dir := filepath.Dir(bin)
+	os.WriteFile(filepath.Join(dir, "conn"), nil, 0o644)
+	r := &Registry{Store: &memStore{}, Keychain: &keychain.Mem{}, ClaudeBin: func() string { return bin }}
+	ctx := context.Background()
+	if _, err := r.Save(ctx, Server{ID: "slack", Name: "Slack", Transport: HTTP, URL: "https://mcp.slack.com/mcp", Auth: AuthOAuth}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Login(ctx, "slack")
+	if err != nil || got.Auth != AuthConnector || got.LastError != "" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "removed")); err != nil {
+		t.Fatal("the user entry that cannot sign in is removed")
+	}
+	if got.ConnectorKey() != "~slack" {
+		t.Fatal(got.ConnectorKey())
+	}
+	// gone from the account: the test says where to connect it
+	os.Remove(filepath.Join(dir, "conn"))
+	if got, err = r.Test(ctx, "slack"); err == nil || !strings.Contains(got.LastError, "커넥터 목록에 Slack이") && !strings.Contains(got.LastError, "커넥터 목록에 Slack가") {
+		t.Fatalf("%+v %v", got, err)
 	}
 }

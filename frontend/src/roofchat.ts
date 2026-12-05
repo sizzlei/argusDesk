@@ -279,7 +279,7 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
   // the daily message: when, and a button to get today's now
   const rAt = h('input', { type: 'time', 'aria-label': '매일 보낼 시각' }) as HTMLInputElement;
   const rSave = h('button', { type: 'button' }, '시각 바꾸기') as HTMLButtonElement;
-  const rNow = h('button', { type: 'button' }, '지금 받기') as HTMLButtonElement;
+  const rNow = h('button', { type: 'button', class: 'primary', title: '정한 시각을 기다리지 않고 지금 보냅니다. 오늘 몫으로 칩니다.' }, '지금 받기') as HTMLButtonElement;
   const rOff = h('button', { type: 'button' }, '끄기') as HTMLButtonElement;
   const rNote = h('span', { class: 'quiet' });
   const routineBar = h('div', { class: 'rc-routine', hidden: true }, h('b', {}, '매일'), rAt, rSave, rNote, h('span', { class: 'rc-gap' }), rNow, rOff);
@@ -386,6 +386,7 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
       if (document.activeElement !== rAt) rAt.value = c.routine.at;
       rNote.textContent = c.ranDay === today() ? '오늘 몫은 받았습니다' : '오늘 몫은 아직입니다';
       rNow.disabled = c.busy;
+      rNow.textContent = c.kind === SLACK_KIND ? '지금 요약하기' : '지금 받기';
     }
     state.textContent = c.gate ? '승인을 기다립니다' : c.busy ? (c.state === 'tool' && c.tool ? `작업 중 · ${c.tool}` : '답을 쓰는 중…') : '';
     send.disabled = c.busy;

@@ -141,3 +141,44 @@ func TestGuessReadsOnlyForNamedServers(t *testing.T) {
 		t.Fatal("a known risk wins over the name")
 	}
 }
+
+func TestOnlyServersAndConnectors(t *testing.T) {
+	p := DefaultPolicy()
+	p.OnlyServers = true
+	p.Servers = map[string]bool{"~slack": true, "wiki": true}
+	p.GuessReads = map[string]bool{"~slack": true}
+	if d, _ := Decide(Tool{Name: "mcp__claude_ai_Slack__slack_read_channel"}, p); d != Allow {
+		t.Fatal("the connector's reads run")
+	}
+	if d, _ := Decide(Tool{Name: "mcp__claude_ai_Slack__slack_send_message"}, p); d != RequireGate {
+		t.Fatal("the connector's sends ask")
+	}
+	if d, _ := Decide(Tool{Name: "mcp__wiki__search"}, p); d == Deny {
+		t.Fatal("a given server is not refused")
+	}
+	if d, _ := Decide(Tool{Name: "mcp__github__list_repos"}, p); d != Deny {
+		t.Fatal("a server of the machine not given is refused")
+	}
+	if d, _ := Decide(Tool{Name: "mcp__argus-comm__send_message"}, p); d == Deny {
+		t.Fatal("the Comm MCP is always there")
+	}
+	if d, _ := Decide(Tool{Name: "Read"}, p); d != Allow {
+		t.Fatal("built-in tools are not MCP")
+	}
+}
+
+// The Slack MCP server's tools (2026-12): reads pass, the rest asks.
+func TestSlackToolNames(t *testing.T) {
+	reads := []string{"slack_read_channel", "slack_read_thread", "slack_read_canvas", "slack_read_file", "slack_read_list", "slack_read_list_comments", "slack_read_user_profile", "slack_search_channels", "slack_search_emojis", "slack_search_public", "slack_search_public_and_private", "slack_search_users", "slack_list_user_channels", "slack_list_channel_members", "slack_get_reactions"}
+	asks := []string{"slack_send_message", "slack_send_message_draft", "slack_schedule_message", "slack_add_reaction", "slack_create_canvas", "slack_update_canvas", "slack_create_conversation", "slack_create_list", "slack_update_list", "slack_add_list_record", "slack_update_list_record", "slack_add_list_comment", "slack_update_list_comment", "slack_get_file_upload_url", "slack_complete_file_upload"}
+	for _, n := range reads {
+		if !ReadName(n) {
+			t.Errorf("%s should read", n)
+		}
+	}
+	for _, n := range asks {
+		if ReadName(n) {
+			t.Errorf("%s must ask", n)
+		}
+	}
+}

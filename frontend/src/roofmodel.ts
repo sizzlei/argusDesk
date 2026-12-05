@@ -78,7 +78,7 @@ export type MCPServer = {
   tools?: MCPTool[];
   testedAt?: string;
   lastError?: string;
-  auth?: '' | 'oauth'; // oauth: Claude Code keeps the sign-in
+  auth?: '' | 'oauth' | 'connector'; // oauth: Claude Code keeps the sign-in; connector: the Claude account's (claude.ai) connector
 };
 
 /** A project guideline (internal/claude/app.Guide): rules every member follows. */

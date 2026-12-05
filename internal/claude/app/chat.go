@@ -451,10 +451,11 @@ func (c *Controller) ChatSetRoutine(ctx context.Context, id string, r *Routine) 
 
 // ChatRunRoutine sends a chat's daily message now (it then counts as today's).
 func (c *Controller) ChatRunRoutine(ctx context.Context, id string) error {
-	return c.runRoutine(ctx, id, nowFunc())
+	return c.runRoutine(ctx, id, nowFunc(), true)
 }
 
-func (c *Controller) runRoutine(ctx context.Context, id string, now time.Time) error {
+// runRoutine sends the daily message; manual: asked for now, not by the clock.
+func (c *Controller) runRoutine(ctx context.Context, id string, now time.Time, manual bool) error {
 	c.mu.Lock()
 	var r *Routine
 	if ch := c.chats[id]; ch != nil {
@@ -465,6 +466,10 @@ func (c *Controller) runRoutine(ctx context.Context, id string, now time.Time) e
 		return errors.New("매일 보낼 내용이 없는 대화입니다")
 	}
 	text, label := routineText(r, now)
+	if manual {
+		_, span, _ := strings.Cut(label, " · ")
+		label = "지금 실행 · " + span
+	}
 	return c.chatSend(ctx, id, text, label, now.Format("2006-01-02"))
 }
 
@@ -488,7 +493,7 @@ func (c *Controller) runDue(ctx context.Context, now time.Time) []string {
 	sort.Strings(due)
 	var started []string
 	for _, id := range due {
-		if c.runRoutine(ctx, id, now) == nil {
+		if c.runRoutine(ctx, id, now, false) == nil {
 			started = append(started, id)
 		}
 	}

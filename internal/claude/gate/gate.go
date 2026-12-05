@@ -47,6 +47,12 @@ type Policy struct {
 	// with an OAuth server Claude Code signs in to. A tool of theirs whose
 	// name only reads (search, list, get, read…) counts as a read.
 	GuessReads map[string]bool
+	// OnlyServers: MCP tools of servers not in Servers are refused (a member
+	// started without --strict-mcp-config also gets the machine's servers).
+	// Servers holds ids, or "~name" for a claude.ai connector (a match
+	// inside the server part, which Claude Code prefixes).
+	OnlyServers bool
+	Servers     map[string]bool
 }
 
 // DefaultPolicy auto-approves reads.
@@ -83,7 +89,7 @@ func Classify(t Tool) Risk {
 
 // Decide applies a policy to a call.
 func Decide(t Tool, p Policy) (Decision, Risk) {
-	if p.Disallowed[t.Name] {
+	if p.Disallowed[t.Name] || (p.OnlyServers && !p.serverOK(t.Name)) {
 		return Deny, RiskHigh
 	}
 	r := Classify(t)
@@ -111,7 +117,43 @@ func (p Policy) guessed(name string) bool {
 		return false
 	}
 	server, tool, ok := strings.Cut(rest, "__")
-	return ok && p.GuessReads[server] && ReadName(tool)
+	return ok && inSet(p.GuessReads, server) && ReadName(tool)
+}
+
+// serverOK: not an MCP tool, the Comm MCP, or one of Servers.
+func (p Policy) serverOK(name string) bool {
+	rest, ok := strings.CutPrefix(name, "mcp__")
+	if !ok {
+		return true
+	}
+	server, _, _ := strings.Cut(rest, "__")
+	return server == "argus-comm" || inSet(p.Servers, server)
+}
+
+// inSet: server is a key, or contains a "~key" (letters and digits only).
+func inSet(set map[string]bool, server string) bool {
+	if set[server] {
+		return true
+	}
+	flat := ""
+	for k, on := range set {
+		if !on || !strings.HasPrefix(k, "~") || len(k) < 2 {
+			continue
+		}
+		if flat == "" {
+			var b strings.Builder
+			for _, r := range strings.ToLower(server) {
+				if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+					b.WriteRune(r)
+				}
+			}
+			flat = b.String()
+		}
+		if strings.Contains(flat, k[1:]) {
+			return true
+		}
+	}
+	return false
 }
 
 // Words in a tool name. readWords make it a read only when no other word
@@ -119,7 +161,7 @@ func (p Policy) guessed(name string) bool {
 var (
 	readWords = map[string]bool{"read": true, "search": true, "list": true, "get": true, "fetch": true, "find": true, "view": true, "lookup": true, "show": true, "describe": true, "history": true}
 	nounWords = map[string]bool{"slack": true, "public": true, "private": true, "and": true, "or": true, "all": true, "my": true, "user": true, "users": true, "profile": true, "channel": true, "channels": true, "thread": true, "threads": true, "message": true, "messages": true, "canvas": true, "file": true, "files": true, "info": true, "by": true, "id": true, "ids": true, "members": true, "member": true, "conversation": true, "conversations": true, "replies": true, "emoji": true, "team": true, "workspace": true, "page": true, "pages": true, "issue": true, "issues": true, "project": true, "projects": true, "comments": true, "details": true, "content": true, "space": true, "spaces": true, "resources": true, "accessible": true, "recent": true,
-		"jira": true, "confluence": true, "notion": true, "linear": true, "github": true, "sentry": true, "atlassian": true, "repo": true, "repos": true, "repository": true, "pull": true, "request": true, "requests": true, "commit": true, "commits": true, "branch": true, "branches": true, "event": true, "events": true, "error": true, "errors": true, "log": true, "logs": true, "document": true, "documents": true, "doc": true, "docs": true, "comment": true, "teams": true, "label": true, "labels": true, "status": true, "fields": true, "field": true, "type": true, "types": true, "metadata": true, "site": true, "sites": true, "me": true, "self": true, "for": true, "of": true, "in": true}
+		"jira": true, "confluence": true, "notion": true, "linear": true, "github": true, "sentry": true, "atlassian": true, "repo": true, "repos": true, "repository": true, "pull": true, "request": true, "requests": true, "commit": true, "commits": true, "branch": true, "branches": true, "event": true, "events": true, "error": true, "errors": true, "log": true, "logs": true, "document": true, "documents": true, "doc": true, "docs": true, "comment": true, "teams": true, "label": true, "labels": true, "status": true, "fields": true, "field": true, "type": true, "types": true, "metadata": true, "site": true, "sites": true, "me": true, "self": true, "for": true, "of": true, "in": true, "reactions": true, "emojis": true, "list": true, "lists": true}
 	wordSplit = regexp.MustCompile(`[^a-zA-Z0-9]+|([a-z0-9])([A-Z])`)
 )
 

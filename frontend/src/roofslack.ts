@@ -37,7 +37,7 @@ export const markSlackSeen = (day: string) => {
   }
 };
 
-const isSlack = (s: MCPServer) => s.url?.replace(/\/+$/, '') === SLACK_URL;
+const isSlack = (s: MCPServer) => s.url?.replace(/\/+$/, '') === SLACK_URL || (s.auth === 'connector' && /slack/i.test(s.name));
 
 /** Opens the setup; `made` is told the new chat's id. */
 export function openSlackSetup(backend: Backend, made: (id: string) => void) {
@@ -55,6 +55,7 @@ export function openSlackSetup(backend: Backend, made: (id: string) => void) {
   const prompt = h('textarea', { rows: '8', 'aria-label': '매일 보낼 내용' }, SLACK_PROMPT) as HTMLTextAreaElement;
   const error = h('p', { class: 'error', hidden: true });
   const go = h('button', { class: 'primary' }, '만들기') as HTMLButtonElement;
+  const now = h('button', {}, '만들고 지금 요약') as HTMLButtonElement;
   const fail = (e: unknown) => {
     error.textContent = errText(e);
     error.hidden = false;
@@ -78,7 +79,7 @@ export function openSlackSetup(backend: Backend, made: (id: string) => void) {
         add.disabled = false;
       }
     };
-    const login = h('button', { type: 'button' }, checking ? '확인 중…' : '브라우저에서 로그인') as HTMLButtonElement;
+    const login = h('button', { type: 'button' }, checking ? '확인 중…' : srv?.auth === 'connector' ? '다시 확인' : '로그인 · 연결 확인') as HTMLButtonElement;
     login.disabled = checking;
     login.onclick = async () => {
       if (!srv) return;
@@ -96,35 +97,38 @@ export function openSlackSetup(backend: Backend, made: (id: string) => void) {
     };
     steps.replaceChildren(
       step(!!srv, '1 · Slack을 안테나에 연결', '공식 Slack MCP 서버(mcp.slack.com)를 등록합니다.', add),
-      step(signed, '2 · Slack 로그인', srv ? 'Claude Code가 로그인을 보관합니다. 워크스페이스 관리자가 앱 사용을 허용해야 할 수 있습니다.' : '먼저 1단계를 마치세요.', srv ? login : null),
+      step(signed, '2 · Slack 로그인', !srv ? '먼저 1단계를 마치세요.' : srv.auth === 'connector' ? 'claude.ai에 연결된 Slack 커넥터를 씁니다. claude.ai 설정 > 커넥터에서 Slack이 연결되어 있어야 합니다.' : 'claude.ai에서 Slack을 이미 연결했다면 그 연결을 찾아 씁니다. 아니면 브라우저에서 로그인합니다.', srv ? login : null),
       h('li', {}, h('b', {}, '3 · 시각과 요약할 내용'), h('div', { class: 'rn-row' }, at, h('span', { class: 'quiet' }, '앱이 켜져 있으면 이 시각 뒤 첫 기회에 하루 한 번 요약합니다.')), h('details', {}, h('summary', {}, '요약 요청 내용 고치기'), prompt)),
     );
-    go.disabled = !srv || !signed;
+    go.disabled = now.disabled = !srv || !signed;
   };
 
-  go.addEventListener('click', async () => {
+  const make = async (right: boolean) => {
     if (!srv) return;
-    go.disabled = true;
+    go.disabled = now.disabled = true;
     error.hidden = true;
     try {
       const id = await backend.roofChatOpen({ title: '어제 슬랙 요약', dir: '', model: '', onlySkills: false, skills: [], guide: '', mcp: [srv.id], kind: SLACK_KIND, routine: { at: at.value, prompt: prompt.value.trim() } });
+      if (right) await backend.roofChatRunRoutine(id); // today's now; the schedule starts tomorrow
       close();
       const [hh, mm] = at.value.split(':').map(Number);
-      const now = new Date();
-      toast(now.getHours() * 60 + now.getMinutes() >= hh * 60 + mm ? '파라솔 테이블에 슬랙 요약을 놓았습니다. 오늘 몫을 곧 받아 옵니다.' : `파라솔 테이블에 슬랙 요약을 놓았습니다. 매일 ${at.value}에 받아 옵니다.`);
+      const t = new Date();
+      toast(right ? '지금 요약하고 있습니다. 내일부터는 매일 ' + at.value + '에 받아 옵니다.' : t.getHours() * 60 + t.getMinutes() >= hh * 60 + mm ? '파라솔 테이블에 슬랙 요약을 놓았습니다. 오늘 몫을 곧 받아 옵니다.' : `파라솔 테이블에 슬랙 요약을 놓았습니다. 매일 ${at.value}에 받아 옵니다.`);
       made(id);
     } catch (e) {
       fail(e);
-      go.disabled = false;
+      go.disabled = now.disabled = false;
     }
-  });
+  };
+  go.addEventListener('click', () => void make(false));
+  now.addEventListener('click', () => void make(true));
 
   dlg.append(
     h('h3', {}, '아침 슬랙 요약'),
     h('p', { class: 'quiet' }, '매일 아침 Claude가 전날 Slack을 읽고 파라솔 테이블에 요약을 놓아 둡니다. 읽기 도구(검색·채널·스레드 읽기)는 묻지 않고, 메시지 보내기처럼 바꾸는 도구는 승인을 받습니다.'),
     steps,
     error,
-    h('div', { class: 'buttons' }, h('button', { onclick: close }, '취소'), go),
+    h('div', { class: 'buttons' }, h('button', { onclick: close }, '취소'), now, go),
   );
   dlg.addEventListener('cancel', (e) => (e.preventDefault(), close()));
   document.body.append(dlg);

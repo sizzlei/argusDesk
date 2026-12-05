@@ -86,6 +86,9 @@ func (r *Registry) Login(ctx context.Context, id string) (Server, error) {
 	if err != nil {
 		return Server{}, err
 	}
+	if s.Auth == AuthConnector {
+		return r.Test(ctx, id) // the sign-in lives in the Claude account
+	}
 	if s.Auth != AuthOAuth {
 		return Server{}, errors.New("OAuth 서버가 아닙니다")
 	}
@@ -97,6 +100,15 @@ func (r *Registry) Login(ctx context.Context, id string) (Server, error) {
 	if out, err := r.login(lctx, s.ID); err != nil {
 		if lctx.Err() != nil {
 			return Server{}, errors.New("로그인을 5분 안에 마치지 못했습니다")
+		}
+		if isConnector(out) {
+			// it lives in the Claude account (claude.ai connector): use that one
+			_, _ = r.claude(ctx, "mcp", "remove", "-s", "user", s.ID) // the entry that cannot sign in
+			s.Auth = AuthConnector
+			if err := r.put(ctx, s); err != nil {
+				return Server{}, err
+			}
+			return r.Test(ctx, id)
 		}
 		if strings.Contains(out, "unknown command") || strings.Contains(out, "error: unknown") {
 			// Claude Code before `mcp login`: the sign-in is in its own /mcp screen
@@ -150,6 +162,44 @@ func (r *Registry) login(ctx context.Context, id string) (string, error) {
 		err = errors.New("login failed")
 	}
 	return text, err
+}
+
+// isConnector: `mcp login` said the service takes no sign-in from Claude
+// Code because it is (or should be) a connector of the Claude account.
+// Wording of 2.1.337: "This service doesn't accept sign-ins from Claude Code.
+// It's already connected through your Claude account, and its tools load as
+// a claude.ai connector." (or "Connect it on claude.ai to use it here.").
+func isConnector(out string) bool {
+	return strings.Contains(out, "doesn't accept sign-ins from Claude Code") || strings.Contains(out, "claude.ai connector")
+}
+
+// connectorCheck finds a claude.ai connector in `claude mcp list`.
+// Connectors are not loaded under --strict-mcp-config (2.1.337: "claude.ai
+// connectors are not loaded in this session (MCP servers are restricted to
+// explicitly passed config)"), so agents that use one run without it.
+func (r *Registry) connectorCheck(ctx context.Context, s Server) error {
+	cctx, cancel := context.WithTimeout(ctx, ProbeTimeout)
+	defer cancel()
+	out, err := r.claude(cctx, "mcp", "list")
+	if err != nil && out == "" {
+		return fmt.Errorf("상태를 읽지 못했습니다: %s", lastLine(out, err))
+	}
+	key := strings.TrimPrefix(s.ConnectorKey(), "~")
+	for _, l := range strings.Split(ansi.ReplaceAllString(out, ""), "\n") {
+		low := strings.ToLower(l)
+		if !strings.Contains(low, "claude.ai") || !strings.Contains(strings.ReplaceAll(low, " ", ""), key) {
+			continue
+		}
+		switch {
+		case strings.Contains(l, "✓") || strings.Contains(low, "connected") && !strings.Contains(low, "not connected") && !strings.Contains(low, "disconnected"):
+			return nil
+		case strings.Contains(low, "auth"):
+			return errors.New("claude.ai에서 다시 연결해야 합니다: " + strings.TrimSpace(l))
+		default:
+			return errors.New(strings.TrimSpace(l))
+		}
+	}
+	return fmt.Errorf("Claude 계정의 커넥터 목록에 %s가 없습니다. claude.ai 설정 > 커넥터에서 연결한 뒤 \"연결 시험\"을 누르세요. 터미널 claude가 같은 계정으로 로그인되어 있어야 합니다", s.Name)
 }
 
 // ansi matches terminal colour and link codes in what script(1) captured.

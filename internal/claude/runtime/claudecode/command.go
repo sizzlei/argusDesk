@@ -73,6 +73,12 @@ type Spec struct {
 	// "": then no skills but the work folder's own .claude/skills).
 	OnlySkills bool
 	PluginDir  string
+	// LooseMCP leaves out --strict-mcp-config, for a member that uses a
+	// connector of the Claude account: under it claude.ai connectors are not
+	// loaded (2.1.337, "MCP servers are restricted to explicitly passed
+	// config"). The member's other MCP servers of the machine load too; the
+	// gate refuses their tools (gate.Policy.OnlyServers).
+	LooseMCP bool
 }
 
 // Args builds the argument list. It never includes secrets: tokens travel
@@ -89,9 +95,11 @@ func (s Spec) Args() ([]string, error) {
 		"--output-format", "stream-json",
 		"--verbose",
 		"--mcp-config", s.MCPConfigPath,
-		"--strict-mcp-config",
-		"--permission-prompt-tool", PermissionTool,
 	}
+	if !s.LooseMCP {
+		args = append(args, "--strict-mcp-config")
+	}
+	args = append(args, "--permission-prompt-tool", PermissionTool)
 	if s.OnlySkills {
 		args = append(args, "--setting-sources", "project,local")
 	}

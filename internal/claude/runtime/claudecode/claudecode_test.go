@@ -96,3 +96,13 @@ func TestReadStream(t *testing.T) {
 		t.Fatal("result usage not parsed")
 	}
 }
+
+func TestLooseMCPDropsStrict(t *testing.T) {
+	args, err := Spec{Prompt: "go", MCPConfigPath: "/tmp/mcp.json", LooseMCP: true}.Args()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.Join(args, " "), "--strict-mcp-config") {
+		t.Fatalf("a member with a claude.ai connector runs without --strict-mcp-config: %v", args)
+	}
+}

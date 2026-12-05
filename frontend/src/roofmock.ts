@@ -150,7 +150,8 @@ export function roofMock() {
     reply(id, text, 3000);
   };
   const routines = new Map<string, Routine>();
-  const runRoutine = async (id: string) => {
+  const ran = new Set<string>(); // routines that ran today
+  const runRoutine = async (id: string, manual = false) => {
     const r = routines.get(id);
     if (!r) throw new Error('매일 보낼 내용이 없는 대화입니다');
     if (busy2.has(id)) throw new Error('답을 쓰는 중입니다. 끝난 뒤에 보내세요');
@@ -158,7 +159,8 @@ export function roofMock() {
     const day = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
     const span = `${day(d)}(${'일월화수목금토'[d.getDay()]})`;
     busy2.set(id, 1);
-    push(id, 'chat.turn', 'user', { meta: { state: 'start', routine: day(new Date()) }, text: `매일 ${r.at} 자동 · ${span}` });
+    ran.add(id);
+    push(id, 'chat.turn', 'user', { meta: { state: 'start', routine: day(new Date()) }, text: `${manual ? '지금 실행' : `매일 ${r.at} 자동`} · ${span}` });
     setTimeout(() => busy2.has(id) && push(id, 'tool.called', `ag_${id}`, { role: 'gardener', meta: { tool: 'mcp__slack__slack_search_public_and_private' } }), 900);
     setTimeout(() => busy2.has(id) && push(id, 'tool.called', `ag_${id}`, { role: 'gardener', meta: { tool: 'mcp__slack__slack_read_thread' } }), 1800);
     setTimeout(
@@ -292,7 +294,7 @@ export function roofMock() {
         push(id, 'chat.routine', 'user', { meta: { at: sp.routine.at }, text: sp.routine.prompt });
         const [hh, mm] = sp.routine.at.split(':').map(Number);
         const now = new Date();
-        if (now.getHours() * 60 + now.getMinutes() >= hh * 60 + mm) setTimeout(() => void runRoutine(id), 1500); // today's, at the first look
+        if (now.getHours() * 60 + now.getMinutes() >= hh * 60 + mm) setTimeout(() => !ran.has(id) && void runRoutine(id).catch(() => {}), 1500); // today's, at the first look
       }
       return id;
     },
@@ -302,7 +304,7 @@ export function roofMock() {
       else routines.delete(id);
       push(id, 'chat.routine', 'user', r ? { meta: { at: r.at }, text: r.prompt } : { meta: { off: true } });
     },
-    chatRun: (id: string) => runRoutine(id),
+    chatRun: (id: string) => runRoutine(id, true),
     chatSend: async (id: string, text: string) => {
       if (busy2.has(id)) throw new Error('답을 쓰는 중입니다. 끝난 뒤에 보내세요');
       turn(id, text);
@@ -343,6 +345,7 @@ export function roofMock() {
       if (!x) throw new Error('등록되지 않은 서버입니다');
       await new Promise((r) => setTimeout(r, 1200));
       (x as MCPServer & { signedIn?: boolean }).signedIn = true;
+      if (x.url === 'https://mcp.slack.com/mcp') x.auth = 'connector'; // Slack takes no sign-in from Claude Code: the claude.ai connector
       Object.assign(x, { testedAt: new Date().toISOString(), lastError: undefined, tools: [] });
       return { ...x };
     },

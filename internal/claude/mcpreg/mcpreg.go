@@ -35,6 +35,11 @@ const (
 // AuthOAuth marks a server whose login Claude Code keeps.
 const AuthOAuth = "oauth"
 
+// AuthConnector marks a connector of the user's claude.ai account (Slack,
+// for one, refuses a sign-in from Claude Code and says so). Claude Code
+// loads those by itself; the app passes no config for them.
+const AuthConnector = "connector"
+
 // ToolInfo is one tool as the server described it.
 type ToolInfo struct {
 	Name        string    `json:"name"`
@@ -82,7 +87,7 @@ func (s Server) Validate() error {
 	}
 	switch s.Auth {
 	case "":
-	case AuthOAuth:
+	case AuthOAuth, AuthConnector:
 		if s.Transport != HTTP {
 			return errors.New("OAuth 로그인은 http 서버에만 쓸 수 있습니다")
 		}
@@ -194,6 +199,19 @@ func (s Server) Config() claudecode.MCPServer {
 		}
 	}
 	return c
+}
+
+// ConnectorKey names a claude.ai connector's tools for the gate: its name,
+// lower case letters and digits only, after "~" (a match inside the
+// server part of mcp__<server>__<tool>, which Claude Code prefixes).
+func (s Server) ConnectorKey() string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s.Name) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	return "~" + b.String()
 }
 
 // ToolName is how agents and the gate see a tool of this server.
@@ -333,7 +351,9 @@ func (r *Registry) Test(ctx context.Context, id string) (Server, error) {
 		return Server{}, err
 	}
 	var sec map[string]string
-	if s.Auth == AuthOAuth {
+	if s.Auth == AuthConnector {
+		err = r.connectorCheck(ctx, s)
+	} else if s.Auth == AuthOAuth {
 		// Claude Code holds the login: ask it how the server stands
 		err = r.cliCheck(ctx, s)
 	} else if sec, err = r.Secrets(s); err == nil {

@@ -66,6 +66,28 @@ func (c *Controller) useMCP(ctx context.Context, m *team.Member, id string, allo
 	if err != nil {
 		return errNoServer
 	}
+	if m.Policy == nil {
+		p := gate.DefaultPolicy()
+		m.Policy = &p
+	}
+	if m.Policy.Servers == nil {
+		m.Policy.Servers = map[string]bool{}
+	}
+	if srv.Auth == mcpreg.AuthConnector {
+		// Claude Code loads it from the Claude account, and only without
+		// --strict-mcp-config; the gate then keeps the machine's other servers out
+		key := srv.ConnectorKey()
+		m.LooseMCP = true
+		m.Policy.OnlyServers = true
+		m.Policy.Servers[key] = true
+		if allow {
+			if m.Policy.GuessReads == nil {
+				m.Policy.GuessReads = map[string]bool{}
+			}
+			m.Policy.GuessReads[key] = true
+		}
+		return nil
+	}
 	env, err := c.mcp.AgentEnv(srv)
 	if err != nil {
 		return err
@@ -75,10 +97,7 @@ func (c *Controller) useMCP(ctx context.Context, m *team.Member, id string, allo
 	}
 	m.MCPServers[id] = srv.Config()
 	m.Env = append(m.Env, env...)
-	if m.Policy == nil {
-		p := gate.DefaultPolicy()
-		m.Policy = &p
-	}
+	m.Policy.Servers[id] = true
 	if m.Policy.Known == nil {
 		m.Policy.Known = map[string]gate.Risk{}
 	}

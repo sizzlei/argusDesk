@@ -401,3 +401,52 @@ func TestRoutineTextOnOtherDays(t *testing.T) {
 		t.Fatalf("%q %q", text, label)
 	}
 }
+
+func TestChatWithAClaudeAIConnector(t *testing.T) {
+	bin, log := mcpClaude(t)
+	c, s, _, _ := newController(t, bin)
+	defer c.Close()
+	ctx := context.Background()
+	if _, err := c.SaveMCPServer(ctx, mcpreg.Server{ID: "slack", Name: "Slack", Transport: "http", URL: "https://mcp.slack.com/mcp", Auth: mcpreg.AuthConnector}, nil); err != nil {
+		t.Fatal(err)
+	}
+	id, err := c.ChatOpen(ctx, ChatSpec{MCP: []string{"slack"}, Kind: "slack"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ChatSend(ctx, id, "어제 요약"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return len(c.Status().Chatting) == 0 && countTurns(s, id) == 2 })
+	b, _ := os.ReadFile(log)
+	if strings.Contains(string(b), "--strict-mcp-config") || strings.Contains(string(b), "mcp.slack.com") {
+		t.Fatalf("a connector comes from the Claude account, without strict config: %s", b)
+	}
+}
+
+func TestRunRoutineNowSaysSo(t *testing.T) {
+	bin, _ := argsClaude(t)
+	c, s, _, _ := newController(t, bin)
+	defer c.Close()
+	ctx := context.Background()
+	id, err := c.ChatOpen(ctx, ChatSpec{Routine: &Routine{At: "23:59", Prompt: "{어제} 요약"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ChatRunRoutine(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return len(c.Status().Chatting) == 0 && countTurns(s, id) == 2 })
+	today := nowFunc().Format("2006-01-02")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, it := range s.items {
+		if it.RunID == id && it.Type == "chat.turn" && it.Meta["state"] == "start" {
+			if !strings.HasPrefix(it.Text, "지금 실행 · ") || it.Meta["routine"] != today {
+				t.Fatalf("%q %v", it.Text, it.Meta)
+			}
+			return
+		}
+	}
+	t.Fatal("no turn")
+}

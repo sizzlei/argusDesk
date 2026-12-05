@@ -54,6 +54,7 @@ type Member struct {
 	Resume          string                          // Claude Code session to continue
 	OnlySkills      bool                            // no personal skills: only PluginDir's
 	PluginDir       string                          // a plugin folder with the member's skills
+	LooseMCP        bool                            // uses a claude.ai connector: no --strict-mcp-config
 }
 
 // Team is one Run.
@@ -223,6 +224,7 @@ func (t *Team) Run(ctx context.Context) (Result, error) {
 				Resume:          m.Resume,
 				OnlySkills:      m.OnlySkills,
 				PluginDir:       m.PluginDir,
+				LooseMCP:        m.LooseMCP,
 			},
 		}
 		if t.Tee != nil {
