@@ -8,7 +8,7 @@ import { type Item, type PendingReq, clock, gatePreview, shortTool } from './roo
 import { confirmAction, errText, h } from './ui';
 import { skillPicker } from './roofskills';
 import { guidePicker, keepGuide, openGuides } from './roofguides';
-import { markSlackSeen, SLACK_KIND } from './roofslack';
+import { dayLabel, markJobSeen } from './roofjobs';
 import { markdown } from './md';
 
 /** Chat ids start with this (app.ChatPrefix); projects never do. */
@@ -17,7 +17,7 @@ export const isChat = (runId: string) => runId.startsWith(CHAT);
 
 export type ChatLine = { who: 'me' | 'auto' | 'bot' | 'tool' | 'note'; text: string; at: string };
 /** A message a chat sends itself every day (app.Routine). */
-export type Routine = { at: string; prompt: string; save?: boolean; saveDir?: string };
+export type Routine = { at: string; prompt: string; save?: boolean; saveDir?: string; days?: number[] };
 export type ChatGate = { id: string; tool: string; label: string; body: string; cut: boolean; risk: string };
 
 export interface ChatView {
@@ -29,7 +29,7 @@ export interface ChatView {
   guide: string; // the guideline's name ('' = none)
   skills: string[];
   mcp: string[]; // antenna servers it may use
-  kind: string; // 'slack' = the morning Slack summary (the office's printer)
+  kind: string; // 'job' (a repeated job, a binder by the printer; 'slack' for the first Slack summaries)
   readOnly: boolean; // only reads: anything else is refused without asking
   routine?: Routine; // sent by itself once a day
   ranDay: string; // the day the routine last ran (YYYY-MM-DD)
@@ -70,7 +70,7 @@ export function chatsOf(items: Iterable<Item>, pending: PendingReq[]): ChatView[
     const last = c.lines[c.lines.length - 1];
     switch (it.type) {
       case 'chat.routine':
-        c.routine = it.meta?.off || !it.text ? undefined : { at: str(it.meta?.at), prompt: it.text, save: !!it.meta?.save, saveDir: str(it.meta?.saveDir) };
+        c.routine = it.meta?.off || !it.text ? undefined : { at: str(it.meta?.at), prompt: it.text, save: !!it.meta?.save, saveDir: str(it.meta?.saveDir), days: Array.isArray(it.meta?.days) ? (it.meta.days as unknown[]).map(Number) : [] };
         break;
       case 'chat.saved':
         c.lines.push({ who: 'note', text: it.meta?.path ? `요약을 파일로 저장했습니다 · ${str(it.meta.path).split(/[\\/]/).pop()}` : `요약을 저장하지 못했습니다 · ${str(it.meta?.error)}`, at: it.at });
@@ -289,13 +289,14 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
   const error = h('p', { class: 'error', hidden: true });
   // the daily message: when, and a button to get today's now
   const rAt = h('input', { type: 'time', 'aria-label': '매일 보낼 시각' }) as HTMLInputElement;
+  const rDays = h('b', {}, '매일');
   const rSaveAt = h('button', { type: 'button' }, '시각 바꾸기') as HTMLButtonElement;
   const rNow = h('button', { type: 'button', class: 'primary', title: '정한 시각을 기다리지 않고 지금 보냅니다. 오늘 몫으로 칩니다.' }, '지금 받기') as HTMLButtonElement;
   const rOff = h('button', { type: 'button' }, '끄기') as HTMLButtonElement;
   const rSave = h('input', { type: 'checkbox', 'aria-label': '요약을 md 파일로 저장' }) as HTMLInputElement;
   const rFolder = h('button', { type: 'button', class: 'link', title: '저장 폴더 열기' }, '폴더') as HTMLButtonElement;
   const rNote = h('span', { class: 'quiet' });
-  const routineBar = h('div', { class: 'rc-routine', hidden: true }, h('b', {}, '매일'), rAt, rSaveAt, rNote, h('span', { class: 'rc-gap' }), h('label', { class: 'rc-save', title: '답을 기간과 함께 Markdown 파일로 남깁니다' }, rSave, ' md로 저장'), rFolder, rNow, rOff);
+  const routineBar = h('div', { class: 'rc-routine', hidden: true }, rDays, rAt, rSaveAt, rNote, h('span', { class: 'rc-gap' }), h('label', { class: 'rc-save', title: '답을 기간과 함께 Markdown 파일로 남깁니다' }, rSave, ' md로 저장'), rFolder, rNow, rOff);
   let cur = first;
   let shown = -1; // lines drawn
   let gateId = '';
@@ -399,14 +400,15 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
         gate.replaceChildren(h('div', { class: 'roof-gate' }, h('b', {}, `승인 요청 · ${g.tool}`), h('span', { class: 'quiet rg-label', title: g.label }, g.label), h('pre', { class: 'roof-pre' }, g.body + (g.cut ? '\n…(잘림)' : '')), note, h('div', { class: 'buttons' }, ...(g.risk === 'high' ? [yes, no] : [yes, always, no]))));
       }
     }
-    if (c.kind === SLACK_KIND && c.ranDay && !c.busy) markSlackSeen(c.ranDay); // read it here
+    if (c.routine && c.ranDay && !c.busy) markJobSeen(c.id, c.ranDay); // its result read here
     routineBar.hidden = !c.routine;
     if (c.routine) {
       if (document.activeElement !== rAt) rAt.value = c.routine.at;
       rNote.textContent = c.ranDay === today() ? '오늘 받음' : '오늘 아직';
       rNow.disabled = c.busy;
-      rNow.textContent = c.kind === SLACK_KIND ? '지금 요약하기' : '지금 받기';
-      rNow.title = '지난번 요약 뒤부터 지금까지를 바로 요약합니다. 오늘 몫으로 칩니다.';
+      rNow.textContent = c.kind === 'slack' ? '지금 요약하기' : '지금 실행';
+      rNow.title = '지난 실행 뒤부터 지금까지를 바로 실행합니다. 오늘 몫으로 칩니다.';
+      rDays.textContent = dayLabel(c.routine.days);
       rSave.checked = !!c.routine.save;
       rFolder.hidden = !c.routine.save;
     }

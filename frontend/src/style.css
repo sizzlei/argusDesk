@@ -6789,47 +6789,7 @@ button {
   white-space: nowrap;
 }
 
-/* the parasol table's setup: the morning Slack summary */
-dialog.confirm.roof-slack {
-  width: min(560px, calc(100vw - 32px));
-}
-.roof-slack .rs-steps {
-  margin: 12px 0 4px;
-  padding-left: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.roof-slack .rs-steps li {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-.roof-slack .rs-steps li.done b {
-  color: #2f8a55;
-}
-.roof-slack .rs-steps .rn-row {
-  margin-top: 2px;
-}
-.roof-slack details {
-  width: 100%;
-}
-.roof-slack details summary {
-  cursor: pointer;
-  font-size: 12.5px;
-  color: var(--quiet);
-}
-.roof-slack details textarea {
-  margin-top: 6px;
-  width: 100%;
-  box-sizing: border-box;
-}
 
-.roof-slack .rs-save {
-  margin-top: 6px;
-}
 .rc-routine .rc-save {
   display: inline-flex;
   align-items: center;
@@ -6842,4 +6802,66 @@ dialog.confirm.roof-slack {
   padding: 0 2px;
   background: none;
   color: var(--accent);
+}
+
+/* the printer: making a repeated job */
+dialog.confirm.roof-job {
+  width: min(640px, calc(100vw - 32px));
+  max-height: 90vh;
+}
+.roof-job .rj-kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.roof-job .rj-kind {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  white-space: normal;
+}
+.roof-job .rj-kind .quiet {
+  font-size: 12px;
+}
+.roof-job .rj-kind.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+.roof-job .rj-days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.roof-job .rj-day {
+  min-width: 32px;
+  padding: 4px 0;
+  color: var(--quiet);
+}
+.roof-job .rj-day.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.roof-job .rj-days .link {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  padding: 0 4px;
+}
+.roof-job .rj-server {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.roof-job .rj-server p {
+  margin: 0;
+}
+.roof-job textarea {
+  width: 100%;
+  box-sizing: border-box;
 }

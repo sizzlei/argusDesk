@@ -29,6 +29,12 @@ export const PRESETS: { label: string; note: string; server: MCPServer }[] = [
   { label: 'Notion', note: 'OAuth 로그인', server: { id: 'notion', name: 'Notion', transport: 'http', url: 'https://mcp.notion.com/mcp', auth: 'oauth' } },
   { label: 'Linear', note: 'OAuth 로그인', server: { id: 'linear', name: 'Linear', transport: 'http', url: 'https://mcp.linear.app/mcp', auth: 'oauth' } },
   { label: 'Sentry', note: 'OAuth 로그인', server: { id: 'sentry', name: 'Sentry', transport: 'http', url: 'https://mcp.sentry.dev/mcp', auth: 'oauth' } },
+  // AWS Labs servers run on this PC with uvx (Python uv) and the AWS profile of this PC
+  { label: 'AWS CloudWatch (지표·로그)', note: 'uvx · 이 PC의 AWS 프로필', server: { id: 'aws-cloudwatch', name: 'AWS CloudWatch', transport: 'stdio', command: 'uvx', args: ['awslabs.cloudwatch-mcp-server@latest'], env: { AWS_PROFILE: 'default', AWS_REGION: 'ap-northeast-2', FASTMCP_LOG_LEVEL: 'ERROR' } } },
+  { label: 'AWS 문서', note: 'uvx · 공개 문서 검색', server: { id: 'aws-docs', name: 'AWS 문서', transport: 'stdio', command: 'uvx', args: ['awslabs.aws-documentation-mcp-server@latest'], env: { FASTMCP_LOG_LEVEL: 'ERROR' } } },
+  { label: 'Aurora·RDS MySQL (읽기 전용)', note: 'uvx · 인자의 ARN을 채우세요', server: { id: 'aws-mysql', name: 'Aurora MySQL', transport: 'stdio', command: 'uvx', args: ['awslabs.mysql-mcp-server@latest', '--resource_arn', '클러스터 ARN', '--secret_arn', '시크릿 ARN', '--database', 'DB 이름', '--region', 'ap-northeast-2', '--readonly', 'True'], env: { AWS_PROFILE: 'default', FASTMCP_LOG_LEVEL: 'ERROR' } } },
+  { label: 'Aurora·RDS PostgreSQL (읽기 전용)', note: 'uvx · 인자의 ARN을 채우세요', server: { id: 'aws-postgres', name: 'Aurora PostgreSQL', transport: 'stdio', command: 'uvx', args: ['awslabs.postgres-mcp-server@latest', '--resource_arn', '클러스터 ARN', '--secret_arn', '시크릿 ARN', '--database', 'DB 이름', '--region', 'ap-northeast-2', '--readonly', 'True'], env: { AWS_PROFILE: 'default', FASTMCP_LOG_LEVEL: 'ERROR' } } },
+  { label: 'Grafana', note: 'mcp-grafana · 서비스 계정 토큰', server: { id: 'grafana', name: 'Grafana', transport: 'stdio', command: 'mcp-grafana', args: [], env: { GRAFANA_URL: 'https://grafana 주소', GRAFANA_SERVICE_ACCOUNT_TOKEN: '${GRAFANA_SERVICE_ACCOUNT_TOKEN}' }, secrets: ['GRAFANA_SERVICE_ACCOUNT_TOKEN'] } },
 ];
 
 /** Opens the window. */
@@ -93,7 +99,7 @@ export async function openMCP(backend: Backend) {
           draft = { ...JSON.parse(JSON.stringify(p.server)), id };
           fresh = true;
           secrets = {};
-          note = p.server.auth === 'oauth' ? '저장한 뒤 "로그인"을 누르면 브라우저에서 로그인합니다.' : '토큰을 적고 저장하세요.';
+          note = p.server.auth === 'oauth' ? '저장한 뒤 "로그인"을 누르면 브라우저에서 로그인합니다. claude.ai에 이미 연결한 서비스면 그 연결을 씁니다.' : p.server.transport === 'stdio' ? '인자와 환경 변수의 빈칸(ARN, 주소, 프로필)을 채우고 저장한 뒤 "연결 시험"을 누르세요. 이 PC에 uvx(또는 그 명령)가 있어야 합니다.' : '토큰을 적고 저장하세요.';
           draw();
         });
         return sel;
@@ -192,7 +198,7 @@ export async function openMCP(backend: Backend) {
       h('h3', {}, '통신 랙 · MCP 서버'),
       h('p', { class: 'quiet' }, '에이전트가 쓸 외부 도구를 등록합니다. 비밀값은 설정에 적지 않고 키체인에 둡니다.'),
       h('div', { class: 'rt-body' }, left, main),
-      note ? h('p', { class: /했습니다|읽었습니다|있습니다|하세요|주세요|바꿨습니다/.test(note) ? 'quiet' : 'error' }, note) : null,
+      note ? h('p', { class: /했습니다|읽었습니다|있습니다|세요|바꿨습니다|씁니다/.test(note) ? 'quiet' : 'error' }, note) : null,
       h(
         'div',
         { class: 'buttons' },

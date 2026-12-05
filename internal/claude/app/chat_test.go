@@ -398,16 +398,16 @@ func TestChatRoutineRunsOncePerDay(t *testing.T) {
 func TestRoutineRange(t *testing.T) {
 	r := &Routine{At: "08:30", Prompt: "요약해 줘"}
 	wed := time.Date(2026, 12, 9, 8, 30, 0, 0, time.Local)
-	from := rangeStart(time.Time{}, wed) // the first time: from the start of the day before
+	from := rangeStart(time.Time{}, wed, nil) // the first time: from the start of the day before
 	text, span := routineText(r, from, wed)
 	if span != "2026-12-08(화) 00:00 ~ 2026-12-09(수) 08:30" || !strings.HasPrefix(text, "요약해 줘\n\n(기간: "+span) || !strings.Contains(text, fmt.Sprint(from.Unix())) {
 		t.Fatalf("%q %q", text, span)
 	}
 	last := time.Date(2026, 12, 8, 17, 5, 0, 0, time.Local)
-	if got := rangeStart(last, wed); !got.Equal(last) {
+	if got := rangeStart(last, wed, nil); !got.Equal(last) {
 		t.Fatalf("from the last run's end: %v", got)
 	}
-	if got := rangeStart(last.AddDate(0, 0, -10), wed); !got.Equal(from) {
+	if got := rangeStart(last.AddDate(0, 0, -10), wed, nil); !got.Equal(from) {
 		t.Fatalf("after a long time away, the day before: %v", got)
 	}
 }
@@ -493,4 +493,41 @@ func TestRunRoutineNowSaysSo(t *testing.T) {
 		}
 	}
 	t.Fatal("no turn")
+}
+
+func TestRoutineWeekdays(t *testing.T) {
+	r, err := checkRoutine(&Routine{At: "16:30", Prompt: "주간 보고", Days: []int{5, 5}})
+	if err != nil || len(r.Days) != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if all, _ := checkRoutine(&Routine{At: "09:00", Prompt: "x", Days: []int{0, 1, 2, 3, 4, 5, 6}}); all.Days != nil {
+		t.Fatal("all seven days is every day")
+	}
+	if _, err := checkRoutine(&Routine{At: "09:00", Prompt: "x", Days: []int{7}}); err == nil {
+		t.Fatal("no eighth day")
+	}
+	fri := time.Date(2026, 12, 11, 16, 30, 0, 0, time.Local)
+	thu := fri.AddDate(0, 0, -1)
+	if !r.on(fri) || r.on(thu) {
+		t.Fatal("Fridays only")
+	}
+	// the first run of a Friday routine covers the week since last Friday
+	if got := rangeStart(time.Time{}, fri, r.Days); !got.Equal(time.Date(2026, 12, 4, 0, 0, 0, 0, time.Local)) {
+		t.Fatalf("from = %v", got)
+	}
+	// weekdays only: on a Monday, from Friday
+	mon := time.Date(2026, 12, 14, 8, 30, 0, 0, time.Local)
+	if got := rangeStart(time.Time{}, mon, []int{1, 2, 3, 4, 5}); !got.Equal(time.Date(2026, 12, 11, 0, 0, 0, 0, time.Local)) {
+		t.Fatalf("from = %v", got)
+	}
+	c, _, _, _ := newController(t, "")
+	defer c.Close()
+	id, err := c.ChatOpen(context.Background(), ChatSpec{Kind: "job", Routine: &Routine{At: "09:00", Prompt: "x", Days: []int{5}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.runDue(context.Background(), thu.Add(time.Hour)); len(got) != 0 {
+		t.Fatalf("not on Thursday: %v", got)
+	}
+	_ = id
 }

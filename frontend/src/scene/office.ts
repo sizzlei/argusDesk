@@ -12,7 +12,7 @@
 import { Graphics, type FederatedPointerEvent } from 'pixi.js';
 import type { Scene } from '../scene';
 import type { HiveView, RunView } from '../roofmodel';
-import { isSlackChat, slackSeen } from '../roofslack';
+import { dayLabel, isJob, jobSeen } from '../roofjobs';
 import { type ChatView, openChatId, today } from '../roofchat';
 import { grid, ROW_GAP, PAD, iso } from './grid';
 import { TAGS, shade, tint } from './palette';
@@ -130,8 +130,8 @@ export function drawOffice(s: Scene, floors: number, data: RoofData): (ms: numbe
   s.tag('조직도 · 팀 관리', -0.3, 8.6, 82, false);
 
   // ---- the open desks: one 1:1 chat each, a robot at work while it answers
-  const news = data.chats.find(isSlackChat); // the morning summary comes out of the printer
-  const desks = data.chats.filter((c) => c !== news);
+  const jobs = data.chats.filter(isJob); // repeated jobs: binders by the printer, not desks
+  const desks = data.chats.filter((c) => !isJob(c));
   const shown = desks.slice(-DESKS);
   const filed = desks.slice(0, Math.max(0, desks.length - DESKS));
   const deskAt = (i: number) => ({ gx: 1.6 + (i % 2) * 4.4, gy: 3.0 + Math.floor(i / 2) * 3.2 });
@@ -199,12 +199,34 @@ export function drawOffice(s: Scene, floors: number, data: RoofData): (ms: numbe
   });
   if (data.queued.length > 3) s.tag(`대기 +${data.queued.length - 3}`, 11.3, 13.3, 20, false);
 
-  // ---- the printer by the desks: the morning Slack summary comes out of it
-  const fresh = !!news && news.ranDay === today(new Date(data.now)) && !news.busy && slackSeen() !== news.ranDay && openChatId() !== news.id;
-  const paper = !news || !news.lines.some((l) => l.who === 'bot') ? 'none' : fresh ? 'fresh' : 'read';
-  const printerG = add(10.6, 4.0, () => {}, () => roofActions.slack());
-  moving.push((_ms, T) => printer(printerG, 10.15, 3.6, paper, !!news?.busy, T));
-  s.tag(!news ? '프린터 · 아침 슬랙 요약 만들기' : news.gate ? '슬랙 요약 · 승인 대기' : news.busy ? '슬랙 요약 · 인쇄 중' : fresh ? '슬랙 요약 · 오늘 도착' : news.routine ? `슬랙 요약 · 매일 ${news.routine.at}` : '슬랙 요약', 10.6, 4.0, 48, fresh || !!news?.gate || (!news && data.ready));
+  // ---- the printer: it makes repeated jobs; each job is a binder on the shelf beside it
+  const day = today(new Date(data.now));
+  const fresh = (c: ChatView) => c.ranDay === day && !c.busy && c.lines.some((l) => l.who === 'bot') && jobSeen(c.id) !== day && openChatId() !== c.id;
+  const printing = jobs.some((c) => c.busy);
+  const anyFresh = jobs.some(fresh);
+  const printerG = add(10.6, 4.0, () => {}, () => roofActions.newJob());
+  moving.push((_ms, T) => printer(printerG, 10.15, 3.6, anyFresh ? 'fresh' : jobs.some((c) => c.lines.some((l) => l.who === 'bot')) ? 'read' : 'none', printing, T));
+  s.tag('프린터 · 반복 작업 만들기', 10.6, 4.0, 48, data.ready && !jobs.length);
+  // the shelf of binders at the front of the desks: one per job, newest last.
+  // A binder is pulled up while its job runs, and a tab on it says a new
+  // result (green) or an approval (red) waits. The shelf opens the list.
+  const SHELF = 16;
+  const colours = [0x3b5bdb, 0x2f9a9a, 0xe9a23b, 0x8b6fc4, 0x3f9c63, 0xd0674f, 0x5d6b7e];
+  const shelfW = Math.min(8.4, Math.max(3.2, Math.min(jobs.length, SHELF) * 0.5 + 0.6)); // it grows with the binders
+  add(2.2 + shelfW / 2, 12.0, (g) => {
+    shadow(g, 2.2, 11.6, shelfW, 0.7);
+    block(g, 2.2, 11.6, shelfW, 0.7, 16, 0xb98a5a);
+  }, (e) => jobsCard(e, jobs)).zIndex = (2.2 + 11.6) * 100; // under the binders on it
+  jobs.slice(0, SHELF).forEach((c, k) => {
+    const gx = 2.4 + k * 0.5;
+    const mark = c.gate ? 0xe5484d : fresh(c) ? 0x5ce08a : 0;
+    add(gx + 0.15, 11.95, (g) => binder(g, gx, 11.7, colours[k % colours.length], c.busy ? 8 : 0, mark), () => roofActions.job(c.id));
+  });
+  const busyN = jobs.filter((c) => c.busy).length;
+  const freshN = jobs.filter(fresh).length;
+  const gateN = jobs.filter((c) => c.gate).length;
+  const parts = [`서류철 · 반복 작업 ${jobs.length}`, gateN ? `승인 대기 ${gateN}` : '', freshN ? `새 결과 ${freshN}` : '', busyN ? `실행 중 ${busyN}` : ''].filter(Boolean);
+  s.tag(jobs.length ? parts.join(' · ') : '서류철 · 비어 있음 (프린터에서 만들기)', 2.2 + shelfW / 2, 11.9, 78, gateN + freshN > 0).alpha = jobs.length ? 1 : 0.75;
 
   // ---- the front: plants, a water cooler and a tree
   add(0.5, 13.3, (g) => tree(g, 0.2, 13.0));
@@ -626,6 +648,20 @@ function printer(g: Graphics, gx: number, gy: number, paper: 'none' | 'fresh' | 
       }
     }
   }
+}
+
+/** A binder standing on the shelf, its spine to the room; a coloured tab when a result or an approval waits. */
+function binder(g: Graphics, gx: number, gy: number, colour: number, up: number, mark: number) {
+  block(g, gx, gy, 0.3, 0.5, 28, colour, 16 + up);
+  const a = iso(gx, gy + 0.5);
+  const b = iso(gx + 0.3, gy + 0.5);
+  g.poly([a.x + 1, a.y - 16 - up - 9, b.x - 1, b.y - 16 - up - 9, b.x - 1, b.y - 16 - up - 20, a.x + 1, a.y - 16 - up - 20]).fill({ color: 0xffffff, alpha: 0.85 }); // the label
+  if (mark) block(g, gx + 0.08, gy + 0.15, 0.14, 0.14, 7, mark, 44 + up);
+}
+
+/** Every binder: the repeated jobs, when they run and how they stand. */
+function jobsCard(e: FederatedPointerEvent, jobs: ChatView[]) {
+  open(e, h('h3', {}, '서류철 · 반복 작업'), jobs.length ? null : h('p', { class: 'quiet' }, '프린터를 눌러 반복 작업을 만드세요.'), h('ul', { class: 'roof-list' }, ...jobs.map((c) => h('li', {}, h('button', { class: 'link rl-name', title: c.title, onclick: () => (shut(), roofActions.job(c.id)) }, c.title), h('span', { class: `quiet${c.gate ? ' task-blocked' : ''}` }, c.gate ? '승인 대기' : c.busy ? '실행 중' : c.routine ? `${dayLabel(c.routine.days)} ${c.routine.at}` : '꺼짐')))));
 }
 
 /** The office's floor name, as on its floor button. */

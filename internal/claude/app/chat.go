@@ -91,6 +91,7 @@ type Routine struct {
 	Prompt  string `json:"prompt"`
 	Save    bool   `json:"save,omitempty"`
 	SaveDir string `json:"saveDir,omitempty"`
+	Days    []int  `json:"days,omitempty"` // weekdays it runs on, 0 = Sunday; none = every day
 }
 
 // MaxChatMCP caps the servers of one chat.
@@ -117,7 +118,22 @@ func checkRoutine(r *Routine) (*Routine, error) {
 	if dir != "" && !filepath.IsAbs(dir) {
 		return nil, errors.New("저장 폴더는 전체 경로로 골라 주세요")
 	}
-	return &Routine{At: at, Prompt: p, Save: r.Save, SaveDir: dir}, nil
+	var days []int
+	seen := map[int]bool{}
+	for _, d := range r.Days {
+		if d < 0 || d > 6 {
+			return nil, errors.New("요일이 올바르지 않습니다")
+		}
+		if !seen[d] {
+			seen[d] = true
+			days = append(days, d)
+		}
+	}
+	sort.Ints(days)
+	if len(days) == 7 {
+		days = nil // every day
+	}
+	return &Routine{At: at, Prompt: p, Save: r.Save, SaveDir: dir, Days: days}, nil
 }
 
 func strList(v any) []string {
@@ -139,6 +155,9 @@ func routineEvent(id string, r *Routine) domain.Event {
 		return domain.NewEvent(domain.EventChatRoutine, id, "user", "", map[string]any{"off": true})
 	}
 	meta := map[string]any{"at": r.At}
+	if len(r.Days) > 0 {
+		meta["days"] = r.Days
+	}
 	if r.Save {
 		meta["save"], meta["saveDir"] = true, r.SaveDir
 	}
@@ -154,7 +173,28 @@ func routineOf(it feed.Item) *Routine {
 	}
 	save, _ := it.Meta["save"].(bool)
 	dir, _ := it.Meta["saveDir"].(string)
-	return &Routine{At: at, Prompt: it.Text, Save: save, SaveDir: dir}
+	var days []int
+	if l, ok := it.Meta["days"].([]any); ok {
+		for _, d := range l {
+			if f, ok := d.(float64); ok {
+				days = append(days, int(f))
+			}
+		}
+	}
+	return &Routine{At: at, Prompt: it.Text, Save: save, SaveDir: dir, Days: days}
+}
+
+// on: whether the routine runs on t's weekday.
+func (r *Routine) on(t time.Time) bool {
+	if len(r.Days) == 0 {
+		return true
+	}
+	for _, d := range r.Days {
+		if time.Weekday(d) == t.Weekday() {
+			return true
+		}
+	}
+	return false
 }
 
 // loadChats rebuilds open chats from history (sessions survive restarts).
@@ -542,7 +582,7 @@ func (c *Controller) runRoutine(ctx context.Context, id string, now time.Time, m
 	if r == nil {
 		return errors.New("매일 보낼 내용이 없는 대화입니다")
 	}
-	run := &routineRun{day: now.Format("2006-01-02"), from: rangeStart(until, now), to: now}
+	run := &routineRun{day: now.Format("2006-01-02"), from: rangeStart(until, now, r.Days), to: now}
 	text, span := routineText(r, run.from, run.to)
 	run.span = span
 	label := fmt.Sprintf("매일 %s 자동 · %s", r.At, span)
@@ -561,7 +601,7 @@ func (c *Controller) runDue(ctx context.Context, now time.Time) []string {
 	c.mu.Lock()
 	var due []string
 	for id, ch := range c.chats {
-		if ch.routine == nil || ch.ran == day || ch.turn != nil || c.closing {
+		if ch.routine == nil || ch.ran == day || ch.turn != nil || c.closing || !ch.routine.on(now) {
 			continue
 		}
 		if at, err := time.Parse("15:04", ch.routine.At); err == nil && mins >= at.Hour()*60+at.Minute() {
@@ -608,15 +648,22 @@ func dayName(t time.Time) string {
 }
 
 // rangeStart is where a run's time range starts: where the last one ended,
-// or (the first time, or after a week away) the start of the day before;
-// on a Monday, of Friday.
-func rangeStart(until, now time.Time) time.Time {
+// or (the first time, or after a week away) the start of the day it last
+// would have run: the day before for a daily routine (on a Monday, Friday),
+// the last of its weekdays before today for one on set weekdays.
+func rangeStart(until, now time.Time, days []int) time.Time {
 	if !until.IsZero() && until.Before(now) && now.Sub(until) <= 7*24*time.Hour {
 		return until
 	}
 	back := 1
-	if now.Weekday() == time.Monday {
-		back = 3
+	if len(days) == 0 {
+		if now.Weekday() == time.Monday {
+			back = 3
+		}
+	} else {
+		r := Routine{Days: days}
+		for back = 1; back < 7 && !r.on(now.AddDate(0, 0, -back)); back++ {
+		}
 	}
 	d := now.AddDate(0, 0, -back)
 	return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, now.Location())

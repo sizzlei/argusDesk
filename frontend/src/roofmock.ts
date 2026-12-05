@@ -150,6 +150,7 @@ export function roofMock() {
     reply(id, text, 3000);
   };
   const routines = new Map<string, Routine>();
+  const jobTitle = new Map<string, string>();
   const ran = new Set<string>(); // routines that ran today
   const runRoutine = async (id: string, manual = false) => {
     const r = routines.get(id);
@@ -168,11 +169,11 @@ export function roofMock() {
         busy2.has(id) &&
         finish(
           id,
-          `## ${span} 슬랙 요약 (예시)\n\n### #db-운영\n- 새벽 배치 지연 원인은 **인덱스 누락**으로 확인, 오늘 오전 반영 예정 (홍길동) [원문](https://example.com/archives/C1/p1)\n- 다음 주 화요일 점검 창 확정\n  - 공지는 \`#공지\` 채널에\n\n### 나에게 온 것\n| 어디 | 내용 | 답 |\n|---|---|---|\n| DM · 김철수 | 권한 신청 건 확인 부탁 | 필요 |\n| #dba-요청 | 테이블 용량 문의 2건 | 필요 |\n\n---\n\n**오늘 먼저 볼 것**\n1. 김철수 DM 답하기\n2. 배치 지연 인덱스 반영 확인\n3. 점검 공지 초안\n\n> 프로토타입이라 실제 Slack은 읽지 않습니다.`,
+          !/슬랙/.test(jobTitle.get(id) ?? '') ? `## ${jobTitle.get(id)} (예시)\n\n${span}\n\n| 티켓 | 대상 DB | 상태 |\n|---|---|---|\n| REQ-201 | order_db | 승인 완료 |\n| REQ-204 | coupon_db | **승인 대기** |\n\n> 프로토타입이라 실제 Jira는 읽지 않습니다.` : `## ${span} 슬랙 요약 (예시)\n\n### #db-운영\n- 새벽 배치 지연 원인은 **인덱스 누락**으로 확인, 오늘 오전 반영 예정 (홍길동) [원문](https://example.com/archives/C1/p1)\n- 다음 주 화요일 점검 창 확정\n  - 공지는 \`#공지\` 채널에\n\n### 나에게 온 것\n| 어디 | 내용 | 답 |\n|---|---|---|\n| DM · 김철수 | 권한 신청 건 확인 부탁 | 필요 |\n| #dba-요청 | 테이블 용량 문의 2건 | 필요 |\n\n---\n\n**오늘 먼저 볼 것**\n1. 김철수 DM 답하기\n2. 배치 지연 인덱스 반영 확인\n3. 점검 공지 초안\n\n> 프로토타입이라 실제 Slack은 읽지 않습니다.`,
         ),
       3600,
     );
-    if (r.save) setTimeout(() => push(id, 'chat.saved', 'system', { meta: { path: `~/Documents/ArgusDesk/슬랙 요약/${day(new Date())} 0900 슬랙 요약.md` } }), 3800);
+    if (r.save) setTimeout(() => push(id, 'chat.saved', 'system', { meta: { path: `~/Documents/ArgusDesk/${jobTitle.get(id)}/${day(new Date())} 0900 ${jobTitle.get(id)}.md` } }), 3800);
   };
   let settings: RoofSettings = { claudeBin: 'claude', defaultModel: 'sonnet', projectBudget: 800_000, dailyLimit: 5_000_000, gateWaitMinutes: 10, budgetAction: 'stop', maxProjects: 4, maxAgents: 16, notifyGate: true, notifyAsk: true, animation: 'rich', neon: 'off' };
   const servers: MCPServer[] = [
@@ -292,10 +293,11 @@ export function roofMock() {
       push(id, 'chat.started', 'user', { text: sp.title || '새 대화', meta: { dir: sp.dir || `~/.argusdesk/roof/chats/${id}`, scratch: !sp.dir, model: sp.model || settings.defaultModel, ...(sp.onlySkills ? { onlySkills: true, skills: sp.skills } : {}), ...(g ? { guideId: g, guide: guideName(g) } : {}), ...(sp.mcp.length ? { mcp: sp.mcp } : {}), ...(sp.kind ? { kind: sp.kind } : {}), ...(sp.readOnly ? { readOnly: true } : {}) } });
       if (sp.routine) {
         routines.set(id, sp.routine);
-        push(id, 'chat.routine', 'user', { meta: { at: sp.routine.at, ...(sp.routine.save ? { save: true, saveDir: sp.routine.saveDir ?? '' } : {}) }, text: sp.routine.prompt });
+        jobTitle.set(id, sp.title || '반복 작업');
+        push(id, 'chat.routine', 'user', { meta: { at: sp.routine.at, ...(sp.routine.days?.length ? { days: sp.routine.days } : {}), ...(sp.routine.save ? { save: true, saveDir: sp.routine.saveDir ?? '' } : {}) }, text: sp.routine.prompt });
         const [hh, mm] = sp.routine.at.split(':').map(Number);
         const now = new Date();
-        if (now.getHours() * 60 + now.getMinutes() >= hh * 60 + mm) setTimeout(() => !ran.has(id) && void runRoutine(id).catch(() => {}), 1500); // today's, at the first look
+        if (now.getHours() * 60 + now.getMinutes() >= hh * 60 + mm && (!sp.routine.days?.length || sp.routine.days.includes(now.getDay()))) setTimeout(() => !ran.has(id) && void runRoutine(id).catch(() => {}), 1500); // today's, at the first look
       }
       return id;
     },

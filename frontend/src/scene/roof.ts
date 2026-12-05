@@ -8,7 +8,7 @@ import { Graphics, type FederatedPointerEvent } from 'pixi.js';
 import type { Scene } from '../scene';
 import { type BeeState, type HiveView, type RunView, clock, kTok, nowLine } from '../roofmodel';
 import { type ChatView, folderName } from '../roofchat';
-import { isSlackChat } from '../roofslack';
+import { isJob } from '../roofjobs';
 import { grid, ROW_GAP, PAD, STOREY, iso } from './grid';
 import { shade } from './palette';
 import { block, shadow, floorPoly, tree, hedge, bench } from './props';
@@ -45,7 +45,8 @@ export const roofActions = {
   send: (_run: string, _to: string, _text: string): Promise<void> => Promise.resolve(),
   newChat: () => {},
   chat: (_id: string) => {},
-  slack: () => {},
+  newJob: () => {}, // the printer: make a repeated job
+  job: (_id: string) => {}, // a binder: open a repeated job
   teams: () => {},
   settings: () => {},
   mcp: () => {},
@@ -304,7 +305,6 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
   s.tag('화물 리프트 · AI 사무실로', 23, 2.8, 78, false);
   s.tag(`태양광 · 오늘 ${kTok(data.today)} 토큰`, 8.6, 1.4, 40, false);
 
-  const news = data.chats.find(isSlackChat); // printed in the office: its robot never rests up here
 
   // the rest area: benches on the deck, where the robots of quiet chats sit in the sun
   const benches = [
@@ -316,7 +316,7 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
   for (const b of benches) add(b.gx + 1.3, b.gy + 0.25, (g) => bench(g, b.gx, b.gy, 'x', 2.6));
   add(4.7, 11.6, (g) => lounger(g, 3.4, 11.2));
   add(8.4, 11.6, (g) => lounger(g, 7.1, 11.2));
-  const quiet = data.chats.filter((c) => c !== news && resting(c, data.now)).slice(-8);
+  const quiet = data.chats.filter((c) => !isJob(c) && resting(c, data.now)).slice(-8);
   quiet.forEach((c, k) => {
     const b = benches[Math.floor(k / 2) % benches.length];
     const gx = b.gx + 0.7 + (k % 2) * 1.2;
