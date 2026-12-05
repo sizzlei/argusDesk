@@ -9,6 +9,7 @@ import { confirmAction, errText, h } from './ui';
 import { skillPicker } from './roofskills';
 import { guidePicker, keepGuide, openGuides } from './roofguides';
 import { markSlackSeen, SLACK_KIND } from './roofslack';
+import { markdown } from './md';
 
 /** Chat ids start with this (app.ChatPrefix); projects never do. */
 export const CHAT = 'chat_';
@@ -29,6 +30,7 @@ export interface ChatView {
   skills: string[];
   mcp: string[]; // antenna servers it may use
   kind: string; // 'slack' = the morning Slack summary at the parasol table
+  readOnly: boolean; // only reads: anything else is refused without asking
   routine?: Routine; // sent by itself once a day
   ranDay: string; // the day the routine last ran (YYYY-MM-DD)
   model: string;
@@ -55,7 +57,7 @@ export function chatsOf(items: Iterable<Item>, pending: PendingReq[]): ChatView[
   for (const it of items) {
     if (!isChat(it.runId)) continue;
     if (it.type === 'chat.started') {
-      chats.set(it.runId, { id: it.runId, title: it.text || NEW, dir: str(it.meta?.dir), scratch: !!it.meta?.scratch, onlySkills: !!it.meta?.onlySkills, guide: str(it.meta?.guide), skills: list(it.meta?.skills), mcp: list(it.meta?.mcp), kind: str(it.meta?.kind), ranDay: '', model: str(it.meta?.model), startedAt: it.at, lastAt: it.at, lines: [], busy: false, state: 'idle', tokens: 0, use: new Map() });
+      chats.set(it.runId, { id: it.runId, title: it.text || NEW, dir: str(it.meta?.dir), scratch: !!it.meta?.scratch, onlySkills: !!it.meta?.onlySkills, guide: str(it.meta?.guide), skills: list(it.meta?.skills), mcp: list(it.meta?.mcp), kind: str(it.meta?.kind), readOnly: !!it.meta?.readOnly, ranDay: '', model: str(it.meta?.model), startedAt: it.at, lastAt: it.at, lines: [], busy: false, state: 'idle', tokens: 0, use: new Map() });
       continue;
     }
     const c = chats.get(it.runId);
@@ -100,7 +102,13 @@ export function chatsOf(items: Iterable<Item>, pending: PendingReq[]): ChatView[
         const tool = shortTool(str(it.meta?.tool));
         c.tool = tool;
         if (c.busy) c.state = 'tool';
-        if (last?.who === 'tool') last.text = `${last.text} · ${tool}`;
+        if (last?.who === 'tool') {
+          const parts = last.text.split(' · ');
+          const end = parts[parts.length - 1].match(/^(.*?)(?: ×(\d+))?$/)!;
+          if (end[1] === tool) parts[parts.length - 1] = `${tool} ×${Number(end[2] ?? 1) + 1}`; // the same tool again
+          else parts.push(tool);
+          last.text = parts.join(' · ');
+        }
         else c.lines.push({ who: 'tool', text: tool, at: it.at });
         break;
       }
@@ -344,7 +352,7 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
     if (!c) return close(); // closed elsewhere
     cur = c;
     head.textContent = c.title;
-    meta.textContent = `${c.scratch ? '폴더 없음' : c.dir} · ${c.model || '기본 모델'} · ${c.onlySkills ? (c.skills.length ? `스킬 ${c.skills.join(', ')}` : '스킬 없음') : '내 스킬 모두'}${c.guide ? ` · 지침 ${c.guide}` : ''}${c.mcp.length ? ` · MCP ${c.mcp.join(', ')}` : ''} · ${clock(c.startedAt)} 시작 · ${Math.round(c.tokens / 1000)}k 토큰`;
+    meta.textContent = `${c.scratch ? '폴더 없음' : c.dir} · ${c.model || '기본 모델'} · ${c.onlySkills ? (c.skills.length ? `스킬 ${c.skills.join(', ')}` : '스킬 없음') : '내 스킬 모두'}${c.guide ? ` · 지침 ${c.guide}` : ''}${c.mcp.length ? ` · MCP ${c.mcp.join(', ')}` : ''}${c.readOnly ? ' · 읽기 전용(승인 없이 읽기만)' : ''} · ${clock(c.startedAt)} 시작 · ${Math.round(c.tokens / 1000)}k 토큰`;
     // only new lines are added, so a selection or the scroll is not lost
     const near = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
     if (c.lines.length < shown || (shown <= 0 && c.lines.length)) {
@@ -353,7 +361,7 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
     }
     for (let i = Math.max(0, shown - 1); i < c.lines.length; i++) {
       const l = c.lines[i];
-      const el = h('div', { class: `rc-line ${l.who}` }, l.who === 'me' || l.who === 'bot' || l.who === 'auto' ? h('span', { class: 'rc-at' }, clock(l.at)) : null, h('div', { class: 'rc-text' }, l.text));
+      const el = h('div', { class: `rc-line ${l.who}` }, l.who === 'me' || l.who === 'bot' || l.who === 'auto' ? h('span', { class: 'rc-at' }, clock(l.at)) : null, l.who === 'bot' ? h('div', { class: 'rc-text' }, markdown(l.text, (u) => backend.openUrl(u))) : h('div', { class: 'rc-text' }, l.text));
       if (i < shown) log.lastElementChild?.replaceWith(el); // the last line may have grown (tools)
       else log.append(el);
     }

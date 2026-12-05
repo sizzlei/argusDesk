@@ -53,6 +53,10 @@ type Policy struct {
 	// inside the server part, which Claude Code prefixes).
 	OnlyServers bool
 	Servers     map[string]bool
+	// ReadOnly: reads run, built-in tools in Allow (web search) run, and
+	// everything else is refused without asking: a chat that only reads,
+	// like the morning Slack summary.
+	ReadOnly bool
 }
 
 // DefaultPolicy auto-approves reads.
@@ -61,8 +65,8 @@ func DefaultPolicy() Policy { return Policy{AutoRead: true} }
 // builtin maps Claude Code's own tools.
 var builtin = map[string]Risk{
 	"Read": RiskRead, "Glob": RiskRead, "Grep": RiskRead, "LS": RiskRead,
-	"TodoWrite": RiskRead,
-	"Write":     RiskLow, "Edit": RiskLow, "MultiEdit": RiskLow, "NotebookEdit": RiskLow,
+	"TodoWrite": RiskRead, "ToolSearch": RiskRead, "ListMcpResourcesTool": RiskRead, "ReadMcpResourceTool": RiskRead,
+	"Write": RiskLow, "Edit": RiskLow, "MultiEdit": RiskLow, "NotebookEdit": RiskLow,
 	"WebFetch": RiskLow, "WebSearch": RiskLow,
 	"Bash": RiskHigh,
 }
@@ -103,6 +107,9 @@ func Decide(t Tool, p Policy) (Decision, Risk) {
 	}
 	if r == RiskRead && p.AutoRead {
 		return Allow, r
+	}
+	if p.ReadOnly && !(p.Allow[t.Name] && r != RiskHigh && !strings.HasPrefix(t.Name, "mcp__")) {
+		return Deny, r // nothing that could change something, and nobody is asked
 	}
 	if p.Allow[t.Name] && r != RiskHigh {
 		return Allow, r // high risk always needs a person (CLAUDE.md rule 4)

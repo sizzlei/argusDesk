@@ -182,3 +182,24 @@ func TestSlackToolNames(t *testing.T) {
 		}
 	}
 }
+
+func TestReadOnlyNeverAsks(t *testing.T) {
+	p := DefaultPolicy()
+	p.ReadOnly = true
+	p.Allow = map[string]bool{"WebSearch": true, "mcp__slack__slack_send_message": true}
+	p.GuessReads = map[string]bool{"~slack": true}
+	for name, want := range map[string]Decision{
+		"mcp__claude_ai_Slack__slack_read_channel": Allow,
+		"mcp__claude_ai_Slack__slack_send_message": Deny,
+		"mcp__claude_ai_Slack__slack_add_reaction": Deny,
+		"mcp__slack__slack_send_message":           Deny, // allowed MCP tools do not open read-only
+		"WebSearch":                                Allow,
+		"ToolSearch":                               Allow,
+		"Write":                                    Deny,
+		"Bash":                                     Deny,
+	} {
+		if d, _ := Decide(Tool{Name: name}, p); d != want {
+			t.Errorf("%s = %s, want %s", name, d, want)
+		}
+	}
+}

@@ -168,7 +168,7 @@ export function roofMock() {
         busy2.has(id) &&
         finish(
           id,
-          `${span} 슬랙 요약 (예시)\n\n#db-운영\n- 새벽 배치 지연 원인은 인덱스 누락으로 확인, 오늘 오전 반영 예정 (홍길동)\n- 다음 주 화요일 점검 창 확정\n\n나에게 온 것\n- DM · 김철수: 권한 신청 건 확인 부탁 (답 필요)\n- #dba-요청 멘션: 테이블 용량 문의 2건\n\n오늘 먼저 볼 것\n1. 김철수 DM 답하기\n2. 배치 지연 인덱스 반영 확인\n3. 점검 공지 초안\n\n프로토타입이라 실제 Slack은 읽지 않습니다.`,
+          `## ${span} 슬랙 요약 (예시)\n\n### #db-운영\n- 새벽 배치 지연 원인은 **인덱스 누락**으로 확인, 오늘 오전 반영 예정 (홍길동) [원문](https://example.com/archives/C1/p1)\n- 다음 주 화요일 점검 창 확정\n  - 공지는 \`#공지\` 채널에\n\n### 나에게 온 것\n| 어디 | 내용 | 답 |\n|---|---|---|\n| DM · 김철수 | 권한 신청 건 확인 부탁 | 필요 |\n| #dba-요청 | 테이블 용량 문의 2건 | 필요 |\n\n---\n\n**오늘 먼저 볼 것**\n1. 김철수 DM 답하기\n2. 배치 지연 인덱스 반영 확인\n3. 점검 공지 초안\n\n> 프로토타입이라 실제 Slack은 읽지 않습니다.`,
         ),
       3600,
     );
@@ -288,7 +288,7 @@ export function roofMock() {
       if (lost) throw new Error(`MCP 서버 "${lost}"가 안테나에 없습니다. 먼저 등록하세요`);
       if (sp.routine && !/^([01]\d|2[0-3]):[0-5]\d$/.test(sp.routine.at)) throw new Error('시각은 09:00처럼 적어 주세요');
       const g = sp.guide;
-      push(id, 'chat.started', 'user', { text: sp.title || '새 대화', meta: { dir: sp.dir || `~/.argusdesk/roof/chats/${id}`, scratch: !sp.dir, model: sp.model || settings.defaultModel, ...(sp.onlySkills ? { onlySkills: true, skills: sp.skills } : {}), ...(g ? { guideId: g, guide: guideName(g) } : {}), ...(sp.mcp.length ? { mcp: sp.mcp } : {}), ...(sp.kind ? { kind: sp.kind } : {}) } });
+      push(id, 'chat.started', 'user', { text: sp.title || '새 대화', meta: { dir: sp.dir || `~/.argusdesk/roof/chats/${id}`, scratch: !sp.dir, model: sp.model || settings.defaultModel, ...(sp.onlySkills ? { onlySkills: true, skills: sp.skills } : {}), ...(g ? { guideId: g, guide: guideName(g) } : {}), ...(sp.mcp.length ? { mcp: sp.mcp } : {}), ...(sp.kind ? { kind: sp.kind } : {}), ...(sp.readOnly ? { readOnly: true } : {}) } });
       if (sp.routine) {
         routines.set(id, sp.routine);
         push(id, 'chat.routine', 'user', { meta: { at: sp.routine.at }, text: sp.routine.prompt });

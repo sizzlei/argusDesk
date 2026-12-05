@@ -10,7 +10,7 @@ import type { Scene } from '../scene';
 import type { Look } from '../avatars';
 import { type BeeState, type HiveView, type RunView, clock, kTok, nowLine } from '../roofmodel';
 import { type ChatView, folderName, openChatId, today } from '../roofchat';
-import { SLACK_KIND, slackSeen } from '../roofslack';
+import { isSlackChat, slackSeen } from '../roofslack';
 import { grid, ROW_GAP, PAD, STOREY, iso } from './grid';
 import { INK, TAGS, shade, tint } from './palette';
 import { label, block, shadow, floorPoly, tree, hedge, person } from './props';
@@ -317,7 +317,8 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
 
   // the left: one planter for each 1:1 chat, a gardener at work while it answers
   s.tag('1:1 대화', 3.0, 13.5, 2, true);
-  const potted = data.chats.filter((c) => c.kind !== SLACK_KIND); // the Slack summary sits at the parasol table
+  const news = data.chats.find(isSlackChat); // the morning Slack summary
+  const potted = data.chats.filter((c) => c !== news); // the Slack summary sits at the parasol table
   const beds = potted.slice(-BEDS); // the newest ones; the rest wait on the shelf
   const shelved = potted.slice(0, Math.max(0, potted.length - BEDS));
   const bedAt = (i: number) => ({ gx: 0.6 + (i % 2) * 4.7, gy: 4.0 + Math.floor(i / 2) * 3.1 });
@@ -497,7 +498,6 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
 
   // the front: a table under a parasol, hedges and trees along the rail
   // the parasol table: the morning Slack summary, or where to set it up
-  const news = data.chats.find((c) => c.kind === SLACK_KIND);
   const fresh = !!news && news.ranDay === today(new Date(data.now)) && !news.busy && slackSeen() !== news.ranDay && openChatId() !== news.id;
   add(5.8, 2.6, (g) => parasol(g, 5.2, 2.0, !news || !news.lines.some((l) => l.who === 'bot') ? 'none' : fresh ? 'fresh' : 'read'), () => roofActions.slack());
   s.tag(!news ? '파라솔 · 아침 슬랙 요약 만들기' : news.gate ? '슬랙 요약 · 승인 대기' : news.busy ? '슬랙 요약 · 읽는 중' : fresh ? '슬랙 요약 · 오늘 도착' : news.routine ? `슬랙 요약 · 매일 ${news.routine.at}` : '슬랙 요약', 5.8, 2.6, 80, fresh || !!news?.gate || (!news && data.ready));

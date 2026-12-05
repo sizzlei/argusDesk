@@ -56,6 +56,7 @@ type chatState struct {
 	mcp                     []string  // MCP servers (antenna ids) it may use
 	kind                    string    // what the roof draws it as ("" = a planter)
 	routine                 *Routine  // a message sent by itself once a day, nil = none
+	readOnly                bool      // only reads: everything else is refused, nobody is asked
 	ran                     string    // the day the routine last ran (2006-01-02)
 	turn                    *runState // the turn running now, nil between turns
 }
@@ -68,10 +69,14 @@ type ChatSpec struct {
 	OnlySkills bool     `json:"onlySkills"`
 	Skills     []string `json:"skills"`
 	Guide      string   `json:"guide"`
-	MCP        []string `json:"mcp"`               // antenna servers it may use; reads run without asking
-	Kind       string   `json:"kind,omitempty"`    // e.g. "slack": the roof draws it as the parasol table
-	Routine    *Routine `json:"routine,omitempty"` // nil = it only answers me
+	MCP        []string `json:"mcp"`                // antenna servers it may use; reads run without asking
+	Kind       string   `json:"kind,omitempty"`     // e.g. "slack": the roof draws it as the parasol table
+	Routine    *Routine `json:"routine,omitempty"`  // nil = it only answers me
+	ReadOnly   bool     `json:"readOnly,omitempty"` // only reads: writing, the shell and changing MCP tools are refused without asking
 }
+
+const readOnlyPrompt = `
+- 이 대화는 읽기 전용이다. 파일 쓰기, 셸 명령, 메시지 보내기·반응·만들기·고치기 같은 도구는 쓸 수 없고 시도해도 거부된다. 필요하면 사용자에게 직접 하라고 안내한다.`
 
 // Routine is a message a chat sends itself once a day: at the first chance
 // after At (local time), while the app runs. {어제} in the prompt becomes the
@@ -151,7 +156,8 @@ func (c *Controller) loadChats(ctx context.Context) error {
 			only, _ := it.Meta["onlySkills"].(bool)
 			guide, _ := it.Meta["guideId"].(string)
 			kind, _ := it.Meta["kind"].(string)
-			chats[it.RunID] = &chatState{id: it.RunID, dir: dir, model: model, scratch: scratch, onlySkills: only, skills: strList(it.Meta["skills"]), guide: guide, mcp: strList(it.Meta["mcp"]), kind: kind}
+			ro, _ := it.Meta["readOnly"].(bool)
+			chats[it.RunID] = &chatState{id: it.RunID, dir: dir, model: model, scratch: scratch, onlySkills: only, skills: strList(it.Meta["skills"]), guide: guide, mcp: strList(it.Meta["mcp"]), kind: kind, readOnly: ro}
 		case string(domain.EventChatRoutine):
 			if ch := chats[it.RunID]; ch != nil {
 				ch.routine = routineOf(it)
@@ -256,6 +262,9 @@ func (c *Controller) ChatOpen(ctx context.Context, sp ChatSpec) (string, error) 
 	if sp.Kind != "" {
 		meta["kind"] = sp.Kind
 	}
+	if sp.ReadOnly {
+		meta["readOnly"] = true
+	}
 	e := domain.NewEvent(domain.EventChatStarted, id, "user", "", meta)
 	e.Payload = []byte(title)
 	if _, err := c.bus.Publish(ctx, e); err != nil {
@@ -267,7 +276,7 @@ func (c *Controller) ChatOpen(ctx context.Context, sp ChatSpec) (string, error) 
 		}
 	}
 	c.mu.Lock()
-	c.chats[id] = &chatState{id: id, dir: dir, model: model, scratch: scratch, onlySkills: onlySkills, skills: names, guide: guide.ID, mcp: servers, kind: sp.Kind, routine: routine}
+	c.chats[id] = &chatState{id: id, dir: dir, model: model, scratch: scratch, onlySkills: onlySkills, skills: names, guide: guide.ID, mcp: servers, kind: sp.Kind, routine: routine, readOnly: sp.ReadOnly}
 	c.mu.Unlock()
 	return id, nil
 }
@@ -313,9 +322,21 @@ func (c *Controller) chatSend(ctx context.Context, id, text, shown, day string) 
 		}
 	}
 	guide, _ := c.guideFor(ctx, ch.guide) // a guideline removed since: the chat goes on without it
-	disallowed, policy := roles.Role{Tools: chatTools}.Permissions()
+	tools, rolePrompt := chatTools, chatPrompt
+	if ch.readOnly {
+		tools = map[string]roles.Mode{}
+		for k, v := range chatTools {
+			if v == roles.ModeGate {
+				v = roles.ModeDeny // writing and the shell: not offered at all
+			}
+			tools[k] = v
+		}
+		rolePrompt += readOnlyPrompt
+	}
+	disallowed, policy := roles.Role{Tools: tools}.Permissions()
+	policy.ReadOnly = ch.readOnly
 	member := team.Member{
-		Role: ChatRole, Name: "정원사", Abbr: "정원", Prompt: text, RolePrompt: chatPrompt + guide.prompt(),
+		Role: ChatRole, Name: "정원사", Abbr: "정원", Prompt: text, RolePrompt: rolePrompt + guide.prompt(),
 		DisallowedTools: disallowed, Policy: &policy, Resume: ch.session,
 		OnlySkills: ch.onlySkills, PluginDir: plugin,
 	}

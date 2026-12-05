@@ -86,7 +86,7 @@ export type Guide = { id: string; name: string; body: string; updatedAt?: string
 /** What a project starts from (internal/claude/app.ProjectSpec). */
 export type ProjectSpec = { template: string; title: string; goal: string; model: string; dir: string; ticket: string; guide: string };
 /** What a chat is opened with (internal/claude/app.ChatSpec). */
-export type ChatSpec = { title: string; dir: string; model: string; onlySkills: boolean; skills: string[]; guide: string; mcp: string[]; kind?: string; routine?: { at: string; prompt: string } };
+export type ChatSpec = { title: string; dir: string; model: string; onlySkills: boolean; skills: string[]; guide: string; mcp: string[]; kind?: string; readOnly?: boolean; routine?: { at: string; prompt: string } };
 
 /** One of my Claude Code skills (internal/claude/skills). */
 export type SkillInfo = { name: string; title: string; description: string; files: number; modified: string; problem?: string };
@@ -164,7 +164,8 @@ export type RunView = {
 
 const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
-export const shortTool = (t: string) => t.replace(/^mcp__argus-comm__/, "").replace(/^mcp__/, "");
+/** A tool's name without its MCP server ("mcp__claude_ai_Slack__slack_read_thread" → "slack_read_thread"). */
+export const shortTool = (t: string) => (t.startsWith("mcp__") && t.indexOf("__", 5) > 0 ? t.slice(t.indexOf("__", 5) + 2) : t);
 
 const ROLE: Record<string, { name: string; abbr: string; color: string }> = {
   lead: { name: "Lead", abbr: "LEAD", color: "#8b7cff" },

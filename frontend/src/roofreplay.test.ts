@@ -11,7 +11,7 @@ describe('logLine', () => {
     expect(logLine(at('message.sent', { meta: { from: 'lead', to: 'board' }, text: '결과' }), name)).toBe('리드 → 보드: 결과');
     expect(logLine(at('task.planned', { meta: { code: 'T1', owner: 'w' }, text: '{"title":"쓰기"}' }), name)).toBe('T1 계획 · 작성자: 쓰기');
     expect(logLine(at('task.status', { role: 'w', meta: { code: 'T1', to: 'blocked' }, text: '막힘 이유' }), name)).toBe('T1 막힘 · 작성자: 막힘 이유');
-    expect(logLine(at('gate.decided', { meta: { decision: 'denied', by: 'policy', tool: 'mcp__x__y' } }), name)).toBe('반려 (자동) · x__y');
+    expect(logLine(at('gate.decided', { meta: { decision: 'denied', by: 'policy', tool: 'mcp__x__y' } }), name)).toBe('반려 (자동) · y');
     expect(logLine(at('run.ended', { meta: { reason: 'done' } }), name)).toBe('끝 · 완료');
     expect(logLine(at('agent.tokens'), name)).toBeNull();
   });

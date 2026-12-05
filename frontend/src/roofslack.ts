@@ -20,6 +20,9 @@ export const SLACK_PROMPT = `{어제} 하루 동안 Slack에서 있었던 일을
 채널별로 묶고, 각 항목에 원문 링크를 달아 줘. 메시지는 읽기만 하고 보내거나 반응을 달지 마.
 마지막에 "오늘 먼저 볼 것" 3가지를 꼽아 줘.`;
 
+/** The morning summary chat: made here, or any daily chat with the Slack server. */
+export const isSlackChat = (c: { kind: string; mcp: string[]; routine?: unknown }) => c.kind === SLACK_KIND || (!!c.routine && c.mcp.some((m) => /slack/i.test(m)));
+
 const SEEN = 'argusdesk.slackSeen';
 /** The day of the last summary I opened (so the table shows a fresh paper until then). */
 export const slackSeen = () => {
@@ -108,7 +111,7 @@ export function openSlackSetup(backend: Backend, made: (id: string) => void) {
     go.disabled = now.disabled = true;
     error.hidden = true;
     try {
-      const id = await backend.roofChatOpen({ title: '어제 슬랙 요약', dir: '', model: '', onlySkills: false, skills: [], guide: '', mcp: [srv.id], kind: SLACK_KIND, routine: { at: at.value, prompt: prompt.value.trim() } });
+      const id = await backend.roofChatOpen({ title: '어제 슬랙 요약', dir: '', model: '', onlySkills: false, skills: [], guide: '', mcp: [srv.id], kind: SLACK_KIND, readOnly: true, routine: { at: at.value, prompt: prompt.value.trim() } });
       if (right) await backend.roofChatRunRoutine(id); // today's now; the schedule starts tomorrow
       close();
       const [hh, mm] = at.value.split(':').map(Number);
@@ -125,7 +128,7 @@ export function openSlackSetup(backend: Backend, made: (id: string) => void) {
 
   dlg.append(
     h('h3', {}, '아침 슬랙 요약'),
-    h('p', { class: 'quiet' }, '매일 아침 Claude가 전날 Slack을 읽고 파라솔 테이블에 요약을 놓아 둡니다. 읽기 도구(검색·채널·스레드 읽기)는 묻지 않고, 메시지 보내기처럼 바꾸는 도구는 승인을 받습니다.'),
+    h('p', { class: 'quiet' }, '매일 아침 Claude가 전날 Slack을 읽고 파라솔 테이블에 요약을 놓아 둡니다. 읽기 전용이라 승인을 묻지 않습니다: 검색·채널·스레드 읽기만 하고, 메시지 보내기·반응처럼 바꾸는 도구는 묻지 않고 막습니다.'),
     steps,
     error,
     h('div', { class: 'buttons' }, h('button', { onclick: close }, '취소'), now, go),
@@ -135,17 +138,21 @@ export function openSlackSetup(backend: Backend, made: (id: string) => void) {
   dlg.showModal();
   draw();
 
-  // is Slack on the antenna already, and signed in?
+  // is Slack on the antenna already? A connection made once is kept: the
+  // last check stands, and only a missing or failed one is checked again.
   void (async () => {
     try {
       srv = (await backend.roofMCPServers()).find(isSlack);
       if (srv) {
-        draw();
-        try {
-          srv = await backend.roofTestMCPServer(srv.id);
-          signed = !srv.lastError;
-        } catch {
-          signed = false; // not signed in (or the CLI could not tell)
+        signed = !!srv.testedAt && !srv.lastError;
+        if (!signed) {
+          draw();
+          try {
+            srv = await backend.roofTestMCPServer(srv.id);
+            signed = !srv.lastError;
+          } catch {
+            signed = false; // not signed in (or the CLI could not tell)
+          }
         }
       }
     } catch (e) {
