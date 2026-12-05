@@ -15,7 +15,11 @@ export interface Rect {
 
 export interface TourHost {
   /** Where a thing of the room is on the screen (null = not there). */
-  rect(what: 'box' | 'bench'): Rect | null;
+  rect(what: 'box' | 'bench' | `office:${string}`): Rect | null;
+  /** Whether the AI office is turned on here. */
+  aiOn(): boolean;
+  /** Shows the AI office; false when it is off. */
+  toOffice(): boolean;
   /** Shows the floor where tickets are written; false when there is none. */
   toWritingFloor(): boolean;
   /** Back to the floor the tour started on. */
@@ -29,7 +33,7 @@ interface Step {
   title: string;
   text: string;
   /** What is pointed at: a selector, a thing of the room, or nothing (the card stands in the middle). */
-  at?: string | { room: 'box' | 'bench' };
+  at?: string | { room: 'box' | 'bench' | `office:${string}` };
   /** Run when the step is reached; false skips the step. */
   enter?(host: TourHost): boolean | void;
   /** The step is done by itself when this turns true. */
@@ -41,7 +45,7 @@ interface Step {
 
 const STORE = 'argusdesk.tour';
 /** Raise when steps are added (and mark them with `since`), so they are shown to those who saw the tour before. */
-const VERSION = 5;
+const VERSION = 6;
 const key = (a: Parameters<typeof keyLabel>[0]) => keyLabel(a) || '단축키 없음';
 
 const steps = (): Step[] => [
@@ -137,6 +141,63 @@ const steps = (): Step[] => [
     title: '창을 닫아도',
     text: '창을 닫아도 센터는 메뉴 막대(Windows는 작업 표시줄 알림 영역)의 상자 아이콘으로 계속 돌며 알림을 보냅니다. 아이콘 옆 숫자는 내 승인 대기와 요청자 답변의 수이고, 오늘 내 운영 배포가 있으면 "배포 N"이 함께 붙습니다. 메뉴에서 오늘 배포 티켓을 바로 열 수도 있어요. 끄려면 아이콘 메뉴의 "종료"를 고릅니다.',
     since: 2,
+  },
+  // the AI office: shown to whoever has it on; to the others, where to turn it on
+  {
+    title: 'AI 사무실 (선택)',
+    text: '이 PC에 Claude Code가 있으면 톱니바퀴 › AI 사무실에서 켤 수 있습니다. 맨 위층 위에 내 Claude가 일하는 층이 생기고, 나만 봅니다.',
+    at: '#hud .gear',
+    enter: (host) => !host.aiOn(),
+    since: 6,
+  },
+  {
+    title: 'AI 사무실',
+    text: '맨 위층 위에 있는 내 Claude의 층입니다. 숫자는 지금 돌고 있는 일, 빨간 점은 내 승인을 기다리는 일이 있다는 뜻이에요. 위에는 쉬는 곳인 옥상이 있습니다.',
+    at: '#floors button.office',
+    enter: (host) => host.toOffice(),
+    since: 6,
+  },
+  {
+    title: '1:1 대화 책상',
+    text: '빈 책상의 "＋ 새 대화"로 Claude와 대화를 엽니다. 답을 쓰는 동안 로봇이 타이핑하고, 파일 쓰기나 셸 명령은 승인을 받아요. 폴더를 고르면 그 안에서만 일합니다.',
+    at: { room: 'office:desk' },
+    enter: (host) => host.toOffice(),
+    since: 6,
+  },
+  {
+    title: '회의실',
+    text: '멀티 에이전트 프로젝트 하나가 회의실 하나입니다. 화이트보드의 포스트잇이 Task, 커피 머신이 남은 예산이에요. 회의실을 누르면 진행과 승인을 보는 큰 창이 열립니다.',
+    at: { room: 'office:room' },
+    enter: (host) => host.toOffice(),
+    since: 6,
+  },
+  {
+    title: '알림판',
+    text: '대화와 프로젝트가 내 승인이나 답을 기다리면 여기에 카드가 붙고 경광등이 깜박입니다. 누르면 기다리는 것 목록에서 바로 그 창으로 갑니다.',
+    at: { room: 'office:board' },
+    enter: (host) => host.toOffice(),
+    since: 6,
+  },
+  {
+    title: '프린터와 서류철',
+    text: '프린터로 반복 작업(슬랙 요약, 오늘 배포 점검, 주간 보고 등)을 만들면 앞쪽 서류철에 한 권씩 꽂힙니다. 정한 시각마다 실행하고 결과를 md 파일로 남겨요.',
+    at: { room: 'office:printer' },
+    enter: (host) => host.toOffice(),
+    since: 6,
+  },
+  {
+    title: '사무실 시설',
+    text: '통신 랙은 MCP 서버, 설비실은 설정, 조직도는 팀, 자료실은 스킬, 규정 바인더는 지침, 문서 보관함은 끝난 프로젝트입니다. 누르면 관리 창이 열려요.',
+    at: { room: 'office:rack' },
+    enter: (host) => host.toOffice(),
+    since: 6,
+  },
+  {
+    title: '우편실',
+    text: '티켓 창 위쪽의 "AI 사무실에 맡기기"로 티켓을 Claude 팀에 맡깁니다. 끝나면 여기에 결과 메모 초안이 오고, 확인한 뒤에 내부 메모로 올립니다.',
+    at: { room: 'office:mail' },
+    enter: (host) => host.toOffice(),
+    since: 6,
   },
   { title: '준비 끝', text: '이제 센터를 맡깁니다. 이 안내는 내 상태에서 다시 볼 수 있습니다.', next: '시작하기' },
 ];

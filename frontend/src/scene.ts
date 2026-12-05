@@ -793,9 +793,13 @@ export class Scene {
    * Where something of the room is in the window, for the tour to point at:
    * a box (one of mine when I hold any) or the packing bench.
    */
-  rectOf(what: 'box' | 'bench') {
+  /** Things of the AI office the tour points at, by name (drawOffice fills it). */
+  officeSpots = new Map<string, Container>();
+
+  rectOf(what: 'box' | 'bench' | `office:${string}`) {
     let thing: Container | null = null;
     if (what === 'bench') thing = this.bench?.sign ?? null;
+    else if (what.startsWith('office:')) thing = this.space === OFFICE ? (this.officeSpots.get(what.slice(7)) ?? null) : null;
     else {
       const all = [...this.sprites.values()].filter((s) => !s.leaving && !this.hidden.has(s.box.key));
       thing = (all.find((s) => s.box.mine) ?? all[0])?.root ?? null;

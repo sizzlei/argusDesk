@@ -698,6 +698,12 @@ async function boot() {
         return i >= 0;
       },
       toFirstFloor: () => to(home),
+      aiOn: () => roofOn,
+      toOffice: () => {
+        if (!roofOn) return false;
+        if (space !== OFFICE) to(OFFICE);
+        return true;
+      },
       closeWindows: () => closeTickets(tickets),
       celebrate: () => scene.celebrate(),
     }, () => {}, full);

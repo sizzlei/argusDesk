@@ -69,6 +69,8 @@ export function drawOffice(s: Scene, floors: number, data: RoofData): (ms: numbe
   grid.rowDepths = [OD];
   grid.rowGap = ROW_GAP;
   drawBuilding(s, OW, OD, 1, 1, floors, 'AI 사무실', floors + 1);
+  s.officeSpots.clear();
+  const spot = <T extends Graphics>(name: string, g: T) => (s.officeSpots.set(name, g), g);
 
   const floor = new Graphics();
   floor.poly(floorPoly(0, 0, OW, OD)).fill(CARPET);
@@ -106,11 +108,11 @@ export function drawOffice(s: Scene, floors: number, data: RoofData): (ms: numbe
   // ---- the back wall: the plant room, the comms rack, the notice board, the archive, the mail counter
   add(3.9, 0.0, (g) => plantRoom(g, 3.2, -0.62), () => roofActions.settings());
   s.tag('설비실 · 설정', 3.6, 0.2, 40, false);
-  const rackG = add(5.9, 0.0, () => {}, () => roofActions.mcp());
+  const rackG = spot('rack', add(5.9, 0.0, () => {}, () => roofActions.mcp()));
   s.tag('통신 랙 · MCP 서버', 5.9, 0.1, 86, false);
   moving.push((_ms, T) => commsRack(rackG, 5.3, -0.62, T));
   const waits = waitingOf(data);
-  const boardG = add(9.2, 0.0, () => {}, (e) => boardCard(e, data));
+  const boardG = spot('board', add(9.2, 0.0, () => {}, (e) => boardCard(e, data)));
   moving.push((_ms, T) => noticeBoard(boardG, 7.2, 11.2, -0.66, waits.length, T));
   s.tag(waits.length ? `알림판 · 승인·질문 ${waits.length}` : '알림판 · 기다리는 것 없음', 9.2, -0.66, 96, waits.length > 0);
   if (data.done.length) {
@@ -118,7 +120,7 @@ export function drawOffice(s: Scene, floors: number, data: RoofData): (ms: numbe
     s.tag(`문서 보관함 · ${data.done.length}`, 12.4, 0.0, 66, false);
   } else add(12.5, 0.0, (g) => archive(g, 11.9, -0.62, 0));
   const due = data.lifted.filter((v) => v.ended === 'done' && v.result && !v.posted).length;
-  add(20.8, 0.3, (g) => mailCounter(g, 19.6, -0.3, data.lifted), (e) => liftCard(e, data.lifted));
+  spot('mail', add(20.8, 0.3, (g) => mailCounter(g, 19.6, -0.3, data.lifted), (e) => liftCard(e, data.lifted)));
   s.tag(due ? `우편실 · 올릴 결과 ${due}` : `우편실 · 맡긴 티켓${data.lifted.some((v) => !v.ended) ? ' · 진행 중' : ''}`, 20.8, 0.3, 46, due > 0);
 
   // ---- the left wall: the library, the binders, the org chart
@@ -140,6 +142,7 @@ export function drawOffice(s: Scene, floors: number, data: RoofData): (ms: numbe
     const tap = () => roofActions.chat(c.id);
     const away = resting(c, data.now);
     const screen = add(gx + 1.2, gy + 0.5, () => {}, tap);
+    if (i === 0) spot('desk', screen);
     const text = c.gate ? '승인 대기' : CHAT_TEXT[c.state] + (c.tool && c.state === 'tool' ? ` · ${c.tool}` : '');
     const name = (c.title.length > 14 ? c.title.slice(0, 13) + '…' : c.title) + (text ? ` · ${text}` : ` · ${ago(data.now - Date.parse(c.lastAt))}`);
     const sign = s.tag(name.length > 30 ? name.slice(0, 29) + '…' : name, gx + 1.1, gy + 0.2, 72, !!c.gate);
@@ -162,10 +165,11 @@ export function drawOffice(s: Scene, floors: number, data: RoofData): (ms: numbe
   if (shown.length < DESKS) {
     const { gx, gy } = deskAt(shown.length);
     const tap = data.ready ? () => roofActions.newChat() : undefined;
-    add(gx + 1.2, gy + 0.5, (g) => {
+    const free = add(gx + 1.2, gy + 0.5, (g) => {
       g.alpha = 0.55;
       deskTop(g, gx, gy, 'off', 0);
     }, tap);
+    if (!shown.length) spot('desk', free);
     s.tag(data.ready ? '＋ 새 대화' : `준비 중 · ${data.problem ?? '여는 중'}`, gx + 1.1, gy + 0.5, 40, data.ready);
   }
   if (filed.length) {
@@ -177,13 +181,17 @@ export function drawOffice(s: Scene, floors: number, data: RoofData): (ms: numbe
   const roomAt = (i: number) => ({ rx: 12.9 + (i % 2) * 6.1, ry: 2.1 + Math.floor(i / 2) * 6.0 });
   const RW = 5.5;
   const RD = 5.5;
-  data.hives.slice(0, ROOMS).forEach((p, i) => meetingRoom(s, add, bot, moving, p, roomAt(i).rx, roomAt(i).ry, RW, RD, i));
+  data.hives.slice(0, ROOMS).forEach((p, i) => {
+    const floor = meetingRoom(s, add, bot, moving, p, roomAt(i).rx, roomAt(i).ry, RW, RD, i);
+    if (i === 0) spot('room', floor);
+  });
   if (data.hives.length < ROOMS) {
     for (let i = data.hives.length; i < ROOMS; i++) {
       const { rx, ry } = roomAt(i);
       const first = i === data.hives.length;
       const tap = first && data.ready ? () => roofActions.create() : undefined;
-      emptyRoom(add, rx, ry, RW, RD, tap);
+      const floor = emptyRoom(add, rx, ry, RW, RD, tap);
+      if (i === 0) spot('room', floor);
       if (first) s.tag(data.ready ? '＋ 새 프로젝트' : `준비 중 · ${data.problem ?? '여는 중'}`, rx + RW / 2, ry + RD / 2, 52, data.ready);
       else s.tag('빈 회의실', rx + RW / 2, ry + RD / 2, 40, false).alpha = 0.6;
     }
@@ -204,7 +212,7 @@ export function drawOffice(s: Scene, floors: number, data: RoofData): (ms: numbe
   const fresh = (c: ChatView) => c.ranDay === day && !c.busy && c.lines.some((l) => l.who === 'bot') && jobSeen(c.id) !== day && openChatId() !== c.id;
   const printing = jobs.some((c) => c.busy);
   const anyFresh = jobs.some(fresh);
-  const printerG = add(10.6, 4.0, () => {}, () => roofActions.newJob());
+  const printerG = spot('printer', add(10.6, 4.0, () => {}, () => roofActions.newJob()));
   moving.push((_ms, T) => printer(printerG, 10.15, 3.6, anyFresh ? 'fresh' : jobs.some((c) => c.lines.some((l) => l.who === 'bot')) ? 'read' : 'none', printing, T));
   s.tag('프린터 · 반복 작업 만들기', 10.6, 4.0, 48, data.ready && !jobs.length);
   // the shelf of binders at the front of the desks: one per job, newest last.
@@ -213,10 +221,12 @@ export function drawOffice(s: Scene, floors: number, data: RoofData): (ms: numbe
   const SHELF = 16;
   const colours = [0x3b5bdb, 0x2f9a9a, 0xe9a23b, 0x8b6fc4, 0x3f9c63, 0xd0674f, 0x5d6b7e];
   const shelfW = Math.min(8.4, Math.max(3.2, Math.min(jobs.length, SHELF) * 0.5 + 0.6)); // it grows with the binders
-  add(2.2 + shelfW / 2, 12.0, (g) => {
+  const shelf = add(2.2 + shelfW / 2, 12.0, (g) => {
     shadow(g, 2.2, 11.6, shelfW, 0.7);
     block(g, 2.2, 11.6, shelfW, 0.7, 16, 0xb98a5a);
-  }, (e) => jobsCard(e, jobs)).zIndex = (2.2 + 11.6) * 100; // under the binders on it
+  }, (e) => jobsCard(e, jobs));
+  shelf.zIndex = (2.2 + 11.6) * 100; // under the binders on it
+  spot('shelf', shelf);
   jobs.slice(0, SHELF).forEach((c, k) => {
     const gx = 2.4 + k * 0.5;
     const mark = c.gate ? 0xe5484d : fresh(c) ? 0x5ce08a : 0;
@@ -260,11 +270,12 @@ function meetingRoom(s: Scene, add: Add, bot: Bot, moving: ((ms: number, T: numb
   const stuck = p.tasks.some((t) => t.state === 'blocked');
   const calling = !!p.gate || !!p.ask;
   const tone = stuck ? ROOM.stuck : p.budget >= 0.8 ? ROOM.hot : ROOM.work;
-  add(rx, ry, (g) => {
+  const floor = add(rx, ry, (g) => {
     g.poly(floorPoly(rx, ry, rw, rd)).fill(tone);
     g.poly(floorPoly(rx + 0.15, ry + 0.15, rw - 0.3, rd - 0.3)).fill(tint(tone, 0.35));
     glassBack(g, rx, ry, rw, rd);
-  }, tap).zIndex = (rx + ry) * 100 - 60;
+  }, tap);
+  floor.zIndex = (rx + ry) * 100 - 60;
   // the whiteboard on the back glass: the Task sticky notes in three columns
   const colour = (role: string) => TAGS[p.agents.find((a) => a.role === role)?.colour ?? 'gray'] ?? 0x8a8f99;
   add(rx + 2.2, ry + 0.2, (g) => taskBoard(g, rx + 0.5, rx + 3.9, ry + 0.18, p.tasks.map((t) => ({ state: t.state, colour: colour(t.role) }))), tap);
@@ -335,14 +346,16 @@ function meetingRoom(s: Scene, add: Add, bot: Bot, moving: ((ms: number, T: numb
   });
   // the near glass, over everything inside
   add(rx + rw / 2, ry + rd, (g) => glassFront(g, rx, ry, rw, rd)).zIndex = (rx + rw + ry + rd) * 100 + 80;
+  return floor;
 }
 
 /** A free meeting room: glass, an empty table and chairs. */
 function emptyRoom(add: Add, rx: number, ry: number, rw: number, rd: number, tap?: () => void) {
-  add(rx, ry, (g) => {
+  const floor = add(rx, ry, (g) => {
     g.poly(floorPoly(rx, ry, rw, rd)).fill(ROOM.empty);
     glassBack(g, rx, ry, rw, rd);
-  }, tap).zIndex = (rx + ry) * 100 - 60;
+  }, tap);
+  floor.zIndex = (rx + ry) * 100 - 60;
   add(rx + 2.8, ry + 3.1, (g) => {
     shadow(g, rx + 1.4, ry + 2.4, 2.8, 1.4);
     block(g, rx + 2.4, ry + 2.9, 0.6, 0.6, 10, shade(WOOD, 0.3));
@@ -350,6 +363,7 @@ function emptyRoom(add: Add, rx: number, ry: number, rw: number, rd: number, tap
   }, tap);
   for (const seat of seats(rx, ry).slice(0, 6)) add(seat.gx, seat.gy, (g) => chair(g, seat.gx - 0.2, seat.gy - 0.2), tap);
   add(rx + rw / 2, ry + rd, (g) => glassFront(g, rx, ry, rw, rd)).zIndex = (rx + rw + ry + rd) * 100 + 80;
+  return floor;
 }
 
 // ---- drawing ------------------------------------------------------------------------
