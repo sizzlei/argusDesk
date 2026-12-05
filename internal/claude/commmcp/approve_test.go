@@ -145,7 +145,8 @@ func TestApprovalPromptOverMCP(t *testing.T) {
 		t.Fatalf("allow must echo the input as updatedInput: %v", allow)
 	}
 
-	deny := call(map[string]any{"tool_name": "Write", "input": map[string]any{"file_path": "/etc/passwd"}})
+	// an absolute path outside the folder on every OS ("/etc/passwd" is not absolute on Windows)
+	deny := call(map[string]any{"tool_name": "Write", "input": map[string]any{"file_path": filepath.Join(t.TempDir(), "passwd")}})
 	if deny["behavior"] != "deny" || !strings.Contains(deny["message"].(string), "폴더 밖") {
 		t.Fatalf("deny reply = %v", deny)
 	}
