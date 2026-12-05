@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -220,8 +221,12 @@ func TestTwoAgentsTalk(t *testing.T) {
 	for _, role := range []string{"researcher", "writer"} {
 		p := filepath.Join(tm.Dir, ".argusdesk", "R1", role, "mcp.json")
 		fi, err := os.Stat(p)
-		if err != nil || fi.Mode().Perm() != 0o600 {
-			t.Fatalf("%s: %v %v", p, err, fi)
+		if err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		// Windows has no Unix permission bits: Go reports 0666 for any writable file.
+		if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+			t.Fatalf("%s: mode %v", p, fi.Mode().Perm())
 		}
 		b, _ := os.ReadFile(p)
 		if !strings.Contains(string(b), "${ARGUS_COMM_TOKEN}") {
