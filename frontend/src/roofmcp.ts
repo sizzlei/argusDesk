@@ -158,7 +158,7 @@ export async function openMCP(backend: Backend) {
               field('URL', text(d.url ?? '', (v) => (d.url = v.trim()), { class: 'mono', placeholder: 'https://…/mcp' })),
               field('인증', auth),
               d.auth === 'oauth'
-                ? h('p', { class: 'quiet small' }, '로그인은 브라우저에서 하고, 그 정보는 이 PC의 Claude Code가 보관합니다(앱은 토큰을 보지 않습니다). 로그인하면 이 서버가 터미널의 Claude Code에도 같은 이름으로 추가됩니다. 에이전트가 이 로그인으로 연결되는지는 첫 프로젝트에서 확인해 주세요. 연결이 안 되면 벌통 카드에 알려 드립니다.')
+                ? h('p', { class: 'quiet small' }, '로그인은 브라우저에서 하고, 그 정보는 이 PC의 Claude Code가 보관합니다(앱은 토큰을 보지 않습니다). 로그인하면 이 서버가 터미널의 Claude Code에도 같은 이름으로 추가되고, 에이전트는 그 로그인으로 연결됩니다. 로그인 창이 뜨지 않으면 브라우저를 확인하세요. 로그인이 풀려 연결하지 못하면 벌통 카드에 알려 드립니다.')
                 : field('헤더 · 이름: 값, 비밀값은 ${이름}', area(lines(d.headers, ': '), (v) => (d.headers = pairs(v, /^([^:]+):(.*)$/)), 'Authorization: Bearer ${API_TOKEN}')),
             ),
         d.auth === 'oauth'

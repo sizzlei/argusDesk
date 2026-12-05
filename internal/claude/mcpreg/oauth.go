@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -25,10 +27,19 @@ import (
 //	claude mcp add-json -s user <name> <json>
 //	claude mcp login <name>                  OAuth in the browser
 //
+// `mcp login` refuses to run without a terminal ("this isn't an interactive
+// terminal"), so it is run under one: script(1) on macOS and Linux, a
+// console window of its own on Windows. Checked on 2026-12-05 against a
+// local OAuth test server: under script(1) the browser callback completes,
+// `mcp get` then says Connected, and an agent started with
+// --mcp-config {"<name>": {"type":"http","url":<same url>}} --strict-mcp-config
+// (with or without --setting-sources project,local) reports the server
+// "connected" and gets its tools; under any other name it is "needs-auth".
+//
 // Agents get the server in their --mcp-config with the same name and URL
-// and no headers. Whether Claude Code then uses the stored login there is
-// for the first real run to confirm: the agent's init line reports each
-// server's state, and the roof shows it when it is not "connected".
+// and no headers, so Claude Code uses the stored login (see below). The
+// agent's init line still reports each server's state, and the roof shows
+// it when it is not "connected" (a login that expired, a renamed server).
 
 // LoginTimeout is how long a browser sign-in may take.
 const LoginTimeout = 5 * time.Minute
@@ -83,11 +94,11 @@ func (r *Registry) Login(ctx context.Context, id string) (Server, error) {
 	}
 	lctx, cancel := context.WithTimeout(ctx, LoginTimeout)
 	defer cancel()
-	if out, err := r.claude(lctx, "mcp", "login", s.ID); err != nil {
+	if out, err := r.login(lctx, s.ID); err != nil {
 		if lctx.Err() != nil {
 			return Server{}, errors.New("로그인을 5분 안에 마치지 못했습니다")
 		}
-		if strings.Contains(out, "unknown command") {
+		if strings.Contains(out, "unknown command") || strings.Contains(out, "error: unknown") {
 			// Claude Code before `mcp login`: the sign-in is in its own /mcp screen
 			ver, _ := r.claude(ctx, "--version")
 			return Server{}, &NoLoginError{ID: s.ID, Version: strings.TrimSpace(ver)}
@@ -96,6 +107,53 @@ func (r *Registry) Login(ctx context.Context, id string) (Server, error) {
 	}
 	return r.Test(ctx, id)
 }
+
+// login runs `claude mcp login id` under a terminal and waits for it.
+func (r *Registry) login(ctx context.Context, id string) (string, error) {
+	bin := ""
+	if r.ClaudeBin != nil {
+		bin = r.ClaudeBin()
+	}
+	claude := sysproc.FindClaude(bin)
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.CommandContext(ctx, "/usr/bin/script", "-q", "/dev/null", claude, "mcp", "login", id)
+	case "windows":
+		// a console of its own is the terminal; /wait returns when it closes
+		cmd = exec.CommandContext(ctx, "cmd", "/c", "start", "Claude 로그인", "/wait", claude, "mcp", "login", id)
+	default:
+		cmd = exec.CommandContext(ctx, "script", "-qec", "'"+strings.ReplaceAll(claude, "'", `'\''`)+"' mcp login "+id, "/dev/null")
+	}
+	cmd.Env = sysproc.Env()
+	if home, err := os.UserHomeDir(); err == nil {
+		cmd.Dir = home
+	}
+	if runtime.GOOS != "windows" {
+		sysproc.Hide(cmd)
+	}
+	// a stdin that never ends: at its end the prompt for a pasted redirect URL would give up
+	// (an *os.File, so exec hands it over without a copying goroutine to wait for)
+	in, keep, err := os.Pipe()
+	if err != nil {
+		return "", err
+	}
+	defer in.Close()
+	defer keep.Close()
+	cmd.Stdin = in
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	err = cmd.Run()
+	text := ansi.ReplaceAllString(strings.ReplaceAll(out.String(), "\r", ""), "")
+	if err == nil && runtime.GOOS != "windows" && !strings.Contains(text, "Authenticated") && strings.Contains(text, "Couldn't") {
+		err = errors.New("login failed")
+	}
+	return text, err
+}
+
+// ansi matches terminal colour and link codes in what script(1) captured.
+var ansi = regexp.MustCompile("\x1b(\\[[0-9;?]*[A-Za-z]|\\]8;;[^\x07\x1b]*(\x07|\x1b\\\\))")
 
 // cliCheck asks Claude Code how an OAuth server stands.
 func (r *Registry) cliCheck(ctx context.Context, s Server) error {
@@ -136,8 +194,12 @@ func field(out, name string) string {
 
 func lastLine(out string, err error) string {
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if l := strings.TrimSpace(lines[len(lines)-1]); l != "" {
-		return l
+	for i := len(lines) - 1; i >= 0; i-- {
+		l := strings.TrimSpace(lines[i])
+		// the waiting line says nothing about why it ended
+		if l != "" && !strings.HasPrefix(l, "Waiting for authorization") {
+			return l
+		}
 	}
 	return err.Error()
 }
