@@ -75,6 +75,7 @@ type ChatSpec struct {
 	Kind       string   `json:"kind,omitempty"`     // e.g. "slack": the roof draws it as the parasol table
 	Routine    *Routine `json:"routine,omitempty"`  // nil = it only answers me
 	ReadOnly   bool     `json:"readOnly,omitempty"` // only reads: writing, the shell and changing MCP tools are refused without asking
+	Ticket     string   `json:"ticket,omitempty"`   // the Jira ticket it was handed over from: its answer can go back as an internal note
 }
 
 const readOnlyPrompt = `
@@ -331,6 +332,12 @@ func (c *Controller) ChatOpen(ctx context.Context, sp ChatSpec) (string, error) 
 	}
 	if sp.ReadOnly {
 		meta["readOnly"] = true
+	}
+	if t := strings.TrimSpace(sp.Ticket); t != "" {
+		if len(t) > 40 || strings.ContainsAny(t, " \t\r\n") {
+			return "", errors.New("티켓 키가 올바르지 않습니다: " + t)
+		}
+		meta["ticket"] = t
 	}
 	e := domain.NewEvent(domain.EventChatStarted, id, "user", "", meta)
 	e.Payload = []byte(title)

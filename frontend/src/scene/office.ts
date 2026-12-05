@@ -11,7 +11,8 @@
 
 import { Graphics, type FederatedPointerEvent } from 'pixi.js';
 import type { Scene } from '../scene';
-import type { HiveView, RunView } from '../roofmodel';
+import type { HiveView } from '../roofmodel';
+import type { Lifted } from '../roofticket';
 import { dayLabel, isJob, jobSeen } from '../roofjobs';
 import { type ChatView, openChatId, today } from '../roofchat';
 import { grid, ROW_GAP, PAD, iso } from './grid';
@@ -119,9 +120,9 @@ export function drawOffice(s: Scene, floors: number, data: RoofData): (ms: numbe
     add(12.5, 0.0, (g) => archive(g, 11.9, -0.62, data.done.length), (e) => storeCard(e, data.done));
     s.tag(`문서 보관함 · ${data.done.length}`, 12.4, 0.0, 66, false);
   } else add(12.5, 0.0, (g) => archive(g, 11.9, -0.62, 0));
-  const due = data.lifted.filter((v) => v.ended === 'done' && v.result && !v.posted).length;
+  const due = data.lifted.filter((v) => v.ready && !v.posted).length;
   spot('mail', add(20.8, 0.3, (g) => mailCounter(g, 19.6, -0.3, data.lifted), (e) => liftCard(e, data.lifted)));
-  s.tag(due ? `우편실 · 올릴 결과 ${due}` : `우편실 · 맡긴 티켓${data.lifted.some((v) => !v.ended) ? ' · 진행 중' : ''}`, 20.8, 0.3, 46, due > 0);
+  s.tag(due ? `우편실 · 올릴 결과 ${due}` : `우편실 · 맡긴 티켓${data.lifted.some((v) => v.live) ? ' · 진행 중' : ''}`, 20.8, 0.3, 46, due > 0);
 
   // ---- the left wall: the library, the binders, the org chart
   add(-0.3, 4.0, (g) => library(g, -0.62, 3.1), () => roofActions.skills());
@@ -566,12 +567,12 @@ function archive(g: Graphics, gx: number, gy: number, n: number) {
 }
 
 /** The mail counter by the lift: tickets handed over, and results to send back. */
-function mailCounter(g: Graphics, gx: number, gy: number, runs: RunView[]) {
+function mailCounter(g: Graphics, gx: number, gy: number, runs: Lifted[]) {
   shadow(g, gx, gy, 2.4, 0.8);
   block(g, gx, gy, 2.4, 0.8, 18, WOOD);
   block(g, gx - 0.05, gy - 0.05, 2.5, 0.9, 3, tint(WOOD, 0.3), 18);
-  const live = runs.filter((v) => !v.ended).length;
-  const due = runs.filter((v) => v.ended === 'done' && v.result && !v.posted).length;
+  const live = runs.filter((v) => v.live).length;
+  const due = runs.filter((v) => v.ready && !v.posted).length;
   for (let k = 0; k < Math.min(3, live); k++) block(g, gx + 0.2 + k * 0.45, gy + 0.2, 0.36, 0.36, 12, 0xd9a866, 21); // tickets at work
   for (let k = 0; k < Math.min(3, due); k++) block(g, gx + 1.6, gy + 0.2, 0.5, 0.36, 3, 0xffffff, 21 + k * 3); // envelopes to send
 }

@@ -11,7 +11,7 @@ import { AGE, OFFICE, ROOF, Scene, TAGS } from './scene';
 import { roofActions } from './scene/roof';
 import { buildRuns, hivesOf, merge, type Item, type PendingReq } from './roofmodel';
 import { openNewProject } from './roofnew';
-import { openHandoff, ticketContext } from './roofticket';
+import { liftOfChat, liftOfRun, openHandoff, ticketContext } from './roofticket';
 import { openReplay } from './roofreplay';
 import { openGuides } from './roofguides';
 import { setLift } from './panel';
@@ -236,7 +236,7 @@ async function boot() {
       // today's tokens, for the solar panels
       const day = new Date().toDateString();
       const today = [...live.map((h) => h.run), ...done].filter((v) => new Date(v.lastAt).toDateString() === day).reduce((n, v) => n + v.tokens, 0) + roofChats.filter((c) => new Date(c.lastAt).toDateString() === day).reduce((n, c) => n + c.tokens, 0);
-      const lifted = [...live.map((h) => h.run), ...queued, ...done].filter((v) => v.ticket).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+      const lifted = [...[...live.map((h) => h.run), ...queued, ...done].filter((v) => v.ticket).map(liftOfRun), ...roofChats.filter((c) => c.ticket).map(liftOfChat)].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
       scene.setRoof({ chats: roofChats, hives: live, queued, done, ready: roofReady, problem: roofProblem, today, lifted, now: Date.now() });
       setLift(roofOn && roofReady ? liftTicket : null);
       hud();
@@ -291,16 +291,23 @@ async function boot() {
   roofActions.create = () => void openNewProject(backend, (id) => toast(`프로젝트를 시작했습니다 (${id.slice(0, 8)})`));
   roofActions.guides = () => void openGuides(backend);
   roofActions.replay = (v) => openReplay(v, [...roofItems.values()]);
-  roofActions.handoff = (v) => openHandoff(backend, v, () => toast(`${v.ticket}에 결과 메모를 올렸습니다.`));
-  // the cargo lift: a ticket window's "R↑" hands the ticket to a Claude team
+  roofActions.handoff = (l) => openHandoff(backend, l, () => toast(`${l.ticket}에 결과 메모를 올렸습니다.`));
+  // the cargo lift: a ticket window's button hands the ticket to the AI office, as a 1:1 chat or a project
   async function liftTicket(b: Box) {
+    const how = await chooseAction('AI 사무실에 맡기기', `${b.key}을(를) 어떻게 맡길까요? 어느 쪽이든 결과는 내부 메모 초안으로 받고, 확인한 뒤에 올립니다.`, [
+      { label: '1:1 대화 · Claude 하나와 주고받으며 처리', value: 'chat' },
+      { label: '프로젝트 · 여러 에이전트가 역할을 나눠 처리', value: 'project' },
+    ]);
+    if (!how) return;
     let detail = null;
     try {
       detail = await backend.ticketDetail(b.key);
     } catch (e) {
       toast(`티켓 내용을 읽지 못해 요약만 넘깁니다: ${errText(e)}`, 'error');
     }
-    void openNewProject(backend, (id) => toast(`${b.key}을(를) AI 사무실에 맡겼습니다 (${id.slice(0, 8)})`), { key: b.key, title: `${b.key} ${b.summary}`, context: ticketContext(b, detail) });
+    const lift = { key: b.key, title: `${b.key} ${b.summary}`, context: ticketContext(b, detail) };
+    if (how === 'chat') return void openNewChat(backend, (id) => (toast(`${b.key}을(를) 1:1 대화로 맡겼습니다.`), window.setTimeout(() => openChat(backend, roofChats, id), 300)), lift);
+    void openNewProject(backend, (id) => toast(`${b.key}을(를) 프로젝트로 맡겼습니다 (${id.slice(0, 8)})`), lift);
   }
   roofActions.newChat = () => openNewChat(backend, (id) => window.setTimeout(() => openChat(backend, roofChats, id), 300));
   roofActions.chat = (id) => openChat(backend, roofChats, id);
@@ -723,7 +730,7 @@ async function boot() {
     const order = [-1, ...snap.spaces.map((_, i) => i), ...(roofOn ? [OFFICE, ROOF] : [])];
     const at = order.indexOf(space);
     if (what === 'lift') {
-      if (!roofOn) return void toast('화물 리프트는 AI 사무실로 올라갑니다. 설정에서 AI 사무실을 켜면 티켓 창의 "AI 사무실에 맡기기"로 티켓을 Claude 팀에 맡길 수 있습니다.');
+      if (!roofOn) return void toast('화물 리프트는 AI 사무실로 올라갑니다. 설정에서 AI 사무실을 켜면 티켓 창의 "AI 사무실에 맡기기"로 티켓을 1:1 대화나 프로젝트로 맡길 수 있습니다.');
       if (space === OFFICE) {
         // the lift goes anywhere from here
         const to = await chooseAction('화물 리프트', '어디로 갈까요?', order.filter((i) => i !== OFFICE).reverse().map((i) => ({ label: name(i), value: String(i) })));

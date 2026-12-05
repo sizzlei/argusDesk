@@ -9,6 +9,7 @@ import type { Scene } from '../scene';
 import { type BeeState, type HiveView, type RunView, clock, kTok, nowLine } from '../roofmodel';
 import { type ChatView, folderName } from '../roofchat';
 import { isJob } from '../roofjobs';
+import { type Lifted, liftOfRun } from '../roofticket';
 import { grid, ROW_GAP, PAD, STOREY, iso } from './grid';
 import { shade } from './palette';
 import { block, shadow, floorPoly, tree, hedge, bench } from './props';
@@ -32,7 +33,7 @@ export interface RoofData {
   ready: boolean; // the multi-agent part is open
   problem?: string; // why it is not
   today: number; // tokens used today
-  lifted: RunView[]; // projects handed over from tickets (the cargo lift), newest first
+  lifted: Lifted[]; // tickets handed over (the cargo lift), as chats or projects, newest first
   now: number;
 }
 
@@ -51,7 +52,7 @@ export const roofActions = {
   settings: () => {},
   mcp: () => {},
   skills: () => {},
-  handoff: (_run: RunView) => {},
+  handoff: (_l: Lifted) => {},
   replay: (_run: RunView) => {},
   guides: () => {},
 };
@@ -116,7 +117,7 @@ export function refreshProjects(hives: HiveView[], done: RunView[]) {
     const v = done.find((x) => x.id === id);
     updateWindow(key, v?.title ?? '프로젝트', `ended:${v?.ended ?? ''}`, () => [
       h('p', {}, v ? `이 프로젝트는 끝났습니다 (${({ done: '완료', canceled: '중지', error: '오류' } as Record<string, string>)[v.ended ?? ''] ?? v.ended}).` : '이 프로젝트는 더 이상 진행 중이 아닙니다.'),
-      v ? h('div', { class: 'buttons' }, h('button', { onclick: () => roofActions.replay(v) }, '다시 보기'), v.ticket && v.result ? h('button', { onclick: () => roofActions.handoff(v) }, '결과 메모 보기') : null) : null,
+      v ? h('div', { class: 'buttons' }, h('button', { onclick: () => roofActions.replay(v) }, '다시 보기'), v.ticket && v.result ? h('button', { onclick: () => roofActions.handoff(liftOfRun(v)) }, '결과 메모 보기') : null) : null,
     ]);
   }
 }
@@ -196,24 +197,23 @@ function projectSide(p: HiveView, v: RunView, done: number, gate: HTMLElement | 
 }
 
 /** The mail counter's card: tickets handed over, and their results waiting to go back. */
-export function liftCard(e: FederatedPointerEvent, runs: RunView[]) {
-  const state = (v: RunView) => (v.queued ? '대기' : !v.ended ? '진행 중' : v.ended !== 'done' ? (v.ended === 'canceled' ? '중지' : '오류') : v.posted ? '메모 올림' : v.result ? '결과 메모 대기' : '결과 없음');
+export function liftCard(e: FederatedPointerEvent, runs: Lifted[]) {
   open(
     e,
     h('h3', {}, '우편실 · 맡긴 티켓'),
-    h('p', { class: 'quiet' }, '티켓 창 위쪽의 "AI 사무실에 맡기기"로 티켓을 Claude 팀에 맡깁니다. 끝나면 결과를 내부 메모 초안으로 보여 드립니다.'),
+    h('p', { class: 'quiet' }, '티켓 창 위쪽의 "AI 사무실에 맡기기"로 티켓을 1:1 대화나 프로젝트(여러 에이전트)로 맡깁니다. 결과는 내부 메모 초안으로 보여 드리고, 확인한 뒤에 올립니다.'),
     runs.length
       ? h(
           'ul',
           { class: 'roof-list' },
           ...runs.slice(0, 20).map((v) => {
-            const ready = v.ended === 'done' && !!v.result;
             return h(
               'li',
               {},
               h('b', { class: 'rl-name', title: v.title }, v.title || v.ticket || '티켓'),
-              h('span', { class: `quiet${ready && !v.posted ? ' task-blocked' : ''}` }, `${state(v)} · ${v.template || '팀'} · ${clock(v.startedAt)}`),
-              ready ? h('button', { class: 'link', onclick: () => (shut(), roofActions.handoff(v)) }, v.posted ? '메모 다시 보기' : '결과 메모 보기') : null,
+              h('span', { class: `quiet${v.ready && !v.posted ? ' task-blocked' : ''}` }, `${v.state} · ${v.by} · ${clock(v.startedAt)}`),
+              v.chat ? h('button', { class: 'link', onclick: () => (shut(), roofActions.chat(v.id)) }, '대화 열기') : null,
+              v.ready ? h('button', { class: 'link', onclick: () => (shut(), roofActions.handoff(v)) }, v.posted ? '메모 다시 보기' : '결과 메모 보기') : null,
             );
           }),
         )
@@ -241,7 +241,7 @@ export function storeCard(e: FederatedPointerEvent, done: RunView[]) {
             'span',
             { class: 'rp-links' },
             h('button', { class: 'link', onclick: () => (shut(), roofActions.replay(v)) }, '다시 보기'),
-            v.ticket && v.ended === 'done' && v.result ? h('button', { class: 'link', onclick: () => (shut(), roofActions.handoff(v)) }, v.posted ? '메모 다시 보기' : '결과 메모 보기') : null,
+            v.ticket && v.ended === 'done' && v.result ? h('button', { class: 'link', onclick: () => (shut(), roofActions.handoff(liftOfRun(v))) }, v.posted ? '메모 다시 보기' : '결과 메모 보기') : null,
           ),
         ),
       ),

@@ -5,11 +5,12 @@
 
 import type { Backend } from './backend';
 import { type Item, type PendingReq, clock, gatePreview, shortTool } from './roofmodel';
-import { confirmAction, errText, h } from './ui';
+import { confirmAction, errText, h, toast } from './ui';
 import { skillPicker } from './roofskills';
 import { guidePicker, keepGuide, openGuides } from './roofguides';
 import { dayLabel, markJobSeen } from './roofjobs';
 import { markdown } from './md';
+import { type LiftTicket, liftOfChat, openHandoff, ticketGoal } from './roofticket';
 
 /** Chat ids start with this (app.ChatPrefix); projects never do. */
 export const CHAT = 'chat_';
@@ -32,6 +33,8 @@ export interface ChatView {
   kind: string; // 'job' (a repeated job, a binder by the printer; 'slack' for the first Slack summaries)
   readOnly: boolean; // only reads: anything else is refused without asking
   routine?: Routine; // sent by itself once a day
+  ticket?: string; // the Jira ticket it was handed over from (the cargo lift)
+  posted?: boolean; // an answer went onto the ticket as an internal note
   ranDay: string; // the day the routine last ran (YYYY-MM-DD)
   model: string;
   startedAt: string;
@@ -57,13 +60,18 @@ export function chatsOf(items: Iterable<Item>, pending: PendingReq[]): ChatView[
   for (const it of items) {
     if (!isChat(it.runId)) continue;
     if (it.type === 'chat.started') {
-      chats.set(it.runId, { id: it.runId, title: it.text || NEW, dir: str(it.meta?.dir), scratch: !!it.meta?.scratch, onlySkills: !!it.meta?.onlySkills, guide: str(it.meta?.guide), skills: list(it.meta?.skills), mcp: list(it.meta?.mcp), kind: str(it.meta?.kind), readOnly: !!it.meta?.readOnly || it.meta?.kind === 'slack', ranDay: '', model: str(it.meta?.model), startedAt: it.at, lastAt: it.at, lines: [], busy: false, state: 'idle', tokens: 0, use: new Map() });
+      chats.set(it.runId, { id: it.runId, title: it.text || NEW, dir: str(it.meta?.dir), scratch: !!it.meta?.scratch, onlySkills: !!it.meta?.onlySkills, guide: str(it.meta?.guide), skills: list(it.meta?.skills), mcp: list(it.meta?.mcp), kind: str(it.meta?.kind), readOnly: !!it.meta?.readOnly || it.meta?.kind === 'slack', ticket: str(it.meta?.ticket) || undefined, ranDay: '', model: str(it.meta?.model), startedAt: it.at, lastAt: it.at, lines: [], busy: false, state: 'idle', tokens: 0, use: new Map() });
       continue;
     }
     const c = chats.get(it.runId);
     if (!c) continue;
     if (it.type === 'chat.ended') {
       chats.delete(it.runId);
+      continue;
+    }
+    if (it.type === 'run.handoff') {
+      c.posted = true;
+      c.lines.push({ who: 'note', text: `${c.ticket ?? '티켓'}에 결과 메모를 올렸습니다`, at: it.at });
       continue;
     }
     if (it.type !== 'chat.routine' && it.type !== 'chat.saved') c.lastAt = it.at;
@@ -160,14 +168,19 @@ const MODELS: [string, string][] = [
   ['haiku', 'Haiku'],
 ];
 
-/** Asks for a title, a folder (optional) and a model. `started` is told the id. */
-export function openNewChat(backend: Backend, started: (id: string) => void) {
+/**
+ * Asks for a title, a folder (optional) and a model. `started` is told the id.
+ * With a ticket (the cargo lift) the chat starts with the ticket and what to do.
+ */
+export function openNewChat(backend: Backend, started: (id: string) => void, ticket?: LiftTicket) {
   const dlg = h('dialog', { class: 'confirm roof-new' }) as HTMLDialogElement;
   const close = () => {
     dlg.close();
     dlg.remove();
   };
   const title = h('input', { id: 'nc-title', type: 'text', maxlength: '60', placeholder: '비워 두면 첫 메시지가 이름이 됩니다' }) as HTMLInputElement;
+  if (ticket) title.value = ticket.title.slice(0, 60);
+  const todo = h('textarea', { id: 'nc-todo', rows: '4', placeholder: '이 티켓에서 할 일. 예: 실행 계획을 보고 인덱스 후보와 위험을 정리' }) as HTMLTextAreaElement;
   let dir = '';
   const where = h('span', { class: 'quiet rn-dir' }, '폴더 없이 대화합니다');
   const pick = h('button', { type: 'button' }, '폴더 고르기') as HTMLButtonElement;
@@ -200,7 +213,8 @@ export function openNewChat(backend: Backend, started: (id: string) => void) {
   const dailyBox = h('div', { class: 'nc-daily', hidden: true }, h('div', { class: 'rn-row' }, at, h('span', { class: 'quiet' }, '앱이 켜져 있으면 그 시각 뒤 첫 기회에 하루 한 번 보냅니다.')), prompt);
   daily.addEventListener('change', () => (dailyBox.hidden = !daily.checked));
   const error = h('p', { class: 'error', hidden: true });
-  const go = h('button', { class: 'primary' }, '대화 시작') as HTMLButtonElement;
+  const go = h('button', { class: 'primary', disabled: !!ticket || undefined }, '대화 시작') as HTMLButtonElement;
+  todo.addEventListener('input', () => (go.disabled = !todo.value.trim()));
   pick.addEventListener('click', async () => {
     const chosen = await backend.chooseFolder('대화에서 다룰 폴더').catch(() => '');
     if (!chosen) return;
@@ -217,9 +231,10 @@ export function openNewChat(backend: Backend, started: (id: string) => void) {
     go.disabled = true;
     error.hidden = true;
     try {
-      const routine = daily.checked ? { at: at.value, prompt: prompt.value.trim() } : undefined;
-      const id = await backend.roofChatOpen({ title: title.value.trim(), dir, model: model.value, onlySkills: only, skills: picked, guide: guide.sel.value, mcp, routine });
+      const routine = !ticket && daily.checked ? { at: at.value, prompt: prompt.value.trim() } : undefined;
+      const id = await backend.roofChatOpen({ title: title.value.trim(), dir, model: model.value, onlySkills: only, skills: picked, guide: guide.sel.value, mcp, routine, ...(ticket ? { ticket: ticket.key } : {}) });
       keepGuide(guide.sel.value);
+      if (ticket) await backend.roofChatSend(id, ticketGoal(ticket.context, todo.value));
       close();
       started(id);
     } catch (e) {
@@ -228,8 +243,15 @@ export function openNewChat(backend: Backend, started: (id: string) => void) {
       go.disabled = false;
     }
   });
+  dlg.append(h('h3', {}, ticket ? `화물 리프트 · ${ticket.key} · 1:1 대화` : '새 대화'));
+  if (ticket)
+    dlg.append(
+      h('p', { class: 'quiet' }, '티켓 내용과 할 일을 첫 메시지로 보냅니다. 답을 보며 이어서 묻고, 마음에 드는 답을 내부 메모 초안으로 올립니다.'),
+      h('details', { class: 'rn-ticket' }, h('summary', {}, '넘길 티켓 내용 (요약 · 설명 · 필드, 댓글과 첨부는 빼고)'), h('pre', { class: 'roof-pre' }, ticket.context)),
+      h('label', { for: 'nc-todo' }, '할 일'),
+      todo,
+    );
   dlg.append(
-    h('h3', {}, '새 대화'),
     h('label', { for: 'nc-title' }, '이름'),
     title,
     h('label', {}, '폴더'),
@@ -243,15 +265,14 @@ export function openNewChat(backend: Backend, started: (id: string) => void) {
     skillsBox,
     h('label', {}, 'MCP 서버'),
     mcpBox,
-    h('label', { class: 'rn-check' }, daily, ' 매일 정해진 시각에 스스로 보내기'),
-    dailyBox,
     error,
     h('div', { class: 'buttons' }, h('button', { onclick: close }, '취소'), go),
   );
+  if (!ticket) error.before(h('label', { class: 'rn-check' }, daily, ' 매일 정해진 시각에 스스로 보내기'), dailyBox);
   dlg.addEventListener('cancel', (e) => (e.preventDefault(), close()));
   document.body.append(dlg);
   dlg.showModal();
-  title.focus();
+  (ticket ? todo : title).focus();
 }
 
 // ---- the chat window ---------------------------------------------------------------------
@@ -297,6 +318,15 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
   const rFolder = h('button', { type: 'button', class: 'link', title: '저장 폴더 열기' }, '폴더') as HTMLButtonElement;
   const rNote = h('span', { class: 'quiet' });
   const routineBar = h('div', { class: 'rc-routine', hidden: true }, rDays, rAt, rSaveAt, rNote, h('span', { class: 'rc-gap' }), h('label', { class: 'rc-save', title: '답을 기간과 함께 Markdown 파일로 남깁니다' }, rSave, ' md로 저장'), rFolder, rNow, rOff);
+  // a ticket's chat: its latest answer goes back as an internal note
+  const tKey = h('b', {});
+  const tNote = h('span', { class: 'quiet' });
+  const tPost = h('button', { type: 'button', class: 'primary' }, '결과 메모 올리기') as HTMLButtonElement;
+  tPost.addEventListener('click', () => {
+    const l = liftOfChat(cur);
+    if (l.ready) openHandoff(backend, l, () => toast(`${l.ticket}에 결과 메모를 올렸습니다.`));
+  });
+  const ticketBar = h('div', { class: 'rc-routine', hidden: true }, h('span', {}, '티켓 '), tKey, tNote, h('span', { class: 'rc-gap' }), tPost);
   let cur = first;
   let shown = -1; // lines drawn
   let gateId = '';
@@ -412,6 +442,14 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
       rSave.checked = !!c.routine.save;
       rFolder.hidden = !c.routine.save;
     }
+    ticketBar.hidden = !c.ticket;
+    if (c.ticket) {
+      const l = liftOfChat(c);
+      tKey.textContent = c.ticket;
+      tNote.textContent = c.posted ? '메모 올림 · 고쳐서 다시 올릴 수 있습니다' : l.ready ? '마지막 답을 메모 초안으로 씁니다' : '답을 기다립니다';
+      tPost.disabled = !l.ready;
+      tPost.textContent = c.posted ? '메모 다시 올리기' : '결과 메모 올리기';
+    }
     state.textContent = c.gate ? '승인을 기다립니다' : c.busy ? (c.state === 'tool' && c.tool ? `작업 중 · ${c.tool}` : '답을 쓰는 중…') : '';
     send.disabled = c.busy;
     stop.hidden = !c.busy;
@@ -423,6 +461,7 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
     head,
     meta,
     routineBar,
+    ticketBar,
     log,
     gate,
     state,

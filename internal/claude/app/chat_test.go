@@ -249,6 +249,31 @@ func TestStartTicketKeepsTheTicket(t *testing.T) {
 	}
 }
 
+func TestChatKeepsTheTicket(t *testing.T) {
+	c, s, _, _ := newController(t, fakeClaude(t, "0"))
+	defer c.Close()
+	ctx := context.Background()
+	if _, err := c.ChatOpen(ctx, ChatSpec{Ticket: "OPS 12"}); err == nil {
+		t.Fatal("a ticket key has no spaces")
+	}
+	id, err := c.ChatOpen(ctx, ChatSpec{Title: "OPS-12 인덱스 검토", Ticket: " OPS-12 "})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return s.has("chat.started", id) })
+	s.mu.Lock()
+	for _, it := range s.items {
+		if it.RunID == id && it.Type == "chat.started" && it.Meta["ticket"] != "OPS-12" {
+			t.Errorf("chat.started = %+v", it)
+		}
+	}
+	s.mu.Unlock()
+	if err := c.MarkHandoff(ctx, id, "OPS-12"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return s.has("run.handoff", id) })
+}
+
 func TestGuides(t *testing.T) {
 	bin, log := argsClaude(t)
 	c, s, _, _ := newController(t, bin)

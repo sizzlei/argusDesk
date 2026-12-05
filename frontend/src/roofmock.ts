@@ -121,6 +121,9 @@ export function roofMock() {
   reply('chat_1', 'pt-query-digest를 쓰면 쿼리를 지문(fingerprint)으로 묶어 횟수와 총 시간을 보여 줍니다.\n\npt-query-digest slow.log > report.txt');
   turn('chat_1', '결과에서 무엇부터 보면 돼?');
   reply('chat_1', '맨 위 Profile 표에서 Response time 비율이 큰 순서로 보세요. 상위 3~5개가 대개 전체 시간의 대부분입니다.');
+  push('chat_t', 'chat.started', 'user', { text: 'OPS-207 주문 테이블 인덱스 검토', meta: { dir: '~/.argusdesk/roof/chats/chat_t', scratch: true, model: 'sonnet', ticket: 'OPS-207' } });
+  turn('chat_t', 'Jira 티켓 OPS-207\n요약: 주문 테이블 인덱스 검토\n\n[할 일]\n실행 계획을 보고 인덱스 후보와 위험을 정리');
+  reply('chat_t', '확인한 것\n- 실행 계획에서 주문일 범위 조건이 풀 스캔으로 풀립니다.\n\n결론\n- (주문일, 상태) 복합 인덱스가 후보입니다. 프로토타입이라 예시 결과입니다.\n\n다음에 할 일\n- 스테이징에서 쓰기 지연 확인');
   chatOpen('chat_2', '점검 스크립트 정리', '/Users/me/work/schema-tools');
   turn('chat_2', 'check.sh의 반복되는 부분을 함수로 묶어 줘');
   push('chat_2', 'tool.called', 'ag_chat_2', { role: 'gardener', meta: { tool: 'Read' } });
@@ -290,7 +293,7 @@ export function roofMock() {
       if (lost) throw new Error(`MCP 서버 "${lost}"가 통신 랙에 없습니다. 먼저 등록하세요`);
       if (sp.routine && !/^([01]\d|2[0-3]):[0-5]\d$/.test(sp.routine.at)) throw new Error('시각은 09:00처럼 적어 주세요');
       const g = sp.guide;
-      push(id, 'chat.started', 'user', { text: sp.title || '새 대화', meta: { dir: sp.dir || `~/.argusdesk/roof/chats/${id}`, scratch: !sp.dir, model: sp.model || settings.defaultModel, ...(sp.onlySkills ? { onlySkills: true, skills: sp.skills } : {}), ...(g ? { guideId: g, guide: guideName(g) } : {}), ...(sp.mcp.length ? { mcp: sp.mcp } : {}), ...(sp.kind ? { kind: sp.kind } : {}), ...(sp.readOnly ? { readOnly: true } : {}) } });
+      push(id, 'chat.started', 'user', { text: sp.title || '새 대화', meta: { dir: sp.dir || `~/.argusdesk/roof/chats/${id}`, scratch: !sp.dir, model: sp.model || settings.defaultModel, ...(sp.onlySkills ? { onlySkills: true, skills: sp.skills } : {}), ...(g ? { guideId: g, guide: guideName(g) } : {}), ...(sp.mcp.length ? { mcp: sp.mcp } : {}), ...(sp.kind ? { kind: sp.kind } : {}), ...(sp.readOnly ? { readOnly: true } : {}), ...(sp.ticket ? { ticket: sp.ticket } : {}) } });
       if (sp.routine) {
         routines.set(id, sp.routine);
         jobTitle.set(id, sp.title || '반복 작업');

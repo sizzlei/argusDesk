@@ -71,3 +71,27 @@ describe('chatsOf', () => {
     expect(off.routine).toBeUndefined();
   });
 });
+
+describe('ticket chats', () => {
+  it('keep the ticket; the latest answer is the note; a handoff marks it posted', async () => {
+    const { liftOfChat } = await import('./roofticket');
+    const items = [
+      it_('chat_t', 'chat.started', { text: 'OPS-1 검토', meta: { dir: '/tmp/t', scratch: true, ticket: 'OPS-1' } }),
+      it_('chat_t', 'chat.turn', { meta: { state: 'start' }, text: '티켓과 할 일' }),
+      it_('chat_t', 'agent.output', { actor: 'a', text: '첫 답' }),
+      it_('chat_t', 'chat.turn', { meta: { state: 'end', reason: 'done' } }),
+    ];
+    let [c] = chatsOf(items, []);
+    expect(c.ticket).toBe('OPS-1');
+    let l = liftOfChat(c);
+    expect([l.ready, l.posted, l.result, l.state, l.chat]).toEqual([true, false, '첫 답', '결과 메모 대기', true]);
+    items.push(it_('chat_t', 'chat.turn', { meta: { state: 'start' }, text: '더 짧게' }));
+    [c] = chatsOf(items, []);
+    expect(liftOfChat(c).ready).toBe(false); // answering again
+    items.push(it_('chat_t', 'agent.output', { actor: 'a', text: '짧은 답' }), it_('chat_t', 'chat.turn', { meta: { state: 'end', reason: 'done' } }), it_('chat_t', 'run.handoff', { meta: { ticket: 'OPS-1' } }));
+    [c] = chatsOf(items, []);
+    l = liftOfChat(c);
+    expect([l.result, l.posted, l.state]).toEqual(['짧은 답', true, '메모 올림']);
+    expect(chatsOf([it_('chat_x', 'chat.started', { text: 'x' })], [])[0].ticket).toBeUndefined();
+  });
+});

@@ -5,11 +5,10 @@
 import type { Backend } from './backend';
 import { errText, h } from './ui';
 import { openTeams } from './roofteams';
-import { ticketGoal } from './roofticket';
+import { type LiftTicket, ticketGoal } from './roofticket';
 import { guidePicker, keepGuide, openGuides } from './roofguides';
 
-/** A ticket coming up the cargo lift: its key, the hive's name, and what the team is told about it. */
-export type LiftTicket = { key: string; title: string; context: string };
+export type { LiftTicket };
 
 const MODELS: [string, string][] = [
   ['', '설정의 기본 모델'],
