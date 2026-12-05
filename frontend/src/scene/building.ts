@@ -37,7 +37,7 @@ export function drawBuilding(s: Scene, width: number, depth: number, rows: numbe
   g.poly(floorPoly(x0, y0, x1 - x0, y1 - y0)).fill(SLAB);
 
   // the core behind the back wall: stairs and the cargo lift, on every floor
-  core(s, g, x1, y0, floor);
+  core(s, g, x0, x1, y0, floor);
 
   // back walls: we look at their inner faces
   const back = iso(x0, y0);
@@ -50,13 +50,15 @@ export function drawBuilding(s: Scene, width: number, depth: number, rows: numbe
     const q = iso(bx, by);
     g.poly([p.x, p.y - 20, q.x, q.y - 20, q.x, q.y - 46, p.x, p.y - 46]).fill(0xcfe1f7);
   };
-  for (let x = 1; x + 1.6 < x1; x += 2.7) win(x, y0, x + 1.6, y0);
+  const { sx, lx } = coreAt(x0, x1);
+  const clear = (x: number) => x + 1.6 < sx + 0.3 || x > sx + 1.9; // no window behind a door
+  for (let x = 1; x + 1.6 < x1; x += 2.7) if (clear(x) && (x + 1.6 < lx + 0.1 || x > lx + 1.6)) win(x, y0, x + 1.6, y0);
   for (let y = 1; y + 1.6 < y1; y += 2.7) win(x0, y, x0, y + 1.6);
   // wall tops
   const t = 0.18;
   g.poly([...Object.values(iso(x0, y0)), ...Object.values(iso(x1, y0)), ...Object.values(iso(x1, y0 + t)), ...Object.values(iso(x0 + t, y0 + t)), ...Object.values(iso(x0 + t, y1)), ...Object.values(iso(x0, y1))].map((v, i) => (i % 2 ? v - WALL_H : v))).fill(tint(WALL, 0.5));
   s.ground.addChild(g);
-  coreDoors(s, x1, y0);
+  coreDoors(s, x0, x1, y0);
   if (floors > 1) {
     // which floor this is, on the front corner of the slab
     const t = label(`${floor < 0 ? "B1" : `${floor + 1}F`}  ${name}`, 13, INK, '700');
@@ -180,9 +182,8 @@ export function drawBuilding(s: Scene, width: number, depth: number, rows: numbe
  * open in the wall's inner face. Clicking them goes to another floor, or
  * up to the roof garden.
  */
-function core(s: Scene, g: Graphics, x1: number, y0: number, floor: number) {
-  const sx = coreX(x1); // the stair house
-  const lx = sx + 2.8; // the lift shaft
+function core(s: Scene, g: Graphics, x0: number, x1: number, y0: number, floor: number) {
+  const { sx, lx } = coreAt(x0, x1); // the stair house, the lift shaft
   // behind the wall (drawn before it, so the wall hides their feet)
   block(g, sx, y0 - 2.4, 2.4, 2.2, WALL_H + 30, 0xeef1f5);
   block(g, sx - 0.1, y0 - 2.5, 2.6, 2.4, 5, 0xd5dbe5, WALL_H + 30);
@@ -198,12 +199,15 @@ function core(s: Scene, g: Graphics, x1: number, y0: number, floor: number) {
   void s;
 }
 
-/** Where the core stands along the back wall: near its middle, never past its end. */
-const coreX = (x1: number) => Math.max(0.6, Math.min(x1 - 5.4, 8.6));
+/**
+ * Where the core stands along the back wall, as on the roof: the stairs in
+ * the back-left corner, the cargo lift at the back wall's far end.
+ */
+const coreAt = (x0: number, x1: number) => ({ sx: x0 + 0.4, lx: Math.max(x0 + 3.4, x1 - 2.4) });
 
 /** The doors of the core in the back wall's inner face, clickable: drawn after the walls. */
-export function coreDoors(s: Scene, x1: number, y0: number) {
-  const sx = coreX(x1);
+export function coreDoors(s: Scene, x0: number, x1: number, y0: number) {
+  const { sx, lx } = coreAt(x0, x1);
   const door = (gx0: number, gx1: number, colour: number, frame: number, what: 'stairs' | 'lift', text: string) => {
     const g = new Graphics();
     const p = iso(gx0, y0);
@@ -232,7 +236,7 @@ export function coreDoors(s: Scene, x1: number, y0: number) {
     t.position.set(m.x - t.width / 2, m.y - 66);
   };
   door(sx + 0.5, sx + 1.7, 0x6f7f99, 0xc9d1dd, 'stairs', '계단');
-  door(sx + 3.1, sx + 4.2, 0x9aa6b8, 0xf0a54a, 'lift', '화물 리프트');
+  door(lx + 0.3, lx + 1.4, 0x9aa6b8, 0xf0a54a, 'lift', '화물 리프트');
 }
 
 /** One stretch of conveyor with its moving slats. */

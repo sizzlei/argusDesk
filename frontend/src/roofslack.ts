@@ -1,0 +1,153 @@
+// The parasol table: every morning Claude reads yesterday's Slack and leaves
+// a summary there. It is a 1:1 chat (kind 'slack') with the Slack server of
+// the antenna and a daily message (app.Routine). Before it exists, the table
+// opens this setup: put Slack on the antenna, sign in, pick the time.
+
+import type { Backend } from './backend';
+import type { MCPServer } from './roofmodel';
+import { PRESETS } from './roofmcp';
+import { errText, h, toast } from './ui';
+
+export const SLACK_KIND = 'slack';
+const SLACK_URL = 'https://mcp.slack.com/mcp';
+
+/** What is sent each morning. {어제} becomes the day before (Friday to Sunday on a Monday). */
+export const SLACK_PROMPT = `{어제} 하루 동안 Slack에서 있었던 일을 요약해 줘.
+- 내가 속한 채널의 주요 논의와 결정 사항
+- 나를 멘션했거나 나에게 온 DM 가운데 답이 필요한 것
+- 내가 해야 할 일 (누가 무엇을 요청했는지, 기한)
+- 장애·배포·변경처럼 운영에 영향이 있는 소식
+채널별로 묶고, 각 항목에 원문 링크를 달아 줘. 메시지는 읽기만 하고 보내거나 반응을 달지 마.
+마지막에 "오늘 먼저 볼 것" 3가지를 꼽아 줘.`;
+
+const SEEN = 'argusdesk.slackSeen';
+/** The day of the last summary I opened (so the table shows a fresh paper until then). */
+export const slackSeen = () => {
+  try {
+    return localStorage.getItem(SEEN) ?? '';
+  } catch {
+    return '';
+  }
+};
+export const markSlackSeen = (day: string) => {
+  try {
+    if (day) localStorage.setItem(SEEN, day);
+  } catch {
+    /* private mode: the paper just stays fresh */
+  }
+};
+
+const isSlack = (s: MCPServer) => s.url?.replace(/\/+$/, '') === SLACK_URL;
+
+/** Opens the setup; `made` is told the new chat's id. */
+export function openSlackSetup(backend: Backend, made: (id: string) => void) {
+  document.querySelector('dialog.roof-slack')?.remove();
+  const dlg = h('dialog', { class: 'confirm roof-new roof-slack' }) as HTMLDialogElement;
+  const close = () => {
+    dlg.close();
+    dlg.remove();
+  };
+  let srv: MCPServer | undefined;
+  let signed = false;
+  let checking = true;
+  const steps = h('ol', { class: 'rs-steps' });
+  const at = h('input', { type: 'time', value: '09:00', 'aria-label': '매일 요약할 시각' }) as HTMLInputElement;
+  const prompt = h('textarea', { rows: '8', 'aria-label': '매일 보낼 내용' }, SLACK_PROMPT) as HTMLTextAreaElement;
+  const error = h('p', { class: 'error', hidden: true });
+  const go = h('button', { class: 'primary' }, '만들기') as HTMLButtonElement;
+  const fail = (e: unknown) => {
+    error.textContent = errText(e);
+    error.hidden = false;
+  };
+
+  const step = (done: boolean, title: string, note: string, action: HTMLElement | null) =>
+    h('li', { class: done ? 'done' : '' }, h('b', {}, done ? `${title} · 완료` : title), h('span', { class: 'quiet' }, note), done ? null : action);
+
+  const draw = () => {
+    const add = h('button', { type: 'button' }, '안테나에 Slack 추가') as HTMLButtonElement;
+    add.onclick = async () => {
+      add.disabled = true;
+      error.hidden = true;
+      try {
+        const p = PRESETS.find((x) => x.server.url === SLACK_URL);
+        if (!p) throw new Error('Slack 프리셋이 없습니다');
+        srv = await backend.roofSaveMCPServer({ ...p.server }, {});
+        draw();
+      } catch (e) {
+        fail(e);
+        add.disabled = false;
+      }
+    };
+    const login = h('button', { type: 'button' }, checking ? '확인 중…' : '브라우저에서 로그인') as HTMLButtonElement;
+    login.disabled = checking;
+    login.onclick = async () => {
+      if (!srv) return;
+      login.disabled = true;
+      login.textContent = '브라우저에서 로그인하세요…';
+      error.hidden = true;
+      try {
+        srv = await backend.roofLoginMCPServer(srv.id);
+        signed = !srv.lastError;
+        if (!signed) throw new Error(srv.lastError);
+      } catch (e) {
+        fail(e);
+      }
+      draw();
+    };
+    steps.replaceChildren(
+      step(!!srv, '1 · Slack을 안테나에 연결', '공식 Slack MCP 서버(mcp.slack.com)를 등록합니다.', add),
+      step(signed, '2 · Slack 로그인', srv ? 'Claude Code가 로그인을 보관합니다. 워크스페이스 관리자가 앱 사용을 허용해야 할 수 있습니다.' : '먼저 1단계를 마치세요.', srv ? login : null),
+      h('li', {}, h('b', {}, '3 · 시각과 요약할 내용'), h('div', { class: 'rn-row' }, at, h('span', { class: 'quiet' }, '앱이 켜져 있으면 이 시각 뒤 첫 기회에 하루 한 번 요약합니다.')), h('details', {}, h('summary', {}, '요약 요청 내용 고치기'), prompt)),
+    );
+    go.disabled = !srv || !signed;
+  };
+
+  go.addEventListener('click', async () => {
+    if (!srv) return;
+    go.disabled = true;
+    error.hidden = true;
+    try {
+      const id = await backend.roofChatOpen({ title: '어제 슬랙 요약', dir: '', model: '', onlySkills: false, skills: [], guide: '', mcp: [srv.id], kind: SLACK_KIND, routine: { at: at.value, prompt: prompt.value.trim() } });
+      close();
+      const [hh, mm] = at.value.split(':').map(Number);
+      const now = new Date();
+      toast(now.getHours() * 60 + now.getMinutes() >= hh * 60 + mm ? '파라솔 테이블에 슬랙 요약을 놓았습니다. 오늘 몫을 곧 받아 옵니다.' : `파라솔 테이블에 슬랙 요약을 놓았습니다. 매일 ${at.value}에 받아 옵니다.`);
+      made(id);
+    } catch (e) {
+      fail(e);
+      go.disabled = false;
+    }
+  });
+
+  dlg.append(
+    h('h3', {}, '아침 슬랙 요약'),
+    h('p', { class: 'quiet' }, '매일 아침 Claude가 전날 Slack을 읽고 파라솔 테이블에 요약을 놓아 둡니다. 읽기 도구(검색·채널·스레드 읽기)는 묻지 않고, 메시지 보내기처럼 바꾸는 도구는 승인을 받습니다.'),
+    steps,
+    error,
+    h('div', { class: 'buttons' }, h('button', { onclick: close }, '취소'), go),
+  );
+  dlg.addEventListener('cancel', (e) => (e.preventDefault(), close()));
+  document.body.append(dlg);
+  dlg.showModal();
+  draw();
+
+  // is Slack on the antenna already, and signed in?
+  void (async () => {
+    try {
+      srv = (await backend.roofMCPServers()).find(isSlack);
+      if (srv) {
+        draw();
+        try {
+          srv = await backend.roofTestMCPServer(srv.id);
+          signed = !srv.lastError;
+        } catch {
+          signed = false; // not signed in (or the CLI could not tell)
+        }
+      }
+    } catch (e) {
+      fail(e);
+    }
+    checking = false;
+    draw();
+  })();
+}

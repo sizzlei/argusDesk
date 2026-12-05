@@ -100,6 +100,7 @@ type Controller struct {
 
 	bud     *budgets
 	budStop func()
+	rouStop func() // the daily routines of chats (chat.go)
 }
 
 // Open opens the encrypted store and starts forwarding every event to emit.
@@ -139,6 +140,7 @@ func Open(cfg config.Config, master crypto.Key, emit func(feed.Item)) (*Controll
 	if emit != nil {
 		c.stop = c.feed.Watch("", emit)
 	}
+	c.rouStop = c.startRoutines()
 	return c, nil
 }
 
@@ -649,6 +651,9 @@ func (c *Controller) StopAll() {
 
 // Close stops every run and closes the store.
 func (c *Controller) Close() error {
+	if c.rouStop != nil {
+		c.rouStop() // before StopAll: no routine starts while turns stop
+	}
 	c.StopAll()
 	if c.stop != nil {
 		c.stop()

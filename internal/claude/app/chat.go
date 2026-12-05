@@ -6,12 +6,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/sizzlei/argusDesk/internal/claude/commmcp"
 	"github.com/sizzlei/argusDesk/internal/claude/domain"
+	"github.com/sizzlei/argusDesk/internal/claude/feed"
 	"github.com/sizzlei/argusDesk/internal/claude/roles"
 	"github.com/sizzlei/argusDesk/internal/claude/skills"
 	"github.com/sizzlei/argusDesk/internal/claude/team"
@@ -50,7 +53,86 @@ type chatState struct {
 	onlySkills              bool // no personal skills, only these
 	skills                  []string
 	guide                   string    // guideline id ("" = none), read afresh each turn
+	mcp                     []string  // MCP servers (antenna ids) it may use
+	kind                    string    // what the roof draws it as ("" = a planter)
+	routine                 *Routine  // a message sent by itself once a day, nil = none
+	ran                     string    // the day the routine last ran (2006-01-02)
 	turn                    *runState // the turn running now, nil between turns
+}
+
+// ChatSpec is what a new chat is opened with.
+type ChatSpec struct {
+	Title      string   `json:"title"`
+	Dir        string   `json:"dir"`   // "" = its own empty folder
+	Model      string   `json:"model"` // "" = the settings' default
+	OnlySkills bool     `json:"onlySkills"`
+	Skills     []string `json:"skills"`
+	Guide      string   `json:"guide"`
+	MCP        []string `json:"mcp"`               // antenna servers it may use; reads run without asking
+	Kind       string   `json:"kind,omitempty"`    // e.g. "slack": the roof draws it as the parasol table
+	Routine    *Routine `json:"routine,omitempty"` // nil = it only answers me
+}
+
+// Routine is a message a chat sends itself once a day: at the first chance
+// after At (local time), while the app runs. {어제} in the prompt becomes the
+// day before (on Monday: Friday to Sunday).
+type Routine struct {
+	At     string `json:"at"` // "09:00"
+	Prompt string `json:"prompt"`
+}
+
+// MaxChatMCP caps the servers of one chat.
+const MaxChatMCP = 5
+
+var kindRe = regexp.MustCompile(`^[a-z0-9-]{0,20}$`)
+
+func checkRoutine(r *Routine) (*Routine, error) {
+	if r == nil {
+		return nil, nil
+	}
+	at := strings.TrimSpace(r.At)
+	if _, err := time.Parse("15:04", at); err != nil {
+		return nil, errors.New("시각은 09:00처럼 적어 주세요")
+	}
+	p := strings.TrimSpace(r.Prompt)
+	if p == "" {
+		return nil, errors.New("매일 보낼 내용을 적어 주세요")
+	}
+	if utf8.RuneCountInString(p) > commmcp.MaxTextChars {
+		return nil, fmt.Errorf("매일 보낼 내용은 %d자까지입니다", commmcp.MaxTextChars)
+	}
+	return &Routine{At: at, Prompt: p}, nil
+}
+
+func strList(v any) []string {
+	var out []string
+	if l, ok := v.([]any); ok {
+		for _, n := range l {
+			if s, ok := n.(string); ok {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// routineEvent: the time is metadata, the prompt is the user's words (the
+// payload, sealed like every message body).
+func routineEvent(id string, r *Routine) domain.Event {
+	if r == nil {
+		return domain.NewEvent(domain.EventChatRoutine, id, "user", "", map[string]any{"off": true})
+	}
+	e := domain.NewEvent(domain.EventChatRoutine, id, "user", "", map[string]any{"at": r.At})
+	e.Payload = []byte(r.Prompt)
+	return e
+}
+
+func routineOf(it feed.Item) *Routine {
+	at, _ := it.Meta["at"].(string)
+	if at == "" || it.Text == "" {
+		return nil
+	}
+	return &Routine{At: at, Prompt: it.Text}
 }
 
 // loadChats rebuilds open chats from history (sessions survive restarts).
@@ -67,19 +149,23 @@ func (c *Controller) loadChats(ctx context.Context) error {
 			model, _ := it.Meta["model"].(string)
 			scratch, _ := it.Meta["scratch"].(bool)
 			only, _ := it.Meta["onlySkills"].(bool)
-			var names []string
-			if l, ok := it.Meta["skills"].([]any); ok {
-				for _, n := range l {
-					if s, ok := n.(string); ok {
-						names = append(names, s)
-					}
-				}
-			}
 			guide, _ := it.Meta["guideId"].(string)
-			chats[it.RunID] = &chatState{id: it.RunID, dir: dir, model: model, scratch: scratch, onlySkills: only, skills: names, guide: guide}
+			kind, _ := it.Meta["kind"].(string)
+			chats[it.RunID] = &chatState{id: it.RunID, dir: dir, model: model, scratch: scratch, onlySkills: only, skills: strList(it.Meta["skills"]), guide: guide, mcp: strList(it.Meta["mcp"]), kind: kind}
+		case string(domain.EventChatRoutine):
+			if ch := chats[it.RunID]; ch != nil {
+				ch.routine = routineOf(it)
+			}
 		case string(domain.EventChatTurn):
-			if s, ok := it.Meta["session"].(string); ok && s != "" && chats[it.RunID] != nil {
-				chats[it.RunID].session = s
+			ch := chats[it.RunID]
+			if ch == nil {
+				continue
+			}
+			if s, ok := it.Meta["session"].(string); ok && s != "" {
+				ch.session = s
+			}
+			if d, ok := it.Meta["routine"].(string); ok && d != "" {
+				ch.ran = d
 			}
 		case string(domain.EventChatEnded):
 			delete(chats, it.RunID)
@@ -93,6 +179,12 @@ func (c *Controller) loadChats(ctx context.Context) error {
 // its own empty folder under the data directory. onlySkills gives it just
 // the named skills instead of every personal one.
 func (c *Controller) ChatStart(ctx context.Context, title, dir, model string, onlySkills bool, names []string, guideID string) (string, error) {
+	return c.ChatOpen(ctx, ChatSpec{Title: title, Dir: dir, Model: model, OnlySkills: onlySkills, Skills: names, Guide: guideID})
+}
+
+// ChatOpen opens a chat (see ChatSpec).
+func (c *Controller) ChatOpen(ctx context.Context, sp ChatSpec) (string, error) {
+	title, dir, model, onlySkills, names, guideID := sp.Title, sp.Dir, sp.Model, sp.OnlySkills, sp.Skills, sp.Guide
 	guide, err := c.guideFor(ctx, guideID)
 	if err != nil {
 		return "", err
@@ -108,6 +200,26 @@ func (c *Controller) ChatStart(ctx context.Context, title, dir, model string, on
 		if err := skills.CheckName(n); err != nil {
 			return "", err
 		}
+	}
+	var servers []string
+	for _, m := range sp.MCP {
+		if m = strings.TrimSpace(m); m == "" || contains(servers, m) {
+			continue
+		}
+		if _, err := c.mcp.Get(ctx, m); err != nil {
+			return "", fmt.Errorf("MCP 서버 %q가 안테나에 없습니다. 먼저 등록하세요", m)
+		}
+		servers = append(servers, m)
+	}
+	if len(servers) > MaxChatMCP {
+		return "", fmt.Errorf("MCP 서버는 %d개까지 고를 수 있습니다", MaxChatMCP)
+	}
+	if !kindRe.MatchString(sp.Kind) {
+		return "", errors.New("알 수 없는 대화 종류입니다")
+	}
+	routine, err := checkRoutine(sp.Routine)
+	if err != nil {
+		return "", err
 	}
 	dir = strings.TrimSpace(dir)
 	scratch := dir == ""
@@ -138,19 +250,36 @@ func (c *Controller) ChatStart(ctx context.Context, title, dir, model string, on
 	if guide.ID != "" {
 		meta["guideId"], meta["guide"] = guide.ID, guide.Name
 	}
+	if len(servers) > 0 {
+		meta["mcp"] = append([]string{}, servers...)
+	}
+	if sp.Kind != "" {
+		meta["kind"] = sp.Kind
+	}
 	e := domain.NewEvent(domain.EventChatStarted, id, "user", "", meta)
 	e.Payload = []byte(title)
 	if _, err := c.bus.Publish(ctx, e); err != nil {
 		return "", err
 	}
+	if routine != nil {
+		if _, err := c.bus.Publish(ctx, routineEvent(id, routine)); err != nil {
+			return "", err
+		}
+	}
 	c.mu.Lock()
-	c.chats[id] = &chatState{id: id, dir: dir, model: model, scratch: scratch, onlySkills: onlySkills, skills: names, guide: guide.ID}
+	c.chats[id] = &chatState{id: id, dir: dir, model: model, scratch: scratch, onlySkills: onlySkills, skills: names, guide: guide.ID, mcp: servers, kind: sp.Kind, routine: routine}
 	c.mu.Unlock()
 	return id, nil
 }
 
 // ChatSend starts one turn with the user's message. One turn at a time.
 func (c *Controller) ChatSend(ctx context.Context, id, text string) error {
+	return c.chatSend(ctx, id, text, "", "")
+}
+
+// chatSend starts a turn. shown is what the chat shows as my line ("" = the
+// text); day marks a routine's run of that day.
+func (c *Controller) chatSend(ctx context.Context, id, text, shown, day string) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return errors.New("보낼 내용을 적어 주세요")
@@ -185,17 +314,35 @@ func (c *Controller) ChatSend(ctx context.Context, id, text string) error {
 	}
 	guide, _ := c.guideFor(ctx, ch.guide) // a guideline removed since: the chat goes on without it
 	disallowed, policy := roles.Role{Tools: chatTools}.Permissions()
+	member := team.Member{
+		Role: ChatRole, Name: "정원사", Abbr: "정원", Prompt: text, RolePrompt: chatPrompt + guide.prompt(),
+		DisallowedTools: disallowed, Policy: &policy, Resume: ch.session,
+		OnlySkills: ch.onlySkills, PluginDir: plugin,
+	}
+	for _, m := range ch.mcp {
+		if err := c.useMCP(ctx, &member, m, true); err != nil {
+			if errors.Is(err, errNoServer) {
+				return fmt.Errorf("MCP 서버 %q가 안테나에서 지워졌습니다. 다시 등록하거나 새 대화를 여세요", m)
+			}
+			return err
+		}
+	}
+	if shown == "" {
+		shown = text
+	}
+	var extra map[string]any
+	if day != "" {
+		extra = map[string]any{"routine": day}
+	}
 	runCtx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	rs := &runState{id: id, cancel: cancel, done: make(chan struct{}), dir: ch.dir, started: time.Now(), roles: []string{ChatRole}}
 	ch.turn = rs
+	if day != "" {
+		ch.ran = day // not again today, even if this turn fails
+	}
 	tm := &team.Team{
-		RunID: id, Title: text, Chat: true, Dir: ch.dir,
-		ClaudeBin: c.settings.ClaudeBin, Model: ch.model,
-		Members: []team.Member{{
-			Role: ChatRole, Name: "정원사", Abbr: "정원", Prompt: text, RolePrompt: chatPrompt + guide.prompt(),
-			DisallowedTools: disallowed, Policy: &policy, Resume: ch.session,
-			OnlySkills: ch.onlySkills, PluginDir: plugin,
-		}},
+		RunID: id, Title: shown, Chat: true, Dir: ch.dir, Extra: extra,
+		ClaudeBin: c.settings.ClaudeBin, Model: ch.model, Members: []team.Member{member},
 		Pub: c.bus, Events: c.store, Human: c.broker.Human, Asker: c.broker,
 		Standing:  c.standingLocked(id), // kept across turns until the chat is closed
 		AutoWrite: c.settings.AutoWrite, SafeShell: c.settings.SafeShell,
@@ -265,4 +412,131 @@ func (c *Controller) chatTurnsLocked() []*runState {
 		}
 	}
 	return out
+}
+
+func contains(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// ---- routines: a message a chat sends itself once a day ------------------------------
+
+// nowFunc is the clock of routines (tests set it).
+var nowFunc = time.Now
+
+// ChatSetRoutine changes or (nil) removes a chat's daily message.
+func (c *Controller) ChatSetRoutine(ctx context.Context, id string, r *Routine) error {
+	r, err := checkRoutine(r)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	ch := c.chats[id]
+	c.mu.Unlock()
+	if ch == nil {
+		return errors.New("닫힌 대화입니다")
+	}
+	if _, err := c.bus.Publish(ctx, routineEvent(id, r)); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	ch.routine = r
+	c.mu.Unlock()
+	return nil
+}
+
+// ChatRunRoutine sends a chat's daily message now (it then counts as today's).
+func (c *Controller) ChatRunRoutine(ctx context.Context, id string) error {
+	return c.runRoutine(ctx, id, nowFunc())
+}
+
+func (c *Controller) runRoutine(ctx context.Context, id string, now time.Time) error {
+	c.mu.Lock()
+	var r *Routine
+	if ch := c.chats[id]; ch != nil {
+		r = ch.routine
+	}
+	c.mu.Unlock()
+	if r == nil {
+		return errors.New("매일 보낼 내용이 없는 대화입니다")
+	}
+	text, label := routineText(r, now)
+	return c.chatSend(ctx, id, text, label, now.Format("2006-01-02"))
+}
+
+// runDue sends every routine whose time has come today and that has not run
+// yet. A chat answering now waits for the next look. It returns the chats
+// it started.
+func (c *Controller) runDue(ctx context.Context, now time.Time) []string {
+	day := now.Format("2006-01-02")
+	mins := now.Hour()*60 + now.Minute()
+	c.mu.Lock()
+	var due []string
+	for id, ch := range c.chats {
+		if ch.routine == nil || ch.ran == day || ch.turn != nil || c.closing {
+			continue
+		}
+		if at, err := time.Parse("15:04", ch.routine.At); err == nil && mins >= at.Hour()*60+at.Minute() {
+			due = append(due, id)
+		}
+	}
+	c.mu.Unlock()
+	sort.Strings(due)
+	var started []string
+	for _, id := range due {
+		if c.runRoutine(ctx, id, now) == nil {
+			started = append(started, id)
+		}
+	}
+	return started
+}
+
+// startRoutines looks for due routines every minute (and soon after the app
+// opens). The returned func stops it.
+func (c *Controller) startRoutines() func() {
+	done, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		tick := time.NewTicker(time.Minute)
+		defer tick.Stop()
+		first := time.After(20 * time.Second)
+		for {
+			select {
+			case <-done:
+				return
+			case <-first:
+			case <-tick.C:
+			}
+			c.runDue(context.Background(), nowFunc())
+		}
+	}()
+	return func() { close(done); <-stopped }
+}
+
+var weekdays = [...]string{"일", "월", "화", "수", "목", "금", "토"}
+
+func dayName(t time.Time) string {
+	return fmt.Sprintf("%s(%s)", t.Format("2006-01-02"), weekdays[t.Weekday()])
+}
+
+// routineText fills {어제} with the day before (on Monday, Friday to Sunday)
+// and gives the short line the chat shows for it.
+func routineText(r *Routine, now time.Time) (text, label string) {
+	from := now.AddDate(0, 0, -1)
+	span := dayName(from)
+	if now.Weekday() == time.Monday {
+		from = now.AddDate(0, 0, -3)
+		span = dayName(from) + " ~ " + dayName(now.AddDate(0, 0, -1))
+	}
+	text = r.Prompt
+	if strings.Contains(text, "{어제}") {
+		text = strings.ReplaceAll(text, "{어제}", span)
+	} else {
+		text += "\n\n(기간: " + span + ")"
+	}
+	return text, fmt.Sprintf("매일 %s 자동 · %s", r.At, span)
 }

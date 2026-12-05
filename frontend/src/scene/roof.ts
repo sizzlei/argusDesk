@@ -9,7 +9,8 @@ import { Container, Graphics, type FederatedPointerEvent } from 'pixi.js';
 import type { Scene } from '../scene';
 import type { Look } from '../avatars';
 import { type BeeState, type HiveView, type RunView, clock, kTok, nowLine } from '../roofmodel';
-import { type ChatView, folderName } from '../roofchat';
+import { type ChatView, folderName, openChatId, today } from '../roofchat';
+import { SLACK_KIND, slackSeen } from '../roofslack';
 import { grid, ROW_GAP, PAD, STOREY, iso } from './grid';
 import { INK, TAGS, shade, tint } from './palette';
 import { label, block, shadow, floorPoly, tree, hedge, person } from './props';
@@ -44,6 +45,7 @@ export const roofActions = {
   send: (_run: string, _to: string, _text: string): Promise<void> => Promise.resolve(),
   newChat: () => {},
   chat: (_id: string) => {},
+  slack: () => {},
   teams: () => {},
   settings: () => {},
   mcp: () => {},
@@ -315,8 +317,9 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
 
   // the left: one planter for each 1:1 chat, a gardener at work while it answers
   s.tag('1:1 대화', 3.0, 13.5, 2, true);
-  const beds = data.chats.slice(-BEDS); // the newest ones; the rest wait on the shelf
-  const shelved = data.chats.slice(0, Math.max(0, data.chats.length - BEDS));
+  const potted = data.chats.filter((c) => c.kind !== SLACK_KIND); // the Slack summary sits at the parasol table
+  const beds = potted.slice(-BEDS); // the newest ones; the rest wait on the shelf
+  const shelved = potted.slice(0, Math.max(0, potted.length - BEDS));
   const bedAt = (i: number) => ({ gx: 0.6 + (i % 2) * 4.7, gy: 4.0 + Math.floor(i / 2) * 3.1 });
   beds.forEach((c, i) => {
     const { gx, gy } = bedAt(i);
@@ -493,7 +496,11 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
   }
 
   // the front: a table under a parasol, hedges and trees along the rail
-  add(5.8, 2.6, (g) => parasol(g, 5.2, 2.0));
+  // the parasol table: the morning Slack summary, or where to set it up
+  const news = data.chats.find((c) => c.kind === SLACK_KIND);
+  const fresh = !!news && news.ranDay === today(new Date(data.now)) && !news.busy && slackSeen() !== news.ranDay && openChatId() !== news.id;
+  add(5.8, 2.6, (g) => parasol(g, 5.2, 2.0, !news || !news.lines.some((l) => l.who === 'bot') ? 'none' : fresh ? 'fresh' : 'read'), () => roofActions.slack());
+  s.tag(!news ? '파라솔 · 아침 슬랙 요약 만들기' : news.gate ? '슬랙 요약 · 승인 대기' : news.busy ? '슬랙 요약 · 읽는 중' : fresh ? '슬랙 요약 · 오늘 도착' : news.routine ? `슬랙 요약 · 매일 ${news.routine.at}` : '슬랙 요약', 5.8, 2.6, 80, fresh || !!news?.gate || (!news && data.ready));
   add(7.5, 13.3, (g) => hedge(g, 5.2, 13.2, 'x', 4.4));
   add(0.4, 13, (g) => tree(g, 0.1, 12.6));
   add(24.4, 13.2, (g) => tree(g, 24.1, 12.8));
@@ -708,10 +715,23 @@ export function honey(g: Graphics, gx: number, gy: number, used: number) {
   block(g, gx - 0.03, gy - 0.03, 0.56, 0.56, 4, 0xc79a2a, H);
 }
 
-function parasol(g: Graphics, gx: number, gy: number) {
+/** The parasol table; paper: the morning Slack summary lying on it (fresh = not read yet, with a coffee). */
+function parasol(g: Graphics, gx: number, gy: number, paper: 'none' | 'fresh' | 'read' = 'none') {
   shadow(g, gx, gy, 1.2, 1.2);
   block(g, gx + 0.2, gy + 0.2, 0.8, 0.8, 4, 0xf4f6f9, 14);
   block(g, gx + 0.55, gy + 0.55, 0.1, 0.1, 14, 0x8a93a6);
+  if (paper !== 'none') {
+    // the folded newspaper: white sheets, a coloured masthead and text lines
+    block(g, gx + 0.28, gy + 0.62, 0.46, 0.3, 1.5, 0xffffff, 18);
+    const a = iso(gx + 0.3, gy + 0.64);
+    const b = iso(gx + 0.72, gy + 0.64);
+    const d = iso(gx + 0.3, gy + 0.9);
+    const lift = 19.5;
+    const at = (u: number, v: number) => [a.x + (b.x - a.x) * u + (d.x - a.x) * v, a.y + (b.y - a.y) * u + (d.y - a.y) * v - lift];
+    g.poly([...at(0, 0), ...at(1, 0), ...at(1, 0.22), ...at(0, 0.22)]).fill(paper === 'fresh' ? 0x7b3f8c : 0xa6a0b4);
+    for (const v of [0.4, 0.6, 0.8]) g.moveTo(...(at(0.08, v) as [number, number])).lineTo(...(at(0.92, v) as [number, number])).stroke({ width: 1, color: 0xc2c8d4 });
+    if (paper === 'fresh') block(g, gx + 0.8, gy + 0.32, 0.14, 0.14, 5, 0xffffff, 18); // a coffee
+  }
   const c = iso(gx + 0.6, gy + 0.6);
   g.moveTo(c.x, c.y - 18).lineTo(c.x, c.y - 62).stroke({ width: 2, color: 0x8a93a6 });
   g.poly([c.x - 46, c.y - 52, c.x, c.y - 74, c.x + 46, c.y - 52, c.x, c.y - 40]).fill(0xf08c3a);

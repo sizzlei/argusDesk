@@ -48,6 +48,7 @@ var withText = map[domain.EventType]bool{
 	domain.EventUserAnswered:  true,
 	domain.EventChatStarted:   true, // chat title
 	domain.EventChatTurn:      true, // the user's message, or why a turn failed
+	domain.EventChatRoutine:   true, // the daily message
 }
 
 // MaxText caps text sent to the UI per item.

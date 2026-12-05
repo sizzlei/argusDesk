@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/sizzlei/argusDesk/internal/claude/gate"
@@ -40,42 +41,62 @@ func (c *Controller) LoginMCPServer(ctx context.Context, id string) (mcpreg.Serv
 // annotations. members[i] belongs to tpl.Roles[i] (roles.Members order).
 func (c *Controller) attachMCP(ctx context.Context, tpl roles.Template, members []team.Member) error {
 	for i, r := range tpl.Roles {
-		m := &members[i]
 		for id, mode := range r.MCP {
 			if mode == roles.ModeDeny {
 				continue
 			}
-			srv, err := c.mcp.Get(ctx, id)
-			if err != nil {
-				return fmt.Errorf("%s 역할에 배정된 MCP 서버 %q가 등록되어 있지 않습니다. 설정 > MCP와 스킬을 확인하세요", r.Name, id)
-			}
-			env, err := c.mcp.AgentEnv(srv)
-			if err != nil {
+			if err := c.useMCP(ctx, &members[i], id, mode == roles.ModeAllow); err != nil {
+				if errors.Is(err, errNoServer) {
+					return fmt.Errorf("%s 역할에 배정된 MCP 서버 %q가 등록되어 있지 않습니다. 설정 > MCP와 스킬을 확인하세요", r.Name, id)
+				}
 				return err
 			}
-			if m.MCPServers == nil {
-				m.MCPServers = map[string]claudecode.MCPServer{}
-			}
-			m.MCPServers[id] = srv.Config()
-			m.Env = append(m.Env, env...)
-			if m.Policy == nil {
-				p := gate.DefaultPolicy()
-				m.Policy = &p
-			}
-			if m.Policy.Known == nil {
-				m.Policy.Known = map[string]gate.Risk{}
-			}
-			if m.Policy.Allow == nil {
-				m.Policy.Allow = map[string]bool{}
-			}
-			for _, t := range srv.Tools {
-				name := srv.ToolName(t.Name)
-				m.Policy.Known[name] = t.Risk
-				if mode == roles.ModeAllow && t.Risk != gate.RiskHigh {
-					m.Policy.Allow[name] = true
-				}
-			}
 		}
+	}
+	return nil
+}
+
+var errNoServer = errors.New("no such MCP server")
+
+// useMCP hands one server to a member. allow: its tools that are not high
+// risk run without asking; for a server whose tools Claude Code lists only
+// after its own login (OAuth), the tools whose names only read.
+func (c *Controller) useMCP(ctx context.Context, m *team.Member, id string, allow bool) error {
+	srv, err := c.mcp.Get(ctx, id)
+	if err != nil {
+		return errNoServer
+	}
+	env, err := c.mcp.AgentEnv(srv)
+	if err != nil {
+		return err
+	}
+	if m.MCPServers == nil {
+		m.MCPServers = map[string]claudecode.MCPServer{}
+	}
+	m.MCPServers[id] = srv.Config()
+	m.Env = append(m.Env, env...)
+	if m.Policy == nil {
+		p := gate.DefaultPolicy()
+		m.Policy = &p
+	}
+	if m.Policy.Known == nil {
+		m.Policy.Known = map[string]gate.Risk{}
+	}
+	if m.Policy.Allow == nil {
+		m.Policy.Allow = map[string]bool{}
+	}
+	for _, t := range srv.Tools {
+		name := srv.ToolName(t.Name)
+		m.Policy.Known[name] = t.Risk
+		if allow && t.Risk != gate.RiskHigh {
+			m.Policy.Allow[name] = true
+		}
+	}
+	if allow && srv.Auth == mcpreg.AuthOAuth && len(srv.Tools) == 0 {
+		if m.Policy.GuessReads == nil {
+			m.Policy.GuessReads = map[string]bool{}
+		}
+		m.Policy.GuessReads[id] = true
 	}
 	return nil
 }

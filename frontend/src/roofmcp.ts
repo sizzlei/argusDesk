@@ -24,6 +24,7 @@ const blank = (): MCPServer => ({ id: '', name: '', transport: 'stdio', command:
 /** Servers many teams use, ready to fill in. Addresses as of 2026-12; change them if a vendor moves. */
 export const PRESETS: { label: string; note: string; server: MCPServer }[] = [
   { label: 'Atlassian (Jira · Confluence)', note: 'OAuth 로그인', server: { id: 'atlassian', name: 'Atlassian', transport: 'http', url: 'https://mcp.atlassian.com/v2/mcp', auth: 'oauth' } },
+  { label: 'Slack', note: 'OAuth 로그인', server: { id: 'slack', name: 'Slack', transport: 'http', url: 'https://mcp.slack.com/mcp', auth: 'oauth' } },
   { label: 'GitHub', note: '개인 액세스 토큰(PAT)', server: { id: 'github', name: 'GitHub', transport: 'http', url: 'https://api.githubcopilot.com/mcp/', headers: { Authorization: 'Bearer ${GITHUB_TOKEN}' }, secrets: ['GITHUB_TOKEN'] } },
   { label: 'Notion', note: 'OAuth 로그인', server: { id: 'notion', name: 'Notion', transport: 'http', url: 'https://mcp.notion.com/mcp', auth: 'oauth' } },
   { label: 'Linear', note: 'OAuth 로그인', server: { id: 'linear', name: 'Linear', transport: 'http', url: 'https://mcp.linear.app/mcp', auth: 'oauth' } },

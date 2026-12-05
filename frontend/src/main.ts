@@ -17,6 +17,7 @@ import { openGuides } from './roofguides';
 import { setLift } from './panel';
 import { openTeams } from './roofteams';
 import { chatsOf, isChat, openChat, openNewChat, refreshChat, type ChatView } from './roofchat';
+import { SLACK_KIND, markSlackSeen, openSlackSetup } from './roofslack';
 import { openRoofSettings } from './roofsettings';
 import { openMCP } from './roofmcp';
 import { openSkills } from './roofskills';
@@ -303,6 +304,13 @@ async function boot() {
   }
   roofActions.newChat = () => openNewChat(backend, (id) => window.setTimeout(() => openChat(backend, roofChats, id), 300));
   roofActions.chat = (id) => openChat(backend, roofChats, id);
+  roofActions.slack = () => {
+    const news = roofChats.find((c) => c.kind === SLACK_KIND);
+    if (!news) return openSlackSetup(backend, (id) => window.setTimeout(() => openChat(backend, roofChats, id), 300));
+    markSlackSeen(news.ranDay);
+    openChat(backend, roofChats, news.id);
+    roofDraw(); // the paper is read now
+  };
   roofActions.teams = () => void openTeams(backend);
   roofActions.settings = () => void openRoofSettings(backend, (s) => {
     roofBudget = s.projectBudget;

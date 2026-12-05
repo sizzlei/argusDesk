@@ -7,7 +7,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/sizzlei/argusDesk/internal/claude/mcpreg"
 	"github.com/sizzlei/argusDesk/internal/claude/skills"
 )
 
@@ -293,5 +295,109 @@ func TestGuides(t *testing.T) {
 	}
 	if _, err := c.StartProject(ctx, ProjectSpec{Template: "research-brief", Goal: "목표", Dir: t.TempDir(), Guide: g.ID}); err == nil {
 		t.Fatal("a removed guide")
+	}
+}
+
+// mcpClaude is argsClaude that also logs the MCP config it was given.
+func mcpClaude(t *testing.T) (bin, log string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake claude is a shell script")
+	}
+	dir := t.TempDir()
+	bin, log = filepath.Join(dir, "claude"), filepath.Join(dir, "args.log")
+	script := "#!/bin/sh\necho \"CALL $*\" >> " + log + "\n" +
+		"while [ $# -gt 0 ]; do if [ \"$1\" = \"--mcp-config\" ]; then cat \"$2\" >> " + log + "; fi; shift; done\n" +
+		`echo '{"type":"system","subtype":"init","session_id":"sess-1"}'` + "\n" +
+		`echo '{"type":"result","subtype":"success","result":"요약입니다","num_turns":1}'` + "\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return bin, log
+}
+
+func TestChatRoutineRunsOncePerDay(t *testing.T) {
+	bin, log := mcpClaude(t)
+	c, s, cfg, key := newController(t, bin)
+	ctx := context.Background()
+	if _, err := c.SaveMCPServer(ctx, mcpreg.Server{ID: "slack", Name: "Slack", Transport: "http", URL: "https://mcp.slack.com/mcp", Auth: mcpreg.AuthOAuth}, nil); err != nil {
+		t.Fatal(err)
+	}
+	daily := &Routine{At: "09:00", Prompt: "{어제} 슬랙 요약"}
+	for _, bad := range []ChatSpec{
+		{MCP: []string{"nope"}},
+		{Routine: &Routine{At: "9시", Prompt: "x"}},
+		{Routine: &Routine{At: "09:00", Prompt: " "}},
+		{Kind: "Bad kind"},
+	} {
+		if _, err := c.ChatOpen(ctx, bad); err == nil {
+			t.Fatalf("must be rejected: %+v", bad)
+		}
+	}
+	id, err := c.ChatOpen(ctx, ChatSpec{Title: "어제 슬랙 요약", MCP: []string{"slack", "slack"}, Kind: "slack", Routine: daily})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mon := func(h, m int) time.Time { return time.Date(2026, 12, 7, h, m, 0, 0, time.Local) } // a Monday
+	if got := c.runDue(ctx, mon(8, 59)); len(got) != 0 {
+		t.Fatalf("too early: %v", got)
+	}
+	if got := c.runDue(ctx, mon(9, 30)); len(got) != 1 || got[0] != id {
+		t.Fatalf("due = %v", got)
+	}
+	waitFor(t, func() bool { return len(c.Status().Chatting) == 0 && countTurns(s, id) == 2 })
+	if got := c.runDue(ctx, mon(10, 0)); len(got) != 0 {
+		t.Fatalf("once a day: %v", got)
+	}
+	b, _ := os.ReadFile(log)
+	if !strings.Contains(string(b), "2026-12-04(금) ~ 2026-12-06(일) 슬랙 요약") || !strings.Contains(string(b), "https://mcp.slack.com/mcp") {
+		t.Fatalf("calls = %s", b)
+	}
+	var shown string
+	s.mu.Lock()
+	for _, it := range s.items {
+		if it.RunID == id && it.Type == "chat.turn" && it.Meta["state"] == "start" {
+			shown = it.Text
+			if it.Meta["routine"] != "2026-12-07" {
+				t.Errorf("turn meta = %v", it.Meta)
+			}
+		}
+	}
+	s.mu.Unlock()
+	if shown != "매일 09:00 자동 · 2026-12-04(금) ~ 2026-12-06(일)" {
+		t.Fatalf("shown = %q", shown)
+	}
+
+	// After a restart it remembers today's run, and the routine itself.
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	c2, err := Open(cfg, key, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c2.Close()
+	if ch := c2.chats[id]; ch == nil || ch.kind != "slack" || len(ch.mcp) != 1 || ch.routine == nil || ch.ran != "2026-12-07" {
+		t.Fatalf("reloaded = %+v", ch)
+	}
+	if got := c2.runDue(ctx, mon(11, 0)); len(got) != 0 {
+		t.Fatalf("ran already today: %v", got)
+	}
+	if err := c2.ChatSetRoutine(ctx, id, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := c2.runDue(ctx, mon(9, 0).AddDate(0, 0, 1)); len(got) != 0 {
+		t.Fatalf("turned off: %v", got)
+	}
+	if err := c2.ChatRunRoutine(ctx, id); err == nil {
+		t.Fatal("no routine, nothing to run")
+	}
+}
+
+func TestRoutineTextOnOtherDays(t *testing.T) {
+	r := &Routine{At: "08:30", Prompt: "요약해 줘"}
+	text, label := routineText(r, time.Date(2026, 12, 9, 8, 30, 0, 0, time.Local)) // Wednesday
+	if text != "요약해 줘\n\n(기간: 2026-12-08(화))" || label != "매일 08:30 자동 · 2026-12-08(화)" {
+		t.Fatalf("%q %q", text, label)
 	}
 }

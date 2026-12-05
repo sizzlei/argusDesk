@@ -253,14 +253,33 @@ func (a *App) RoofDeleteTemplate(id string) error {
 // RoofToolGroups is the permission table of a role: which tools, and whether "allow" may be chosen.
 func (a *App) RoofToolGroups() []roles.ToolGroup { return roles.ToolGroups }
 
-// RoofChatStart opens a 1:1 chat. dir "" = the chat gets its own empty folder;
-// onlySkills gives it just the named skills instead of all my personal ones.
-func (a *App) RoofChatStart(title, dir, model string, onlySkills bool, skills []string, guide string) (string, error) {
+// RoofChatOpen opens a 1:1 chat: a folder ("" = its own empty one), skills,
+// a guideline, MCP servers from the antenna and, optionally, a message it
+// sends itself every day (the morning Slack summary).
+func (a *App) RoofChatOpen(spec capp.ChatSpec) (string, error) {
 	c, err := a.roofCtrl()
 	if err != nil {
 		return "", err
 	}
-	return c.ChatStart(context.Background(), title, dir, model, onlySkills, skills, guide)
+	return c.ChatOpen(context.Background(), spec)
+}
+
+// RoofChatSetRoutine changes (or, with nil, removes) a chat's daily message.
+func (a *App) RoofChatSetRoutine(id string, r *capp.Routine) error {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return err
+	}
+	return c.ChatSetRoutine(context.Background(), id, r)
+}
+
+// RoofChatRunRoutine sends a chat's daily message now.
+func (a *App) RoofChatRunRoutine(id string) error {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return err
+	}
+	return c.ChatRunRoutine(context.Background(), id)
 }
 
 // RoofChatSend sends my message; the answer arrives as roof:item events.

@@ -2,7 +2,8 @@
 // core's own format (internal/claude/feed.Item), so the roof is drawn through
 // the same model as in the app, and its buttons answer.
 
-import type { Guide, Item, MCPServer, PendingReq, SkillDetail, RoofSettings, RoofTemplate, ToolGroup } from './roofmodel';
+import type { ChatSpec, Guide, Item, MCPServer, PendingReq, SkillDetail, RoofSettings, RoofTemplate, ToolGroup } from './roofmodel';
+import type { Routine } from './roofchat';
 
 type Member = { id: string; name: string; abbr: string };
 
@@ -148,6 +149,28 @@ export function roofMock() {
     busy2.delete(id);
     reply(id, text, 3000);
   };
+  const routines = new Map<string, Routine>();
+  const runRoutine = async (id: string) => {
+    const r = routines.get(id);
+    if (!r) throw new Error('매일 보낼 내용이 없는 대화입니다');
+    if (busy2.has(id)) throw new Error('답을 쓰는 중입니다. 끝난 뒤에 보내세요');
+    const d = new Date(Date.now() - 86400_000);
+    const day = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    const span = `${day(d)}(${'일월화수목금토'[d.getDay()]})`;
+    busy2.set(id, 1);
+    push(id, 'chat.turn', 'user', { meta: { state: 'start', routine: day(new Date()) }, text: `매일 ${r.at} 자동 · ${span}` });
+    setTimeout(() => busy2.has(id) && push(id, 'tool.called', `ag_${id}`, { role: 'gardener', meta: { tool: 'mcp__slack__slack_search_public_and_private' } }), 900);
+    setTimeout(() => busy2.has(id) && push(id, 'tool.called', `ag_${id}`, { role: 'gardener', meta: { tool: 'mcp__slack__slack_read_thread' } }), 1800);
+    setTimeout(
+      () =>
+        busy2.has(id) &&
+        finish(
+          id,
+          `${span} 슬랙 요약 (예시)\n\n#db-운영\n- 새벽 배치 지연 원인은 인덱스 누락으로 확인, 오늘 오전 반영 예정 (홍길동)\n- 다음 주 화요일 점검 창 확정\n\n나에게 온 것\n- DM · 김철수: 권한 신청 건 확인 부탁 (답 필요)\n- #dba-요청 멘션: 테이블 용량 문의 2건\n\n오늘 먼저 볼 것\n1. 김철수 DM 답하기\n2. 배치 지연 인덱스 반영 확인\n3. 점검 공지 초안\n\n프로토타입이라 실제 Slack은 읽지 않습니다.`,
+        ),
+      3600,
+    );
+  };
   let settings: RoofSettings = { claudeBin: 'claude', defaultModel: 'sonnet', projectBudget: 800_000, dailyLimit: 5_000_000, gateWaitMinutes: 10, budgetAction: 'stop', maxProjects: 4, maxAgents: 16, notifyGate: true, notifyAsk: true, animation: 'rich', neon: 'off' };
   const servers: MCPServer[] = [
     { id: 'notes-db', name: '노트 DB', transport: 'stdio', command: 'npx', args: ['-y', 'sample-notes-mcp'], env: { NOTES_TOKEN: '${NOTES_TOKEN}' }, secrets: ['NOTES_TOKEN'], tools: [{ name: 'search', readOnly: true, destructive: false, risk: 'read' }, { name: 'append', readOnly: false, destructive: false, risk: 'medium' }], testedAt: new Date(Date.now() - 3 * 3600_000).toISOString() },
@@ -255,13 +278,31 @@ export function roofMock() {
       return { ...next };
     },
     deleteGuide: async (id: string) => void guides.splice(guides.findIndex((x) => x.id === id), 1),
-    chatStart: async (title: string, dir: string, model: string, onlySkills: boolean, picked: string[], guide: string) => {
+    chatOpen: async (sp: ChatSpec) => {
       const id = `chat_${++chats}`;
-      const gone = picked.filter((n) => !skills.some((k) => k.name === n));
-      if (onlySkills && gone.length) throw new Error(`스킬 ${gone[0]}를 씨앗 보관함에서 찾을 수 없습니다`);
-      push(id, 'chat.started', 'user', { text: title || '새 대화', meta: { dir: dir || `~/.argusdesk/roof/chats/${id}`, scratch: !dir, model: model || settings.defaultModel, ...(onlySkills ? { onlySkills: true, skills: picked } : {}), ...(guide ? { guideId: guide, guide: guideName(guide) } : {}) } });
+      const gone = sp.skills.filter((n) => !skills.some((k) => k.name === n));
+      if (sp.onlySkills && gone.length) throw new Error(`스킬 ${gone[0]}를 씨앗 보관함에서 찾을 수 없습니다`);
+      const lost = sp.mcp.find((m) => !servers.some((x) => x.id === m));
+      if (lost) throw new Error(`MCP 서버 "${lost}"가 안테나에 없습니다. 먼저 등록하세요`);
+      if (sp.routine && !/^([01]\d|2[0-3]):[0-5]\d$/.test(sp.routine.at)) throw new Error('시각은 09:00처럼 적어 주세요');
+      const g = sp.guide;
+      push(id, 'chat.started', 'user', { text: sp.title || '새 대화', meta: { dir: sp.dir || `~/.argusdesk/roof/chats/${id}`, scratch: !sp.dir, model: sp.model || settings.defaultModel, ...(sp.onlySkills ? { onlySkills: true, skills: sp.skills } : {}), ...(g ? { guideId: g, guide: guideName(g) } : {}), ...(sp.mcp.length ? { mcp: sp.mcp } : {}), ...(sp.kind ? { kind: sp.kind } : {}) } });
+      if (sp.routine) {
+        routines.set(id, sp.routine);
+        push(id, 'chat.routine', 'user', { meta: { at: sp.routine.at }, text: sp.routine.prompt });
+        const [hh, mm] = sp.routine.at.split(':').map(Number);
+        const now = new Date();
+        if (now.getHours() * 60 + now.getMinutes() >= hh * 60 + mm) setTimeout(() => void runRoutine(id), 1500); // today's, at the first look
+      }
       return id;
     },
+    chatRoutine: async (id: string, r: Routine | null) => {
+      if (r && !/^([01]\d|2[0-3]):[0-5]\d$/.test(r.at)) throw new Error('시각은 09:00처럼 적어 주세요');
+      if (r) routines.set(id, r);
+      else routines.delete(id);
+      push(id, 'chat.routine', 'user', r ? { meta: { at: r.at }, text: r.prompt } : { meta: { off: true } });
+    },
+    chatRun: (id: string) => runRoutine(id),
     chatSend: async (id: string, text: string) => {
       if (busy2.has(id)) throw new Error('답을 쓰는 중입니다. 끝난 뒤에 보내세요');
       turn(id, text);

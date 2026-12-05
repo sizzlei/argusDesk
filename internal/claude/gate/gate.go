@@ -43,6 +43,10 @@ type Policy struct {
 	Allow      map[string]bool // tool name -> approved without asking (Role Studio "허용"); never for high risk
 	Known      map[string]Risk // tool name -> risk read from the MCP server's annotations (설정 > MCP 테스트)
 	AutoRead   bool            // read-only tools run without a gate (default true)
+	// GuessReads: MCP servers (by id) whose tools we could not list, as
+	// with an OAuth server Claude Code signs in to. A tool of theirs whose
+	// name only reads (search, list, get, read…) counts as a read.
+	GuessReads map[string]bool
 }
 
 // DefaultPolicy auto-approves reads.
@@ -85,6 +89,8 @@ func Decide(t Tool, p Policy) (Decision, Risk) {
 	r := Classify(t)
 	if k, ok := p.Known[t.Name]; ok && t.SQL == "" {
 		r = k
+	} else if r == RiskLow && t.SQL == "" && t.ReadOnlyHint == nil && t.DestructiveHint == nil && p.guessed(t.Name) {
+		r = RiskRead
 	}
 	if o, ok := p.Overrides[t.Name]; ok && rank(o) > rank(r) {
 		r = o // overrides may only make a tool stricter
@@ -96,6 +102,44 @@ func Decide(t Tool, p Policy) (Decision, Risk) {
 		return Allow, r // high risk always needs a person (CLAUDE.md rule 4)
 	}
 	return RequireGate, r
+}
+
+// guessed: a tool of a GuessReads server whose name only reads.
+func (p Policy) guessed(name string) bool {
+	rest, ok := strings.CutPrefix(name, "mcp__")
+	if !ok {
+		return false
+	}
+	server, tool, ok := strings.Cut(rest, "__")
+	return ok && p.GuessReads[server] && ReadName(tool)
+}
+
+// Words in a tool name. readWords make it a read only when no other word
+// could change something: an unknown verb asks, as before.
+var (
+	readWords = map[string]bool{"read": true, "search": true, "list": true, "get": true, "fetch": true, "find": true, "view": true, "lookup": true, "show": true, "describe": true, "history": true}
+	nounWords = map[string]bool{"slack": true, "public": true, "private": true, "and": true, "or": true, "all": true, "my": true, "user": true, "users": true, "profile": true, "channel": true, "channels": true, "thread": true, "threads": true, "message": true, "messages": true, "canvas": true, "file": true, "files": true, "info": true, "by": true, "id": true, "ids": true, "members": true, "member": true, "conversation": true, "conversations": true, "replies": true, "emoji": true, "team": true, "workspace": true, "page": true, "pages": true, "issue": true, "issues": true, "project": true, "projects": true, "comments": true, "details": true, "content": true, "space": true, "spaces": true, "resources": true, "accessible": true, "recent": true,
+		"jira": true, "confluence": true, "notion": true, "linear": true, "github": true, "sentry": true, "atlassian": true, "repo": true, "repos": true, "repository": true, "pull": true, "request": true, "requests": true, "commit": true, "commits": true, "branch": true, "branches": true, "event": true, "events": true, "error": true, "errors": true, "log": true, "logs": true, "document": true, "documents": true, "doc": true, "docs": true, "comment": true, "teams": true, "label": true, "labels": true, "status": true, "fields": true, "field": true, "type": true, "types": true, "metadata": true, "site": true, "sites": true, "me": true, "self": true, "for": true, "of": true, "in": true}
+	wordSplit = regexp.MustCompile(`[^a-zA-Z0-9]+|([a-z0-9])([A-Z])`)
+)
+
+// ReadName reports whether a tool's name says it only reads: a read verb
+// (search, list, get, read…) and nothing but plain nouns besides. So
+// slack_read_channel and searchJiraIssues are reads; slack_send_message,
+// slack_create_canvas and read_and_mark are not.
+func ReadName(tool string) bool {
+	words := strings.Fields(strings.ToLower(wordSplit.ReplaceAllString(tool, "$1 $2")))
+	verb := false
+	for _, w := range words {
+		switch {
+		case readWords[w]:
+			verb = true
+		case nounWords[w]:
+		default:
+			return false
+		}
+	}
+	return verb
 }
 
 func rank(r Risk) int {

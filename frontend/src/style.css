@@ -5971,6 +5971,45 @@ dialog.confirm.roof-chat[open] {
 .rc-line.me .rc-text {
   background: #e3ebfb;
 }
+.rc-line.auto {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+.rc-line.auto .rc-text {
+  background: #fff4dc;
+  border: 1px dashed #e2b65c;
+}
+.rc-routine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.rc-routine .rc-gap {
+  flex: 1;
+}
+.roof-new .rn-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.roof-new label.rn-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 10px 0 4px;
+  font-weight: 500;
+  color: inherit;
+  font-size: 13px;
+}
+.roof-new .nc-daily textarea {
+  margin-top: 6px;
+}
 .rc-line.bot .rc-text {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -6591,4 +6630,42 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* the parasol table's setup: the morning Slack summary */
+dialog.confirm.roof-slack {
+  width: min(560px, calc(100vw - 32px));
+}
+.roof-slack .rs-steps {
+  margin: 12px 0 4px;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.roof-slack .rs-steps li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.roof-slack .rs-steps li.done b {
+  color: #2f8a55;
+}
+.roof-slack .rs-steps .rn-row {
+  margin-top: 2px;
+}
+.roof-slack details {
+  width: 100%;
+}
+.roof-slack details summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--quiet);
+}
+.roof-slack details textarea {
+  margin-top: 6px;
+  width: 100%;
+  box-sizing: border-box;
 }

@@ -4,7 +4,8 @@
 // In mock mode (npm run dev:mock) the same interface is served by mock.ts
 // with made-up data, so the screen runs in a plain browser.
 
-import type { Guide, Item, MCPServer, PendingReq, ProjectSpec, SkillDetail, SkillInfo, SkillVersion, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
+import type { ChatSpec, Guide, Item, MCPServer, PendingReq, ProjectSpec, SkillDetail, SkillInfo, SkillVersion, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
+import type { Routine } from './roofchat';
 import type { AppState, BoardError, BoardEvent, CreateForm, GameStats, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
 
 export interface Backend {
@@ -73,7 +74,11 @@ export interface Backend {
   /** claude --version of bin ("" = the saved path). */
   roofClaudeVersion(bin: string): Promise<string>;
   // 1:1 chats: dir "" = the chat's own empty folder
-  roofChatStart(title: string, dir: string, model: string, onlySkills: boolean, skills: string[], guide: string): Promise<string>;
+  roofChatOpen(spec: ChatSpec): Promise<string>;
+  /** null turns the daily message off. */
+  roofChatSetRoutine(id: string, r: Routine | null): Promise<void>;
+  /** Sends the daily message now (it counts as today's). */
+  roofChatRunRoutine(id: string): Promise<void>;
   roofChatSend(id: string, text: string): Promise<void>;
   roofChatStop(id: string): Promise<void>;
   roofChatEnd(id: string): Promise<void>;
@@ -200,7 +205,9 @@ async function real(): Promise<Backend> {
     roofSettings: () => call('RoofSettings'),
     roofSaveSettings: (st) => call('RoofSaveSettings', st),
     roofClaudeVersion: (bin) => call('RoofClaudeVersion', bin),
-    roofChatStart: (title, dir, model, onlySkills, skills, guide) => call('RoofChatStart', title, dir, model, onlySkills, skills, guide),
+    roofChatOpen: (spec) => call('RoofChatOpen', spec),
+    roofChatSetRoutine: (id, r) => call('RoofChatSetRoutine', id, r),
+    roofChatRunRoutine: (id) => call('RoofChatRunRoutine', id),
     roofChatSend: (id, text) => call('RoofChatSend', id, text),
     roofChatStop: (id) => call('RoofChatStop', id),
     roofChatEnd: (id) => call('RoofChatEnd', id),

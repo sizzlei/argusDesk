@@ -61,7 +61,7 @@ type Team struct {
 	RunID     string
 	Title     string         // the goal in the user's words; stored encrypted in run.started
 	Template  string         // template name, for display
-	Extra     map[string]any // more metadata for run.started (e.g. the ticket it came from)
+	Extra     map[string]any // more metadata for run.started / chat.turn start (the ticket it came from, a routine's day)
 	Lead      string         // role that coordinates and may broadcast; "" = commmcp.DefaultLead
 	Dir       string         // the assigned folder (read-write, output)
 	ClaudeBin string         // "" = "claude" on PATH
@@ -177,13 +177,13 @@ func (t *Team) Run(ctx context.Context) (Result, error) {
 		"roles": strings.Join(roles, ","), "dir": dir, "model": t.Model,
 		"lead": lead, "template": t.Template, "members": members,
 	})
+	if t.Chat {
+		started = domain.NewEvent(domain.EventChatTurn, t.RunID, "user", "", map[string]any{"state": "start", "model": t.Model})
+	}
 	for k, v := range t.Extra {
 		if _, taken := started.Meta[k]; !taken {
 			started.Meta[k] = v
 		}
-	}
-	if t.Chat {
-		started = domain.NewEvent(domain.EventChatTurn, t.RunID, "user", "", map[string]any{"state": "start", "model": t.Model})
 	}
 	if t.Title != "" {
 		started.Payload = []byte(t.Title)

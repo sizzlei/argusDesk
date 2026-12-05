@@ -105,3 +105,39 @@ func TestKnownRiskFromAnnotations(t *testing.T) {
 		t.Errorf("unknown tool must ask, got %s", d)
 	}
 }
+
+func TestReadName(t *testing.T) {
+	for name, want := range map[string]bool{
+		"slack_read_channel": true, "slack_search_public_and_private": true, "slack_read_user_profile": true,
+		"searchJiraIssuesUsingJql": false, "getJiraIssue": true, "list_projects": true,
+		"slack_send_message": false, "slack_send_message_draft": false, "slack_create_canvas": false,
+		"slack_update_canvas": false, "read_and_mark": false, "delete_page": false, "search_and_purge": false,
+		"messages": false, "": false,
+	} {
+		if got := ReadName(name); got != want {
+			t.Errorf("ReadName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestGuessReadsOnlyForNamedServers(t *testing.T) {
+	p := DefaultPolicy()
+	p.GuessReads = map[string]bool{"slack": true}
+	if d, _ := Decide(Tool{Name: "mcp__slack__slack_read_channel"}, p); d != Allow {
+		t.Fatal("a read-named tool of a guessed server runs")
+	}
+	if d, _ := Decide(Tool{Name: "mcp__slack__slack_send_message"}, p); d != RequireGate {
+		t.Fatal("sending still asks")
+	}
+	if d, _ := Decide(Tool{Name: "mcp__other__slack_read_channel"}, p); d != RequireGate {
+		t.Fatal("other servers are not guessed")
+	}
+	f := false
+	if d, _ := Decide(Tool{Name: "mcp__slack__slack_read_channel", ReadOnlyHint: &f}, p); d != RequireGate {
+		t.Fatal("annotations win over the name")
+	}
+	p.Known = map[string]Risk{"mcp__slack__slack_read_canvas": RiskLow}
+	if d, _ := Decide(Tool{Name: "mcp__slack__slack_read_canvas"}, p); d != RequireGate {
+		t.Fatal("a known risk wins over the name")
+	}
+}

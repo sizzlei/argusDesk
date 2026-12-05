@@ -53,4 +53,21 @@ describe('chatsOf', () => {
     expect(out[0].lines.at(-1)).toMatchObject({ who: 'note', text: '답을 멈췄습니다' });
     expect(isChat('chat_b') && !isChat('run_1')).toBe(true);
   });
+  it('reads a daily routine, its runs and its MCP servers', () => {
+    const items = [
+      it_('chat_s', 'chat.started', { text: '어제 슬랙 요약', meta: { dir: '/tmp/s', scratch: true, mcp: ['slack'], kind: 'slack' } }),
+      it_('chat_s', 'chat.routine', { meta: { at: '09:00' }, text: '{어제} 요약' }),
+      it_('chat_s', 'chat.turn', { meta: { state: 'start', routine: '2026-12-04' }, text: '매일 09:00 자동 · 2026-12-03(목)' }),
+      it_('chat_s', 'chat.turn', { meta: { state: 'end', reason: 'done' } }),
+    ];
+    const [c] = chatsOf(items, []);
+    expect(c.title).toBe('어제 슬랙 요약');
+    expect(c.kind).toBe('slack');
+    expect(c.mcp).toEqual(['slack']);
+    expect(c.routine).toEqual({ at: '09:00', prompt: '{어제} 요약' });
+    expect(c.ranDay).toBe('2026-12-04');
+    expect(c.lines[0].who).toBe('auto');
+    const [off] = chatsOf([...items, it_('chat_s', 'chat.routine', { meta: { off: true } })], []);
+    expect(off.routine).toBeUndefined();
+  });
 });

@@ -8,12 +8,15 @@ import { type Item, type PendingReq, clock, gatePreview, shortTool } from './roo
 import { confirmAction, errText, h } from './ui';
 import { skillPicker } from './roofskills';
 import { guidePicker, keepGuide, openGuides } from './roofguides';
+import { markSlackSeen, SLACK_KIND } from './roofslack';
 
 /** Chat ids start with this (app.ChatPrefix); projects never do. */
 export const CHAT = 'chat_';
 export const isChat = (runId: string) => runId.startsWith(CHAT);
 
-export type ChatLine = { who: 'me' | 'bot' | 'tool' | 'note'; text: string; at: string };
+export type ChatLine = { who: 'me' | 'auto' | 'bot' | 'tool' | 'note'; text: string; at: string };
+/** A message a chat sends itself every day (app.Routine). */
+export type Routine = { at: string; prompt: string };
 export type ChatGate = { id: string; tool: string; label: string; body: string; cut: boolean; risk: string };
 
 export interface ChatView {
@@ -24,6 +27,10 @@ export interface ChatView {
   onlySkills: boolean; // only the picked skills, not every personal one
   guide: string; // the guideline's name ('' = none)
   skills: string[];
+  mcp: string[]; // antenna servers it may use
+  kind: string; // 'slack' = the morning Slack summary at the parasol table
+  routine?: Routine; // sent by itself once a day
+  ranDay: string; // the day the routine last ran (YYYY-MM-DD)
   model: string;
   startedAt: string;
   lastAt: string;
@@ -36,6 +43,7 @@ export interface ChatView {
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : String(v));
+const list = (v: unknown) => (Array.isArray(v) ? v.map(str) : []);
 const num = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
 const NEW = '새 대화';
 
@@ -47,7 +55,7 @@ export function chatsOf(items: Iterable<Item>, pending: PendingReq[]): ChatView[
   for (const it of items) {
     if (!isChat(it.runId)) continue;
     if (it.type === 'chat.started') {
-      chats.set(it.runId, { id: it.runId, title: it.text || NEW, dir: str(it.meta?.dir), scratch: !!it.meta?.scratch, onlySkills: !!it.meta?.onlySkills, guide: str(it.meta?.guide), skills: Array.isArray(it.meta?.skills) ? (it.meta.skills as unknown[]).map(str) : [], model: str(it.meta?.model), startedAt: it.at, lastAt: it.at, lines: [], busy: false, state: 'idle', tokens: 0, use: new Map() });
+      chats.set(it.runId, { id: it.runId, title: it.text || NEW, dir: str(it.meta?.dir), scratch: !!it.meta?.scratch, onlySkills: !!it.meta?.onlySkills, guide: str(it.meta?.guide), skills: list(it.meta?.skills), mcp: list(it.meta?.mcp), kind: str(it.meta?.kind), ranDay: '', model: str(it.meta?.model), startedAt: it.at, lastAt: it.at, lines: [], busy: false, state: 'idle', tokens: 0, use: new Map() });
       continue;
     }
     const c = chats.get(it.runId);
@@ -56,16 +64,21 @@ export function chatsOf(items: Iterable<Item>, pending: PendingReq[]): ChatView[
       chats.delete(it.runId);
       continue;
     }
-    c.lastAt = it.at;
+    if (it.type !== 'chat.routine') c.lastAt = it.at;
     const last = c.lines[c.lines.length - 1];
     switch (it.type) {
+      case 'chat.routine':
+        c.routine = it.meta?.off || !it.text ? undefined : { at: str(it.meta?.at), prompt: it.text };
+        break;
       case 'chat.turn':
         if (it.meta?.state === 'start') {
           c.busy = true;
           c.state = 'think';
           c.tool = undefined;
-          c.lines.push({ who: 'me', text: it.text ?? '', at: it.at });
-          if (c.title === NEW && it.text) c.title = it.text.split('\n')[0].slice(0, 40);
+          const day = str(it.meta?.routine);
+          if (day) c.ranDay = day;
+          c.lines.push({ who: day ? 'auto' : 'me', text: it.text ?? '', at: it.at });
+          if (c.title === NEW && it.text && !day) c.title = it.text.split('\n')[0].slice(0, 40);
         } else {
           c.busy = false;
           c.state = 'idle';
@@ -120,6 +133,11 @@ export function chatsOf(items: Iterable<Item>, pending: PendingReq[]): ChatView[
   return out.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 }
 
+/** Today, local, as YYYY-MM-DD (the day a routine ran). */
+export function today(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export const folderName = (c: ChatView) => (c.scratch ? '폴더 없음' : c.dir.split(/[\\/]/).filter(Boolean).pop() ?? c.dir);
 
 // ---- starting one ---------------------------------------------------------------------
@@ -152,6 +170,24 @@ export function openNewChat(backend: Backend, started: (id: string) => void) {
     (e) => skillsBox.replaceChildren(h('p', { class: 'error' }, `스킬을 읽지 못했습니다: ${errText(e)}`)),
   );
   const guide = guidePicker(backend, 'nc-guide');
+  // the antenna's servers: tools whose names only read run without asking
+  let mcp: string[] = [];
+  const mcpBox = h('div', { class: 'nc-mcp' }, h('p', { class: 'quiet' }, '안테나를 읽는 중…'));
+  void backend.roofMCPServers().then(
+    (list) =>
+      mcpBox.replaceChildren(
+        list.length
+          ? h('div', { class: 'rn-checks' }, ...list.map((x) => h('label', { class: 'rn-check' }, h('input', { type: 'checkbox', value: x.id, onchange: (e: Event) => ((mcp = (e.target as HTMLInputElement).checked ? [...mcp, x.id] : mcp.filter((m) => m !== x.id)), undefined) }), ` ${x.name}`)))
+          : h('p', { class: 'quiet' }, '안테나에 등록한 서버가 없습니다.'),
+      ),
+    () => mcpBox.replaceChildren(h('p', { class: 'quiet' }, '안테나를 읽지 못했습니다.')),
+  );
+  // a message it sends itself every day
+  const daily = h('input', { type: 'checkbox', id: 'nc-daily' }) as HTMLInputElement;
+  const at = h('input', { type: 'time', value: '09:00', 'aria-label': '매일 보낼 시각' }) as HTMLInputElement;
+  const prompt = h('textarea', { rows: '3', placeholder: '매일 보낼 내용. {어제}는 전날(월요일엔 금~일)로 바뀝니다.', 'aria-label': '매일 보낼 내용' }) as HTMLTextAreaElement;
+  const dailyBox = h('div', { class: 'nc-daily', hidden: true }, h('div', { class: 'rn-row' }, at, h('span', { class: 'quiet' }, '앱이 켜져 있으면 그 시각 뒤 첫 기회에 하루 한 번 보냅니다.')), prompt);
+  daily.addEventListener('change', () => (dailyBox.hidden = !daily.checked));
   const error = h('p', { class: 'error', hidden: true });
   const go = h('button', { class: 'primary' }, '대화 시작') as HTMLButtonElement;
   pick.addEventListener('click', async () => {
@@ -170,7 +206,8 @@ export function openNewChat(backend: Backend, started: (id: string) => void) {
     go.disabled = true;
     error.hidden = true;
     try {
-      const id = await backend.roofChatStart(title.value.trim(), dir, model.value, only, picked, guide.sel.value);
+      const routine = daily.checked ? { at: at.value, prompt: prompt.value.trim() } : undefined;
+      const id = await backend.roofChatOpen({ title: title.value.trim(), dir, model: model.value, onlySkills: only, skills: picked, guide: guide.sel.value, mcp, routine });
       keepGuide(guide.sel.value);
       close();
       started(id);
@@ -193,6 +230,10 @@ export function openNewChat(backend: Backend, started: (id: string) => void) {
     h('div', { class: 'rn-row' }, guide.sel, h('button', { type: 'button', onclick: () => void openGuides(backend, () => void guide.reload()) }, '지침 관리')),
     h('label', {}, '스킬'),
     skillsBox,
+    h('label', {}, 'MCP 서버'),
+    mcpBox,
+    h('label', { class: 'rn-check' }, daily, ' 매일 정해진 시각에 스스로 보내기'),
+    dailyBox,
     error,
     h('div', { class: 'buttons' }, h('button', { onclick: close }, '취소'), go),
   );
@@ -205,6 +246,9 @@ export function openNewChat(backend: Backend, started: (id: string) => void) {
 // ---- the chat window ---------------------------------------------------------------------
 
 let win: { id: string; update: (c: ChatView | undefined) => void } | null = null;
+
+/** The chat whose window is open ('' = none). */
+export const openChatId = () => win?.id ?? '';
 
 /** Gives the open window the latest state (called on every roof redraw). */
 export function refreshChat(chats: ChatView[]) {
@@ -232,6 +276,13 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
   const stop = h('button', {}, '멈추기') as HTMLButtonElement;
   const end = h('button', { class: 'danger rt-left-btn' }, '대화 닫기') as HTMLButtonElement;
   const error = h('p', { class: 'error', hidden: true });
+  // the daily message: when, and a button to get today's now
+  const rAt = h('input', { type: 'time', 'aria-label': '매일 보낼 시각' }) as HTMLInputElement;
+  const rSave = h('button', { type: 'button' }, '시각 바꾸기') as HTMLButtonElement;
+  const rNow = h('button', { type: 'button' }, '지금 받기') as HTMLButtonElement;
+  const rOff = h('button', { type: 'button' }, '끄기') as HTMLButtonElement;
+  const rNote = h('span', { class: 'quiet' });
+  const routineBar = h('div', { class: 'rc-routine', hidden: true }, h('b', {}, '매일'), rAt, rSave, rNote, h('span', { class: 'rc-gap' }), rNow, rOff);
   let cur = first;
   let shown = -1; // lines drawn
   let gateId = '';
@@ -254,6 +305,20 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
     send.disabled = cur.busy;
   };
   send.addEventListener('click', () => void submit());
+  rSave.addEventListener('click', async () => {
+    if (!cur.routine) return;
+    error.hidden = true;
+    await backend.roofChatSetRoutine(cur.id, { at: rAt.value, prompt: cur.routine.prompt }).catch(fail);
+  });
+  rNow.addEventListener('click', async () => {
+    rNow.disabled = true;
+    error.hidden = true;
+    await backend.roofChatRunRoutine(cur.id).catch(fail);
+  });
+  rOff.addEventListener('click', async () => {
+    if (!(await confirmAction('매일 보내기 끄기', `"${cur.title}"이(가) 더는 스스로 보내지 않습니다. 대화는 그대로 남습니다.`, '끄기'))) return;
+    await backend.roofChatSetRoutine(cur.id, null).catch(fail);
+  });
   text.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
@@ -279,7 +344,7 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
     if (!c) return close(); // closed elsewhere
     cur = c;
     head.textContent = c.title;
-    meta.textContent = `${c.scratch ? '폴더 없음' : c.dir} · ${c.model || '기본 모델'} · ${c.onlySkills ? (c.skills.length ? `스킬 ${c.skills.join(', ')}` : '스킬 없음') : '내 스킬 모두'} ${c.guide ? ` · 지침 ${c.guide}` : ''} · ${clock(c.startedAt)} 시작 · ${Math.round(c.tokens / 1000)}k 토큰`;
+    meta.textContent = `${c.scratch ? '폴더 없음' : c.dir} · ${c.model || '기본 모델'} · ${c.onlySkills ? (c.skills.length ? `스킬 ${c.skills.join(', ')}` : '스킬 없음') : '내 스킬 모두'}${c.guide ? ` · 지침 ${c.guide}` : ''}${c.mcp.length ? ` · MCP ${c.mcp.join(', ')}` : ''} · ${clock(c.startedAt)} 시작 · ${Math.round(c.tokens / 1000)}k 토큰`;
     // only new lines are added, so a selection or the scroll is not lost
     const near = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
     if (c.lines.length < shown || (shown <= 0 && c.lines.length)) {
@@ -288,7 +353,7 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
     }
     for (let i = Math.max(0, shown - 1); i < c.lines.length; i++) {
       const l = c.lines[i];
-      const el = h('div', { class: `rc-line ${l.who}` }, l.who === 'me' || l.who === 'bot' ? h('span', { class: 'rc-at' }, clock(l.at)) : null, h('div', { class: 'rc-text' }, l.text));
+      const el = h('div', { class: `rc-line ${l.who}` }, l.who === 'me' || l.who === 'bot' || l.who === 'auto' ? h('span', { class: 'rc-at' }, clock(l.at)) : null, h('div', { class: 'rc-text' }, l.text));
       if (i < shown) log.lastElementChild?.replaceWith(el); // the last line may have grown (tools)
       else log.append(el);
     }
@@ -315,6 +380,13 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
         gate.replaceChildren(h('div', { class: 'roof-gate' }, h('b', {}, `승인 요청 · ${g.tool}`), h('span', { class: 'quiet rg-label', title: g.label }, g.label), h('pre', { class: 'roof-pre' }, g.body + (g.cut ? '\n…(잘림)' : '')), note, h('div', { class: 'buttons' }, ...(g.risk === 'high' ? [yes, no] : [yes, always, no]))));
       }
     }
+    if (c.kind === SLACK_KIND && c.ranDay && !c.busy) markSlackSeen(c.ranDay); // read it here
+    routineBar.hidden = !c.routine;
+    if (c.routine) {
+      if (document.activeElement !== rAt) rAt.value = c.routine.at;
+      rNote.textContent = c.ranDay === today() ? '오늘 몫은 받았습니다' : '오늘 몫은 아직입니다';
+      rNow.disabled = c.busy;
+    }
     state.textContent = c.gate ? '승인을 기다립니다' : c.busy ? (c.state === 'tool' && c.tool ? `작업 중 · ${c.tool}` : '답을 쓰는 중…') : '';
     send.disabled = c.busy;
     stop.hidden = !c.busy;
@@ -325,6 +397,7 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
     h('button', { class: 'close', 'aria-label': '닫기', onclick: close }, '×'),
     head,
     meta,
+    routineBar,
     log,
     gate,
     state,
