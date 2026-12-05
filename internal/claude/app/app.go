@@ -108,7 +108,7 @@ func Open(cfg config.Config, master crypto.Key, emit func(feed.Item)) (*Controll
 	}
 	bus := event.New(st)
 	c := &Controller{cfg: cfg, store: st, bus: bus, feed: &feed.Feed{Store: st, Bus: bus}, lib: &roles.Library{Store: st}, Notifier: notify.System(), runs: map[string]*runState{}, chats: map[string]*chatState{}, bud: newBudgets()}
-	c.mcp = &mcpreg.Registry{Store: st, Keychain: keychain.System()}
+	c.mcp = &mcpreg.Registry{Store: st, Keychain: keychain.System(), ClaudeBin: func() string { return c.Settings().ClaudeBin }}
 	if c.Skills, err = skills.Default(cfg.DataDir); err != nil {
 		st.Close()
 		return nil, err

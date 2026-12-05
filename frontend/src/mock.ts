@@ -688,6 +688,7 @@ export function mockBackend(): Backend {
     roofSaveMCPServer: (srv) => roof.mcpSave(srv),
     roofDeleteMCPServer: (id) => roof.mcpDelete(id),
     roofTestMCPServer: (id) => roof.mcpTest(id),
+    roofLoginMCPServer: (id) => roof.mcpLogin(id),
     roofSkills: () => roof.skills(),
     roofSkillsDir: async () => '~/.claude/skills',
     roofSkill: (name) => roof.skill(name),

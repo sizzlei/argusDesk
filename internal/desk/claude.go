@@ -360,3 +360,13 @@ func (a *App) RoofDeleteGuide(id string) error {
 	}
 	return c.DeleteGuide(context.Background(), id)
 }
+
+// RoofLoginMCPServer opens the browser sign-in of an OAuth MCP server and
+// waits for it (up to five minutes). Claude Code keeps the login.
+func (a *App) RoofLoginMCPServer(id string) (mcpreg.Server, error) {
+	c, err := a.roofCtrl()
+	if err != nil {
+		return mcpreg.Server{}, err
+	}
+	return c.LoginMCPServer(context.Background(), id)
+}

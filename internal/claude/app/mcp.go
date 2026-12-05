@@ -29,6 +29,12 @@ func (c *Controller) TestMCPServer(ctx context.Context, id string) (mcpreg.Serve
 	return c.mcp.Test(ctx, id)
 }
 
+// LoginMCPServer signs in to an OAuth server in the browser (Claude Code
+// keeps the login) and reports how it stands then.
+func (c *Controller) LoginMCPServer(ctx context.Context, id string) (mcpreg.Server, error) {
+	return c.mcp.Login(ctx, id)
+}
+
 // attachMCP gives each member the MCP servers its role uses: the config
 // entry, the secret environment, and the approval policy from the tools'
 // annotations. members[i] belongs to tpl.Roles[i] (roles.Members order).

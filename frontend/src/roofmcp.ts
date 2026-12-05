@@ -21,6 +21,15 @@ const pairs = (text: string, sep: RegExp) => {
 };
 const blank = (): MCPServer => ({ id: '', name: '', transport: 'stdio', command: '', args: [], env: {}, secrets: [] });
 
+/** Servers many teams use, ready to fill in. Addresses as of 2026-12; change them if a vendor moves. */
+export const PRESETS: { label: string; note: string; server: MCPServer }[] = [
+  { label: 'Atlassian (Jira · Confluence)', note: 'OAuth 로그인', server: { id: 'atlassian', name: 'Atlassian', transport: 'http', url: 'https://mcp.atlassian.com/v2/mcp', auth: 'oauth' } },
+  { label: 'GitHub', note: '개인 액세스 토큰(PAT)', server: { id: 'github', name: 'GitHub', transport: 'http', url: 'https://api.githubcopilot.com/mcp/', headers: { Authorization: 'Bearer ${GITHUB_TOKEN}' }, secrets: ['GITHUB_TOKEN'] } },
+  { label: 'Notion', note: 'OAuth 로그인', server: { id: 'notion', name: 'Notion', transport: 'http', url: 'https://mcp.notion.com/mcp', auth: 'oauth' } },
+  { label: 'Linear', note: 'OAuth 로그인', server: { id: 'linear', name: 'Linear', transport: 'http', url: 'https://mcp.linear.app/mcp', auth: 'oauth' } },
+  { label: 'Sentry', note: 'OAuth 로그인', server: { id: 'sentry', name: 'Sentry', transport: 'http', url: 'https://mcp.sentry.dev/mcp', auth: 'oauth' } },
+];
+
 /** Opens the window. */
 export async function openMCP(backend: Backend) {
   const dlg = h('dialog', { class: 'confirm roof-teams roof-mcp' }) as HTMLDialogElement;
@@ -67,12 +76,27 @@ export async function openMCP(backend: Backend) {
           'button',
           { class: `rt-item${draft && !fresh && s.id === draft.id ? ' on' : ''}`, onclick: () => ((draft = JSON.parse(JSON.stringify(s))), (fresh = false), (secrets = {}), (note = ''), draw()) },
           h('b', {}, s.name),
-          h('span', { class: `quiet${s.lastError ? ' task-blocked' : ''}` }, s.lastError ? '연결 실패' : tested(s) ? `도구 ${s.tools?.length ?? 0}개` : '시험 전'),
+          h('span', { class: `quiet${s.lastError ? ' task-blocked' : ''}` }, s.auth === 'oauth' ? (s.lastError ? '로그인 필요 · OAuth' : tested(s) ? '연결됨 · OAuth' : '확인 전 · OAuth') : s.lastError ? '연결 실패' : tested(s) ? `도구 ${s.tools?.length ?? 0}개` : '시험 전'),
         ),
       ),
       !list.length && !fresh ? h('p', { class: 'quiet small' }, '등록한 서버가 없습니다.') : null,
       fresh ? h('div', { class: 'rt-item on' }, h('b', {}, draft?.name || '새 서버'), h('span', { class: 'quiet' }, '저장 전')) : null,
       h('button', { class: 'rt-add', onclick: () => ((draft = blank()), (fresh = true), (secrets = {}), (note = ''), draw()) }, '＋ 새 서버'),
+      (() => {
+        const sel = h('select', { class: 'rm-preset', 'aria-label': '프리셋에서 추가' }, h('option', { value: '' }, '＋ 프리셋에서…'), ...PRESETS.map((p, i) => h('option', { value: String(i) }, `${p.label} · ${p.note}`))) as HTMLSelectElement;
+        sel.addEventListener('change', () => {
+          const p = PRESETS[Number(sel.value)];
+          if (!p) return;
+          let id = p.server.id;
+          for (let n = 2; list.some((x) => x.id === id); n++) id = `${p.server.id}-${n}`;
+          draft = { ...JSON.parse(JSON.stringify(p.server)), id };
+          fresh = true;
+          secrets = {};
+          note = p.server.auth === 'oauth' ? '저장한 뒤 "로그인"을 누르면 브라우저에서 로그인합니다.' : '토큰을 적고 저장하세요.';
+          draw();
+        });
+        return sel;
+      })(),
       h('p', { class: 'quiet small' }, '역할마다 쓸 서버는 팀 게시판(팀 관리)에서 정합니다.'),
     );
     let main: HTMLElement;
@@ -94,7 +118,21 @@ export async function openMCP(backend: Backend) {
       };
       const kind = h('select', {}, h('option', { value: 'stdio' }, 'stdio · 이 PC에서 실행'), h('option', { value: 'http' }, 'http · 주소로 연결')) as HTMLSelectElement;
       kind.value = d.transport;
-      kind.addEventListener('change', () => ((d.transport = kind.value as MCPServer['transport']), draw()));
+      kind.addEventListener('change', () => {
+        d.transport = kind.value as MCPServer['transport'];
+        if (d.transport !== 'http') d.auth = '';
+        draw();
+      });
+      const auth = h('select', {}, h('option', { value: '' }, '토큰 · 헤더에 비밀값'), h('option', { value: 'oauth' }, 'OAuth 로그인 · 브라우저에서')) as HTMLSelectElement;
+      auth.value = d.auth ?? '';
+      auth.addEventListener('change', () => {
+        d.auth = auth.value as MCPServer['auth'];
+        if (d.auth === 'oauth') {
+          d.headers = {};
+          d.secrets = [];
+        }
+        draw();
+      });
       const secretRows = (d.secrets ?? []).map((name) => {
         const el = h('input', { type: 'password', placeholder: fresh ? '값' : '저장됨 · 바꿀 때만 적기', autocomplete: 'off', 'aria-label': `${name} 값` }) as HTMLInputElement;
         el.value = secrets[name] ?? '';
@@ -118,15 +156,22 @@ export async function openMCP(backend: Backend) {
               'div',
               {},
               field('URL', text(d.url ?? '', (v) => (d.url = v.trim()), { class: 'mono', placeholder: 'https://…/mcp' })),
-              field('헤더 · 이름: 값, 비밀값은 ${이름}', area(lines(d.headers, ': '), (v) => (d.headers = pairs(v, /^([^:]+):(.*)$/)), 'Authorization: Bearer ${API_TOKEN}')),
+              field('인증', auth),
+              d.auth === 'oauth'
+                ? h('p', { class: 'quiet small' }, '로그인은 브라우저에서 하고, 그 정보는 이 PC의 Claude Code가 보관합니다(앱은 토큰을 보지 않습니다). 로그인하면 이 서버가 터미널의 Claude Code에도 같은 이름으로 추가됩니다. 에이전트가 이 로그인으로 연결되는지는 첫 프로젝트에서 확인해 주세요. 연결이 안 되면 벌통 카드에 알려 드립니다.')
+                : field('헤더 · 이름: 값, 비밀값은 ${이름}', area(lines(d.headers, ': '), (v) => (d.headers = pairs(v, /^([^:]+):(.*)$/)), 'Authorization: Bearer ${API_TOKEN}')),
             ),
-        field(
-          '비밀값 이름 · 쉼표로 구분 (값은 키체인에 저장)',
-          text((d.secrets ?? []).join(', '), (v) => (d.secrets = v.split(',').map((x) => x.trim()).filter(Boolean)), { class: 'mono', placeholder: 'API_TOKEN' }),
-        ),
-        ...secretRows,
-        h('h4', {}, '도구'),
-        d.lastError
+        d.auth === 'oauth'
+          ? null
+          : field(
+              '비밀값 이름 · 쉼표로 구분 (값은 키체인에 저장)',
+              text((d.secrets ?? []).join(', '), (v) => (d.secrets = v.split(',').map((x) => x.trim()).filter(Boolean)), { class: 'mono', placeholder: 'API_TOKEN' }),
+            ),
+        ...(d.auth === 'oauth' ? [] : secretRows),
+        h('h4', {}, d.auth === 'oauth' ? '상태' : '도구'),
+        d.auth === 'oauth'
+          ? h('p', { class: d.lastError ? 'error' : 'quiet small' }, d.lastError ? d.lastError : t ? '연결됨. 도구 목록은 Claude Code가 가지고 있어서, 이 서버의 도구는 역할에서 허용해도 모두 승인을 받습니다.' : '저장한 뒤 로그인하세요.')
+          : d.lastError
           ? h('p', { class: 'error' }, d.lastError)
           : !t
             ? h('p', { class: 'quiet' }, '저장한 뒤 "연결 시험"을 누르면 서버가 알려 주는 도구와 위험도를 읽어 옵니다.')
@@ -135,7 +180,7 @@ export async function openMCP(backend: Backend) {
                 { class: 'roof-list' },
                 ...(d.tools ?? []).map((x) => h('li', {}, h('b', {}, x.name), h('span', { class: `quiet${x.risk === 'high' ? ' task-blocked' : ''}` }, `위험도 ${RISK[x.risk] ?? x.risk}${x.description ? ` · ${x.description}` : ''}`))),
               ),
-        t ? h('p', { class: 'quiet small' }, `${t.toLocaleString('ko-KR')} 시험 · 위험도 높음은 역할에서 허용해도 항상 승인을 받습니다.`) : null,
+        t ? h('p', { class: 'quiet small' }, `${t.toLocaleString('ko-KR')} 확인${d.auth === 'oauth' ? '' : ' · 위험도 높음은 역할에서 허용해도 항상 승인을 받습니다.'}`) : null,
       );
     }
     const keyed = (d: MCPServer) => Object.fromEntries(Object.entries(secrets).filter(([k, v]) => v && (d.secrets ?? []).includes(k)));
@@ -144,7 +189,7 @@ export async function openMCP(backend: Backend) {
       h('h3', {}, '안테나 · MCP 서버'),
       h('p', { class: 'quiet' }, '에이전트가 쓸 외부 도구를 등록합니다. 비밀값은 설정에 적지 않고 키체인에 둡니다.'),
       h('div', { class: 'rt-body' }, left, main),
-      note ? h('p', { class: /했습니다|읽었습니다/.test(note) ? 'quiet' : 'error' }, note) : null,
+      note ? h('p', { class: /했습니다|읽었습니다|있습니다|하세요|주세요/.test(note) ? 'quiet' : 'error' }, note) : null,
       h(
         'div',
         { class: 'buttons' },
@@ -163,6 +208,22 @@ export async function openMCP(backend: Backend) {
               },
             }, '지우기')
           : null,
+        draft && !fresh && draft.auth === 'oauth'
+          ? h('button', {
+              disabled: busy || undefined,
+              onclick: () =>
+                void run(async () => {
+                  note = '브라우저에서 로그인을 마쳐 주세요 (5분 안)…';
+                  draw();
+                  const out = await backend.roofLoginMCPServer(draft!.id).catch(async (e) => {
+                    await load(draft!.id);
+                    throw e;
+                  });
+                  await load(out.id);
+                  return '로그인했습니다.';
+                }),
+            }, busy ? '기다리는 중' : '로그인')
+          : null,
         draft && !fresh
           ? h('button', {
               disabled: busy || undefined,
@@ -173,7 +234,7 @@ export async function openMCP(backend: Backend) {
                     throw e;
                   });
                   await load(out.id);
-                  return `연결했습니다 · 도구 ${out.tools?.length ?? 0}개를 읽었습니다.`;
+                  return out.auth === 'oauth' ? '연결되어 있습니다.' : `연결했습니다 · 도구 ${out.tools?.length ?? 0}개를 읽었습니다.`;
                 }),
             }, busy ? '시험하는 중' : '연결 시험')
           : null,

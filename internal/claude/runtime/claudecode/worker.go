@@ -202,15 +202,22 @@ func (w *Worker) handle(l Line, res *Result, toolNames map[string]string, publis
 			return
 		}
 		res.Model = l.Model
+		others := map[string]any{} // the other MCP servers' states, e.g. an OAuth one not signed in
 		for _, s := range l.MCPServers {
 			if s.Name == CommServerName {
 				res.CommStatus = s.Status
+			} else {
+				others[s.Name] = s.Status
 			}
 		}
-		publish(domain.EventAgentState, "", map[string]any{
+		meta := map[string]any{
 			"role": w.Role, "to": string(domain.AgentThinking),
 			"session_id": l.SessionID, "model": l.Model, "comm": res.CommStatus,
-		}, nil)
+		}
+		if len(others) > 0 {
+			meta["mcp"] = others
+		}
+		publish(domain.EventAgentState, "", meta, nil)
 
 	case "assistant":
 		if l.Message == nil {

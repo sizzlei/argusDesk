@@ -76,6 +76,7 @@ export type MCPServer = {
   tools?: MCPTool[];
   testedAt?: string;
   lastError?: string;
+  auth?: '' | 'oauth'; // oauth: Claude Code keeps the sign-in
 };
 
 /** A project guideline (internal/claude/app.Guide): rules every member follows. */
@@ -152,6 +153,7 @@ export type RunView = {
   pct: number;
   ticket?: string; // the Jira ticket it was handed over from (the cargo lift)
   guide?: string; // the guideline it followed, by name
+  mcpIssues?: string[]; // MCP servers an agent could not use ("name · state"), from its start
   result?: string; // its final result: the lead's post to the board, or its last answer
   posted?: boolean; // the result went onto the ticket as an internal note
 };
@@ -278,6 +280,12 @@ export function buildRuns(items: Iterable<Item>): RunView[] {
         v.posted = true;
         break;
       case "agent.state": {
+        if (m.mcp && typeof m.mcp === "object") {
+          for (const [n, st] of Object.entries(m.mcp as Record<string, unknown>)) {
+            const line = `${n} · ${str(st)}`;
+            if (str(st) !== "connected" && !(v.mcpIssues ??= []).includes(line)) v.mcpIssues.push(line);
+          }
+        }
         if (!role) break;
         const a = agent(r, role);
         a.state = str(m.to);

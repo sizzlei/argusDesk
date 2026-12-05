@@ -71,3 +71,15 @@ describe('ticket projects', () => {
     expect(buildRuns(items)[0].posted).toBe(true);
   });
 });
+
+describe('MCP states from the agents', () => {
+  it('lists servers an agent could not use', () => {
+    const at = (type: string, extra: Partial<Item> = {}): Item => ({ seq: 1, id: 'm', runId: 'r', type, actor: 'a', at: '2026-12-05T00:00:00Z', ...extra });
+    const [v] = buildRuns([
+      at('run.started', { meta: { roles: 'a,b' } }),
+      at('agent.state', { role: 'a', meta: { to: 'thinking', mcp: { notion: 'needs-auth', wiki: 'connected' } } }),
+      at('agent.state', { role: 'b', meta: { to: 'thinking', mcp: { notion: 'needs-auth' } } }),
+    ]);
+    expect(v.mcpIssues).toEqual(['notion · needs-auth']);
+  });
+});

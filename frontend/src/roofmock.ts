@@ -297,9 +297,24 @@ export function roofMock() {
       return next;
     },
     mcpDelete: async (id: string) => void servers.splice(servers.findIndex((x) => x.id === id), 1),
+    mcpLogin: async (id: string) => {
+      const x = servers.find((s) => s.id === id);
+      if (!x) throw new Error('등록되지 않은 서버입니다');
+      await new Promise((r) => setTimeout(r, 1200));
+      (x as MCPServer & { signedIn?: boolean }).signedIn = true;
+      Object.assign(x, { testedAt: new Date().toISOString(), lastError: undefined, tools: [] });
+      return { ...x };
+    },
     mcpTest: async (id: string) => {
       const x = servers.find((s) => s.id === id);
       if (!x) throw new Error('등록되지 않은 서버입니다');
+      if (x.auth === 'oauth') {
+        await new Promise((r) => setTimeout(r, 400));
+        const ok = (x as MCPServer & { signedIn?: boolean }).signedIn;
+        Object.assign(x, { testedAt: new Date().toISOString(), lastError: ok ? undefined : '로그인이 필요합니다: ! Needs authentication', tools: [] });
+        if (!ok) throw new Error(x.lastError);
+        return { ...x };
+      }
       await new Promise((r) => setTimeout(r, 600));
       x.tools = [{ name: 'lookup', readOnly: true, destructive: false, risk: 'read' }, { name: 'update', readOnly: false, destructive: true, risk: 'high' }];
       x.testedAt = new Date().toISOString();

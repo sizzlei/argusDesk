@@ -82,6 +82,8 @@ export interface Backend {
   roofSaveMCPServer(s: MCPServer, secrets: Record<string, string>): Promise<MCPServer>;
   roofDeleteMCPServer(id: string): Promise<void>;
   roofTestMCPServer(id: string): Promise<MCPServer>;
+  /** Opens the browser sign-in of an OAuth server and waits (up to 5 minutes). */
+  roofLoginMCPServer(id: string): Promise<MCPServer>;
   // my Claude Code skills (the seed cabinet)
   roofSkills(): Promise<SkillInfo[]>;
   roofSkillsDir(): Promise<string>;
@@ -205,6 +207,7 @@ async function real(): Promise<Backend> {
     roofSaveMCPServer: (srv, secrets) => call('RoofSaveMCPServer', srv, secrets),
     roofDeleteMCPServer: (id) => call('RoofDeleteMCPServer', id),
     roofTestMCPServer: (id) => call('RoofTestMCPServer', id),
+    roofLoginMCPServer: (id) => call('RoofLoginMCPServer', id),
     roofSkills: () => call<SkillInfo[] | null>('RoofSkills').then((r) => r ?? []),
     roofSkillsDir: () => call('RoofSkillsDir'),
     roofSkill: (name) => call('RoofSkill', name),

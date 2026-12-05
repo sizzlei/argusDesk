@@ -32,6 +32,9 @@ const (
 	HTTP  = "http"
 )
 
+// AuthOAuth marks a server whose login Claude Code keeps.
+const AuthOAuth = "oauth"
+
 // ToolInfo is one tool as the server described it.
 type ToolInfo struct {
 	Name        string    `json:"name"`
@@ -52,9 +55,12 @@ type Server struct {
 	Env       map[string]string `json:"env,omitempty"`     // stdio; values may use ${SECRET}
 	Headers   map[string]string `json:"headers,omitempty"` // http; values may use ${SECRET}
 	Secrets   []string          `json:"secrets,omitempty"` // names; values in the keychain
-	Tools     []ToolInfo        `json:"tools,omitempty"`   // from the last test
-	TestedAt  time.Time         `json:"testedAt,omitempty"`
-	LastError string            `json:"lastError,omitempty"`
+	// Auth "oauth": an http server that signs in with OAuth. Claude Code
+	// keeps the login (claude mcp login), so the app holds no token.
+	Auth      string     `json:"auth,omitempty"`
+	Tools     []ToolInfo `json:"tools,omitempty"` // from the last test
+	TestedAt  time.Time  `json:"testedAt,omitempty"`
+	LastError string     `json:"lastError,omitempty"`
 }
 
 var (
@@ -73,6 +79,18 @@ func (s Server) Validate() error {
 		return errors.New("argus-comm은 내장 서버 이름이라 쓸 수 없습니다")
 	case strings.TrimSpace(s.Name) == "":
 		return errors.New("이름을 적어 주세요")
+	}
+	switch s.Auth {
+	case "":
+	case AuthOAuth:
+		if s.Transport != HTTP {
+			return errors.New("OAuth 로그인은 http 서버에만 쓸 수 있습니다")
+		}
+		if len(s.Headers) > 0 || len(s.Secrets) > 0 {
+			return errors.New("OAuth 서버는 헤더와 비밀값 없이 등록합니다. 로그인은 Claude Code가 보관합니다")
+		}
+	default:
+		return fmt.Errorf("알 수 없는 인증 방식 %q", s.Auth)
 	}
 	switch s.Transport {
 	case Stdio:
@@ -197,6 +215,8 @@ const KeychainService = "argusdesk-claude-mcp"
 type Registry struct {
 	Store    Store
 	Keychain keychain.Store
+	// ClaudeBin is the claude to run for OAuth servers ("" = "claude").
+	ClaudeBin func() string
 }
 
 // ErrNotFound is returned for an unknown server.
@@ -312,8 +332,11 @@ func (r *Registry) Test(ctx context.Context, id string) (Server, error) {
 	if err != nil {
 		return Server{}, err
 	}
-	sec, err := r.Secrets(s)
-	if err == nil {
+	var sec map[string]string
+	if s.Auth == AuthOAuth {
+		// Claude Code holds the login: ask it how the server stands
+		err = r.cliCheck(ctx, s)
+	} else if sec, err = r.Secrets(s); err == nil {
 		s.Tools, err = Probe(ctx, s, sec)
 	}
 	s.TestedAt = time.Now().UTC()
