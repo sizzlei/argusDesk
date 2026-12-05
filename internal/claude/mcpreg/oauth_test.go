@@ -2,6 +2,7 @@ package mcpreg
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -44,19 +45,36 @@ func fakeCLI(t *testing.T) string {
 	bin := filepath.Join(dir, "claude")
 	script := `#!/bin/sh
 D="` + dir + `"
+case "$1" in --version) echo "2.1.170 (Claude Code)"; exit 0;; esac
 case "$2" in
 get)
   [ -f "$D/added" ] || { echo "No MCP server found with name: $3"; exit 1; }
   if [ -f "$D/in" ]; then st="✓ Connected"; else st="! Needs authentication"; fi
   printf '%s:\n  Scope: User config\n  Status: %s\n  Type: http\n  URL: https://mcp.example.com/mcp\n' "$3" "$st";;
 add-json) echo "$5" > "$D/added";;
-login) touch "$D/in"; echo "Authenticated";;
+login) [ -f "$D/old" ] && { echo "error: unknown command 'login'"; exit 1; }; touch "$D/in"; echo "Authenticated";;
+--version) echo "2.1.170 (Claude Code)";;
 esac
 `
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return bin
+}
+
+func TestOAuthLoginOnOldClaude(t *testing.T) {
+	bin := fakeCLI(t)
+	os.WriteFile(filepath.Join(filepath.Dir(bin), "old"), nil, 0o644)
+	r := &Registry{Store: &memStore{}, Keychain: &keychain.Mem{}, ClaudeBin: func() string { return bin }}
+	ctx := context.Background()
+	if _, err := r.Save(ctx, Server{ID: "notes", Name: "노트", Transport: HTTP, URL: "https://mcp.example.com/mcp", Auth: AuthOAuth}, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, err := r.Login(ctx, "notes")
+	var old *NoLoginError
+	if !errors.As(err, &old) || old.Version != "2.1.170 (Claude Code)" || !strings.Contains(err.Error(), "/mcp → notes") {
+		t.Fatalf("%v", err)
+	}
 }
 
 func TestOAuthLoginFlow(t *testing.T) {

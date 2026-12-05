@@ -87,6 +87,11 @@ func (r *Registry) Login(ctx context.Context, id string) (Server, error) {
 		if lctx.Err() != nil {
 			return Server{}, errors.New("로그인을 5분 안에 마치지 못했습니다")
 		}
+		if strings.Contains(out, "unknown command") {
+			// Claude Code before `mcp login`: the sign-in is in its own /mcp screen
+			ver, _ := r.claude(ctx, "--version")
+			return Server{}, &NoLoginError{ID: s.ID, Version: strings.TrimSpace(ver)}
+		}
 		return Server{}, fmt.Errorf("로그인하지 못했습니다: %s", lastLine(out, err))
 	}
 	return r.Test(ctx, id)
@@ -135,4 +140,20 @@ func lastLine(out string, err error) string {
 		return l
 	}
 	return err.Error()
+}
+
+// NoLoginError: the installed Claude Code has no `mcp login`. The server is
+// already added to it, so signing in from its own /mcp screen works, or
+// updating Claude Code brings the command.
+type NoLoginError struct {
+	ID      string
+	Version string
+}
+
+func (e *NoLoginError) Error() string {
+	v := e.Version
+	if v == "" {
+		v = "설치된 버전"
+	}
+	return fmt.Sprintf("이 PC의 Claude Code(%s)에는 로그인 명령이 없습니다. 터미널에서 claude를 실행해 /mcp → %s → Authenticate로 로그인한 뒤 \"연결 시험\"을 누르세요. 또는 claude update로 Claude Code를 올리면 여기서 바로 로그인됩니다.", v, e.ID)
 }
