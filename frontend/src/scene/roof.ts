@@ -14,7 +14,9 @@ import { grid, ROW_GAP, PAD, STOREY, iso } from './grid';
 import { INK, TAGS, shade, tint } from './palette';
 import { label, block, shadow, floorPoly, tree, hedge, person } from './props';
 import { GONE, CALM } from './parts';
-import { h } from '../ui';
+import { confirmAction, h } from '../ui';
+import { openWindows, roofWindow, updateWindow } from '../roofwin';
+import { dropStage, hiveStage } from '../roofhive';
 
 // ---- what the roof shows ------------------------------------------------------
 
@@ -36,7 +38,7 @@ export interface RoofData {
 /** What the cards' buttons do: given by the screen. */
 export const roofActions = {
   create: () => {},
-  decide: (_gate: string, _approve: boolean, _note: string): Promise<void> => Promise.resolve(),
+  decide: (_gate: string, _approve: boolean, _note: string, _always: boolean): Promise<void> => Promise.resolve(),
   answer: (_ask: string, _text: string): Promise<void> => Promise.resolve(),
   stop: (_run: string): Promise<void> => Promise.resolve(),
   send: (_run: string, _to: string, _text: string): Promise<void> => Promise.resolve(),
@@ -87,37 +89,70 @@ function shelfCard(e: FederatedPointerEvent, chats: ChatView[], now: number) {
   );
 }
 
-function projectCard(e: FederatedPointerEvent, p: HiveView) {
+/** What a project window shows: changes in it are what redraws it. */
+function projectSig(p: HiveView) {
+  const v = p.run;
+  return JSON.stringify([p.gate?.id, p.ask?.id, p.agents.map((a) => a.state), p.tasks.map((t) => t.state), v.messages.length, Math.round(p.budget * 100), v.mcpIssues, nowLine(v), v.ended]);
+}
+
+/** Opens the window of a project (a hive), or brings it forward. */
+function projectWin(p: HiveView) {
+  roofWindow(`run:${p.id}`, p.name, projectSig(p), () => projectBody(p), { wide: true, onClose: () => dropStage(p.id) });
+}
+
+/** Draws open project windows again with the latest state; a finished one says so. */
+function refreshProjects(hives: HiveView[], done: RunView[]) {
+  for (const key of openWindows()) {
+    if (!key.startsWith('run:')) continue;
+    const id = key.slice(4);
+    const p = hives.find((x) => x.id === id);
+    if (p) {
+      updateWindow(key, p.name, projectSig(p), () => projectBody(p));
+      continue;
+    }
+    const v = done.find((x) => x.id === id);
+    updateWindow(key, v?.title ?? '프로젝트', `ended:${v?.ended ?? ''}`, () => [
+      h('p', {}, v ? `이 프로젝트는 끝났습니다 (${({ done: '완료', canceled: '중지', error: '오류' } as Record<string, string>)[v.ended ?? ''] ?? v.ended}).` : '이 프로젝트는 더 이상 진행 중이 아닙니다.'),
+      v ? h('div', { class: 'buttons' }, h('button', { onclick: () => roofActions.replay(v) }, '다시 보기'), v.ticket && v.result ? h('button', { onclick: () => roofActions.handoff(v) }, '결과 메모 보기') : null) : null,
+    ]);
+  }
+}
+
+function projectBody(p: HiveView): (HTMLElement | null)[] {
   const v = p.run;
   const done = p.tasks.filter((t) => t.state === 'done').length;
-  const busy = (el: HTMLButtonElement, run: () => Promise<void>) => {
+  // a button waits for its answer; the window redraws itself when the state changes
+  const busy = (el: HTMLButtonElement, run: () => Promise<void>, after?: () => void) => {
     el.disabled = true;
-    void run().then(shut, () => (el.disabled = false));
+    void run().then(after, () => (el.disabled = false));
   };
   // the approval: what will run, in full (the person approving must see all of it)
   let gate: HTMLElement | null = null;
   if (p.gate) {
     const g = p.gate;
-    const note = h('input', { type: 'text', placeholder: '반려할 때 에이전트에게 남길 말 (선택)' }) as HTMLInputElement;
+    const note = h('input', { type: 'text', placeholder: '반려할 때 에이전트에게 남길 말 (선택)', 'data-keep': `note:${g.id}` }) as HTMLInputElement;
     const yes = h('button', { class: 'primary' }, '승인') as HTMLButtonElement;
+    const always = h('button', { title: `${g.by}이(가) 이 프로젝트가 끝날 때까지 ${g.tool}을(를) 묻지 않고 씁니다. 작업 폴더 밖은 여전히 막힙니다.` }, `승인 · ${g.tool} 계속 허용`) as HTMLButtonElement;
     const no = h('button', {}, '반려') as HTMLButtonElement;
-    yes.onclick = () => busy(yes, () => roofActions.decide(g.id, true, ''));
-    no.onclick = () => busy(no, () => roofActions.decide(g.id, false, note.value.trim()));
+    yes.onclick = () => busy(yes, () => roofActions.decide(g.id, true, '', false));
+    always.onclick = () => busy(always, () => roofActions.decide(g.id, true, '', true));
+    no.onclick = () => busy(no, () => roofActions.decide(g.id, false, note.value.trim(), false));
     gate = h(
       'div',
       { class: 'roof-gate' },
-      h('b', {}, `승인 요청 · ${g.by} · ${g.tool}`),
-      h('span', { class: 'quiet' }, g.label),
+      h('b', {}, `승인 요청 · ${g.by} · ${g.tool}${p.waiting > 1 ? ` · 기다리는 승인 ${p.waiting}개` : ''}`),
+      h('span', { class: 'quiet rg-label', title: g.label }, g.label),
       h('pre', { class: 'roof-pre' }, g.body + (g.cut ? '\n…(잘림)' : '')),
       note,
-      h('div', { class: 'buttons' }, yes, no),
+      h('div', { class: 'buttons' }, yes, g.risk === 'high' ? null : always, no),
+      g.risk === 'high' ? h('p', { class: 'quiet small' }, '위험도가 높은 도구(셸 명령)는 매번 승인합니다.') : null,
     );
   }
   // the lead's question
   let ask: HTMLElement | null = null;
   if (p.ask) {
     const q = p.ask;
-    const text = h('input', { type: 'text', placeholder: '답' }) as HTMLInputElement;
+    const text = h('input', { type: 'text', placeholder: '답', 'data-keep': `ask:${q.id}` }) as HTMLInputElement;
     const send = h('button', { class: 'primary' }, '답하기') as HTMLButtonElement;
     send.onclick = () => text.value.trim() && busy(send, () => roofActions.answer(q.id, text.value.trim()));
     ask = h(
@@ -130,16 +165,19 @@ function projectCard(e: FederatedPointerEvent, p: HiveView) {
     );
   }
   // a message from me to one of them, or all
-  const to = h('select', { 'aria-label': '받는 에이전트' }, h('option', { value: 'all' }, '모두'), ...p.agents.map((a) => h('option', { value: a.role }, a.name))) as HTMLSelectElement;
-  const msg = h('input', { type: 'text', placeholder: '에이전트에게 메시지' }) as HTMLInputElement;
+  const to = h('select', { 'aria-label': '받는 에이전트', 'data-keep': 'to' }, h('option', { value: 'all' }, '모두'), ...p.agents.map((a) => h('option', { value: a.role }, a.name))) as HTMLSelectElement;
+  const msg = h('input', { type: 'text', placeholder: '에이전트에게 메시지', 'data-keep': 'msg' }) as HTMLInputElement;
   const send = h('button', {}, '보내기') as HTMLButtonElement;
-  send.onclick = () => msg.value.trim() && busy(send, () => roofActions.send(v.id, to.value, msg.value.trim()));
+  send.onclick = () => msg.value.trim() && busy(send, () => roofActions.send(v.id, to.value, msg.value.trim()), () => ((msg.value = ''), (send.disabled = false)));
   const stop = h('button', { class: 'danger' }, '프로젝트 중지') as HTMLButtonElement;
-  stop.onclick = () => window.confirm(`"${p.name}"을(를) 중지할까요? 에이전트가 모두 멈춥니다.`) && busy(stop, () => roofActions.stop(v.id));
-  const recent = v.messages.slice(-5);
-  open(
-    e,
-    h('h3', {}, p.name),
+  // the app's own confirm: the desktop web view shows no window.confirm (it just answers no)
+  stop.onclick = async () => (await confirmAction('프로젝트 중지', `"${p.name}"을(를) 중지할까요? 에이전트가 모두 멈춥니다.`, '중지', true)) && busy(stop, () => roofActions.stop(v.id));
+  // left, the hive itself (its bees keep flying across redraws); right, where it stands and what waits for me
+  return [h('div', { class: 'rw-split' }, hiveStage(p), h('div', { class: 'rw-side' }, ...projectSide(p, v, done, gate, ask, to, msg, send, stop).filter((x): x is HTMLElement => !!x)))];
+}
+
+function projectSide(p: HiveView, v: RunView, done: number, gate: HTMLElement | null, ask: HTMLElement | null, to: HTMLElement, msg: HTMLElement, send: HTMLElement, stop: HTMLElement): (HTMLElement | null)[] {
+  return [
     h('p', { class: 'quiet' }, `${p.template || '팀'}${v.guide ? ` · 지침 ${v.guide}` : ''} · Task ${done}/${p.tasks.length} · 예산 ${Math.round(p.budget * 100)}% · ${clock(v.startedAt)} 시작`),
     h('p', {}, nowLine(v)),
     v.mcpIssues?.length ? h('p', { class: 'task-blocked' }, `MCP 서버를 쓰지 못하는 에이전트가 있습니다: ${v.mcpIssues.join(', ')}. 안테나에서 로그인이나 연결을 확인하세요.`) : null,
@@ -149,22 +187,9 @@ function projectCard(e: FederatedPointerEvent, p: HiveView) {
     h('ul', { class: 'roof-list' }, ...p.agents.map((a) => h('li', {}, h('span', { class: `dot tag-${a.colour}` }), `${a.name}${a.lead ? ' (리드)' : ''}`, h('span', { class: 'quiet' }, BEE_TEXT[a.state])))),
     p.tasks.length ? h('h4', {}, 'Task') : null,
     p.tasks.length ? h('ul', { class: 'roof-list' }, ...p.tasks.map((t) => h('li', {}, h('b', {}, t.code), t.title, h('span', { class: `quiet task-${t.state}` }, `${v.agents.find((a) => a.role === t.role)?.name ?? t.role} · ${TASK_TEXT[t.state]}`)))) : null,
-    recent.length ? h('h4', {}, '최근 메시지') : null,
-    recent.length
-      ? h(
-          'ul',
-          { class: 'roof-list msgs' },
-          ...recent.map((m) => {
-            const from = String(m.meta?.from ?? m.role ?? '');
-            const dest = String(m.meta?.to ?? '');
-            const who = (r: string) => (r === 'user' ? '나' : r === 'all' ? '모두' : v.agents.find((a) => a.role === r)?.name ?? r);
-            return h('li', {}, h('b', {}, `${who(from)} → ${who(dest)}`), h('span', { class: 'msg' }, (m.text ?? '').split('\n')[0]));
-          }),
-        )
-      : null,
     h('div', { class: 'buttons roof-send' }, to, msg, send),
     h('div', { class: 'buttons' }, stop),
-  );
+  ];
 }
 
 /** The tickets the cargo lift brought up, and their results waiting to go back. */
@@ -238,6 +263,7 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
   s.signs.removeChildren().forEach((c) => c.destroy(GONE));
   s.things.children.filter((c) => c.label === 'prop').forEach((c) => c.destroy(GONE));
   s.forgetFloor();
+  refreshProjects(data.hives, data.done);
   s.lampLayer.removeChildren().forEach((c) => c.destroy(GONE));
   grid.rowDepths = [D];
   grid.rowGap = ROW_GAP;
@@ -350,7 +376,7 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
   const slot = (i: number) => ({ hx: 11.8 + (i % 2) * 5.6, hy: 4.4 + Math.floor(i / 2) * 4.8 });
   data.hives.slice(0, HIVES).forEach((p, i) => {
     const { hx, hy } = slot(i);
-    const tap = (e: FederatedPointerEvent) => projectCard(e, p);
+    const tap = () => projectWin(p);
     add(hx, hy, (g) => {
       g.poly(floorPoly(hx - 2.0, hy - 1.8, 4.6, 4.4)).fill(TURF);
       g.poly(floorPoly(hx - 1.8, hy - 1.6, 4.2, 4.0)).fill(tint(TURF, 0.25));

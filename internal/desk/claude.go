@@ -177,12 +177,13 @@ func (a *App) RoofPending() ([]human.Request, error) {
 }
 
 // RoofDecide approves or refuses a gated tool call; note goes to the agent.
-func (a *App) RoofDecide(gateID string, approve bool, note string) error {
+// always lets that role use that tool for the rest of the project or chat.
+func (a *App) RoofDecide(gateID string, approve bool, note string, always bool) error {
 	c, err := a.roofCtrl()
 	if err != nil {
 		return err
 	}
-	return c.Decide(gateID, approve, note)
+	return c.Decide(gateID, approve, note, always)
 }
 
 // RoofAnswer answers a lead's question.

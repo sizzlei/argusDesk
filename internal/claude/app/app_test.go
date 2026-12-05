@@ -346,7 +346,7 @@ func TestDecideAndNotify(t *testing.T) {
 		mu.Unlock()
 		return nil
 	})
-	if err := c.Decide("nope", true, ""); err != human.ErrNotPending {
+	if err := c.Decide("nope", true, "", false); err != human.ErrNotPending {
 		t.Fatalf("unknown gate: %v", err)
 	}
 	if err := c.Answer("nope", "  "); err == nil {
@@ -365,7 +365,7 @@ func TestDecideAndNotify(t *testing.T) {
 	if p := c.Pending(); len(p) != 1 || p[0].ID != "G1" {
 		t.Fatalf("pending = %+v", p)
 	}
-	if err := c.Decide("G1", false, "운영에서는 안 됩니다"); err != nil {
+	if err := c.Decide("G1", false, "운영에서는 안 됩니다", false); err != nil {
 		t.Fatal(err)
 	}
 	if <-done {

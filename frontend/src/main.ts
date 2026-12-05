@@ -310,7 +310,7 @@ async function boot() {
   });
   roofActions.mcp = () => void openMCP(backend);
   roofActions.skills = () => void openSkills(backend);
-  roofActions.decide = (gate, approve, note) => backend.roofDecide(gate, approve, note).then(roofDone(approve ? '승인했습니다.' : '반려했습니다.'), (e) => (toast(errText(e), 'error'), Promise.reject(e)));
+  roofActions.decide = (gate, approve, note, always) => backend.roofDecide(gate, approve, note, always).then(roofDone(!approve ? '반려했습니다.' : always ? '승인했습니다. 이 프로젝트에서는 다시 묻지 않습니다.' : '승인했습니다.'), (e) => (toast(errText(e), 'error'), Promise.reject(e)));
   roofActions.answer = (ask, text) => backend.roofAnswer(ask, text).then(roofDone('답을 보냈습니다.'), (e) => (toast(errText(e), 'error'), Promise.reject(e)));
   roofActions.stop = (run) => backend.roofStop(run).then(roofDone('프로젝트를 중지했습니다.'), (e) => (toast(errText(e), 'error'), Promise.reject(e)));
   roofActions.send = (run, to, text) => backend.roofSend(run, to, text).then(() => void toast('메시지를 보냈습니다.'), (e) => (toast(errText(e), 'error'), Promise.reject(e)));

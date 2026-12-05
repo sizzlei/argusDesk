@@ -172,3 +172,32 @@ func TestApprovalPromptWithoutApproverDenies(t *testing.T) {
 		t.Fatalf("err=%v text=%s", err, text(t, res))
 	}
 }
+
+func TestStandingApprovals(t *testing.T) {
+	s, _ := newService(t)
+	asked := 0
+	dir, ap := newApprover(t, s, func(context.Context, Identity, PermissionRequest, gate.Risk) (bool, string, error) {
+		asked++
+		return false, "아니요", nil
+	})
+	ap.Standing = &Standing{}
+	ap.Standing.Allow(researcher.Role, "Write")
+	ap.Standing.Allow(researcher.Role, "Bash")
+	ctx := context.Background()
+	w := PermissionRequest{ToolName: "Write", Input: map[string]any{"file_path": filepath.Join(dir, "a.md"), "content": "x"}}
+	if got, _ := ap.Approve(ctx, researcher, w); !got.Allow {
+		t.Fatal("a standing approval lets the write through")
+	}
+	out := PermissionRequest{ToolName: "Write", Input: map[string]any{"file_path": filepath.Join(filepath.Dir(dir), "x.md"), "content": "x"}}
+	if got, _ := ap.Approve(ctx, researcher, out); got.Allow {
+		t.Fatal("never outside the folder")
+	}
+	if got, _ := ap.Approve(ctx, researcher, PermissionRequest{ToolName: "Bash", Input: map[string]any{"command": "ls"}}); got.Allow || asked != 1 {
+		t.Fatalf("the shell is always asked: %v %d", got, asked)
+	}
+	other := researcher
+	other.Role = "writer"
+	if got, _ := ap.Approve(ctx, other, w); got.Allow || asked != 2 {
+		t.Fatal("another role is asked")
+	}
+}

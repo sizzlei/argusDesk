@@ -90,8 +90,10 @@ type Controller struct {
 	guideMu sync.Mutex            // guideline edits (read-modify-write of one setting)
 	runs    map[string]*runState  // running projects
 	chats   map[string]*chatState // open 1:1 chats (chat.go)
-	queue   []*queuedRun          // waiting projects, FIFO
-	closing bool                  // StopAll in progress: start nothing new
+	// standing approvals ("계속 허용") by run or chat id, for as long as it lasts
+	standing map[string]*commmcp.Standing
+	queue    []*queuedRun // waiting projects, FIFO
+	closing  bool         // StopAll in progress: start nothing new
 
 	settings   Settings
 	lastBackup string
@@ -107,7 +109,7 @@ func Open(cfg config.Config, master crypto.Key, emit func(feed.Item)) (*Controll
 		return nil, err
 	}
 	bus := event.New(st)
-	c := &Controller{cfg: cfg, store: st, bus: bus, feed: &feed.Feed{Store: st, Bus: bus}, lib: &roles.Library{Store: st}, Notifier: notify.System(), runs: map[string]*runState{}, chats: map[string]*chatState{}, bud: newBudgets()}
+	c := &Controller{cfg: cfg, store: st, bus: bus, feed: &feed.Feed{Store: st, Bus: bus}, lib: &roles.Library{Store: st}, Notifier: notify.System(), runs: map[string]*runState{}, chats: map[string]*chatState{}, standing: map[string]*commmcp.Standing{}, bud: newBudgets()}
 	c.mcp = &mcpreg.Registry{Store: st, Keychain: keychain.System(), ClaudeBin: func() string { return c.Settings().ClaudeBin }}
 	if c.Skills, err = skills.Default(cfg.DataDir); err != nil {
 		st.Close()
@@ -411,7 +413,7 @@ func (c *Controller) launchLocked(q *queuedRun) {
 		Dir: q.dir, ClaudeBin: c.settings.ClaudeBin, Model: q.model,
 		Members: q.members,
 		Pub:     c.bus, Events: c.store, Human: c.broker.Human, Asker: c.broker,
-		LeadOnlyBroadcast: c.cfg.LeadOnlyBroadcast,
+		LeadOnlyBroadcast: c.cfg.LeadOnlyBroadcast, Standing: c.standingLocked(q.id),
 	}
 	go func() {
 		defer close(rs.done)
@@ -426,6 +428,7 @@ func (c *Controller) launchLocked(q *queuedRun) {
 		c.mu.Lock()
 		cancel()
 		delete(c.runs, q.id)
+		delete(c.standing, q.id)
 		c.drainLocked()
 		c.mu.Unlock()
 	}()
@@ -482,9 +485,46 @@ func memberInfo(ms []team.Member) []map[string]string {
 func (c *Controller) Pending() []human.Request { return c.broker.Pending() }
 
 // Decide answers an approval. note goes to the agent (the reason for a
-// rejection, or what to change).
-func (c *Controller) Decide(gateID string, approve bool, note string) error {
-	return c.broker.Resolve(gateID, human.Answer{Approve: approve, Text: strings.TrimSpace(note)})
+// rejection, or what to change). always (with approve) lets that role use
+// that tool without asking for the rest of the project or chat, and answers
+// the same requests already waiting; high-risk tools (the shell) are never
+// approved that way.
+func (c *Controller) Decide(gateID string, approve bool, note string, always bool) error {
+	var req *human.Request
+	for _, r := range c.broker.Pending() {
+		if r.ID == gateID {
+			req = &r
+			break
+		}
+	}
+	if err := c.broker.Resolve(gateID, human.Answer{Approve: approve, Text: strings.TrimSpace(note)}); err != nil {
+		return err
+	}
+	if !approve || !always || req == nil || req.Kind != human.KindGate {
+		return nil
+	}
+	if req.Risk == "high" {
+		return errors.New("위험도가 높은 도구는 매번 승인합니다. 이번 한 번만 승인했습니다")
+	}
+	c.mu.Lock()
+	c.standingLocked(req.RunID).Allow(req.Role, req.Tool)
+	c.mu.Unlock()
+	for _, r := range c.broker.Pending() {
+		if r.Kind == human.KindGate && r.RunID == req.RunID && r.Role == req.Role && r.Tool == req.Tool {
+			_ = c.broker.Resolve(r.ID, human.Answer{Approve: true})
+		}
+	}
+	return nil
+}
+
+// standingLocked is the standing approvals of a run or chat. Caller holds c.mu.
+func (c *Controller) standingLocked(id string) *commmcp.Standing {
+	s := c.standing[id]
+	if s == nil {
+		s = &commmcp.Standing{}
+		c.standing[id] = s
+	}
+	return s
 }
 
 // Answer replies to an ask_user question.

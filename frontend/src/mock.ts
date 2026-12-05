@@ -709,7 +709,7 @@ export function mockBackend(): Backend {
     roofDeleteGuide: (id) => roof.deleteGuide(id),
     roofMarkHandoff: (run, ticket) => roof.markHandoff(run, ticket),
     roofStop: (run) => roof.stop(run),
-    roofDecide: (gate, approve, note) => roof.decide(gate, approve, note),
+    roofDecide: (gate, approve, note, always) => roof.decide(gate, approve, note, always),
     roofAnswer: (ask, text) => roof.answer(ask, text),
     roofSend: (run, to, text) => roof.send(run, to, text),
     chooseFolder: async () => '/Users/me/work/order-api',

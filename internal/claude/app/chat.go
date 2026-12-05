@@ -197,6 +197,7 @@ func (c *Controller) ChatSend(ctx context.Context, id, text string) error {
 			OnlySkills: ch.onlySkills, PluginDir: plugin,
 		}},
 		Pub: c.bus, Events: c.store, Human: c.broker.Human, Asker: c.broker,
+		Standing: c.standingLocked(id), // kept across turns until the chat is closed
 	}
 	go func() {
 		defer close(rs.done)
@@ -241,6 +242,7 @@ func (c *Controller) ChatEnd(ctx context.Context, id string) error {
 	c.mu.Lock()
 	ch := c.chats[id]
 	delete(c.chats, id)
+	delete(c.standing, id)
 	c.mu.Unlock()
 	if ch == nil {
 		return errors.New("이미 닫힌 대화입니다")

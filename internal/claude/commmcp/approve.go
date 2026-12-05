@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"sync"
 
 	"github.com/sizzlei/argusDesk/internal/claude/domain"
 	"github.com/sizzlei/argusDesk/internal/claude/gate"
@@ -47,6 +48,7 @@ type PolicyApprover struct {
 	Guard    func(runID string) *workspace.Guard // nil or nil guard: file tools are denied
 	Pub      Publisher
 	Human    HumanFunc // nil: anything that needs a person is denied
+	Standing *Standing // approvals given for the rest of the run (nil = none)
 }
 
 // fileTools maps Claude Code tools to the input field holding a path and
@@ -124,6 +126,9 @@ func (p *PolicyApprover) decide(ctx context.Context, id Identity, req Permission
 	case gate.Deny:
 		return Approval{Message: req.ToolName + "은(는) 이 역할에 허용되지 않은 도구입니다"}, "policy"
 	}
+	if r != gate.RiskHigh && p.Standing.Allowed(id.Role, req.ToolName) {
+		return Approval{Allow: true}, "standing" // the path was checked above, as for every call
+	}
 	if p.Human == nil {
 		return Approval{Message: "사람의 승인이 필요한 작업이라 지금은 실행할 수 없습니다"}, "policy"
 	}
@@ -153,4 +158,33 @@ func AutoHuman(_ context.Context, _ Identity, _ PermissionRequest, risk gate.Ris
 		return false, "위험도가 높은 작업은 Phase 0에서 자동으로 거절합니다", nil
 	}
 	return true, "", nil
+}
+
+// Standing holds the approvals given for the rest of a run ("계속 허용"):
+// a role may use a tool without asking again. High-risk tools never stand.
+type Standing struct {
+	mu sync.Mutex
+	m  map[string]bool
+}
+
+func standingKey(role, tool string) string { return role + "\x00" + tool }
+
+// Allow lets role use tool for the rest of the run.
+func (s *Standing) Allow(role, tool string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.m == nil {
+		s.m = map[string]bool{}
+	}
+	s.m[standingKey(role, tool)] = true
+}
+
+// Allowed tells whether role may use tool without asking.
+func (s *Standing) Allowed(role, tool string) bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.m[standingKey(role, tool)]
 }

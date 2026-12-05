@@ -524,7 +524,8 @@ export interface HiveView {
   agents: { role: string; name: string; short: string; colour: (typeof ROLE_TAGS)[number]; lead: boolean; state: BeeState; task?: number }[];
   tasks: { code: string; title: string; state: 'planned' | 'running' | 'done' | 'blocked'; role: string }[];
   budget: number; // 0..1 of the project budget used
-  gate?: { id: string; tool: string; label: string; body: string; by: string; cut: boolean };
+  gate?: { id: string; tool: string; label: string; body: string; by: string; cut: boolean; risk: string };
+  waiting: number; // approvals and questions waiting for me
   ask?: AskView;
   run: RunView;
 }
@@ -564,7 +565,8 @@ export function hivesOf(runs: RunView[], projectBudget: number): { live: HiveVie
       }),
       tasks: v.tasks.map((t) => ({ code: t.code, title: t.title, state: TASK_STATE[t.status], role: t.owner })),
       budget: projectBudget > 0 ? Math.min(1, v.tokens / projectBudget) : 0,
-      gate: g && pv ? { id: g.subject ?? String(g.seq), tool: shortTool(str(g.meta?.tool)), label: pv.label, body: pv.body, by: v.agents.find((a) => a.role === g.role)?.name ?? roleInfo(g.role ?? '').name, cut: pv.cut } : undefined,
+      gate: g && pv ? { id: g.subject ?? String(g.seq), tool: shortTool(str(g.meta?.tool)), label: pv.label, body: pv.body, by: v.agents.find((a) => a.role === g.role)?.name ?? roleInfo(g.role ?? '').name, cut: pv.cut, risk: str(g.meta?.risk) } : undefined,
+      waiting: v.gatesPending.length + v.asksPending.length,
       ask: v.asksPending[0],
       run: v,
     });

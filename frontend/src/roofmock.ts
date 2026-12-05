@@ -339,7 +339,7 @@ export function roofMock() {
     },
     markHandoff: async (run: string, ticket: string) => void push(run, 'run.handoff', 'user', { meta: { ticket } }),
     stop: async (run: string) => void push(run, 'run.ended', 'core', { meta: { reason: 'canceled' } }),
-    decide: async (gate: string, approve: boolean, note: string) => {
+    decide: async (gate: string, approve: boolean, note: string, _always = false) => {
       const p = pending.get(gate);
       if (!p) throw new Error('이미 처리됐거나 기다리는 요청이 아닙니다');
       pending.delete(gate);

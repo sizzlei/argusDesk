@@ -108,7 +108,8 @@ export interface Backend {
   /** Says a ticket project's result went onto the ticket as an internal note. */
   roofMarkHandoff(run: string, ticket: string): Promise<void>;
   roofStop(run: string): Promise<void>;
-  roofDecide(gate: string, approve: boolean, note: string): Promise<void>;
+  /** always: that role may use that tool for the rest of the project or chat (not the shell). */
+  roofDecide(gate: string, approve: boolean, note: string, always: boolean): Promise<void>;
   roofAnswer(ask: string, text: string): Promise<void>;
   roofSend(run: string, to: string, text: string): Promise<string>;
   /** Asks for a folder on this computer ("" = none chosen). */
@@ -231,7 +232,7 @@ async function real(): Promise<Backend> {
     roofDeleteGuide: (id) => call('RoofDeleteGuide', id),
     roofMarkHandoff: (run, ticket) => call('RoofMarkHandoff', run, ticket),
     roofStop: (run) => call('RoofStop', run),
-    roofDecide: (gate, approve, note) => call('RoofDecide', gate, approve, note),
+    roofDecide: (gate, approve, note, always) => call('RoofDecide', gate, approve, note, always),
     roofAnswer: (ask, text) => call('RoofAnswer', ask, text),
     roofSend: (run, to, text) => call('RoofSend', run, to, text),
     chooseFolder: async (title) => {

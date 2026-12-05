@@ -14,7 +14,7 @@ export const CHAT = 'chat_';
 export const isChat = (runId: string) => runId.startsWith(CHAT);
 
 export type ChatLine = { who: 'me' | 'bot' | 'tool' | 'note'; text: string; at: string };
-export type ChatGate = { id: string; tool: string; label: string; body: string; cut: boolean };
+export type ChatGate = { id: string; tool: string; label: string; body: string; cut: boolean; risk: string };
 
 export interface ChatView {
   id: string;
@@ -112,7 +112,7 @@ export function chatsOf(items: Iterable<Item>, pending: PendingReq[]): ChatView[
     const g = gates.get(c.id);
     if (g && open.has(g.subject ?? '')) {
       const pv = gatePreview(g);
-      c.gate = { id: g.subject ?? '', tool: shortTool(str(g.meta?.tool)), label: pv.label, body: pv.body, cut: pv.cut };
+      c.gate = { id: g.subject ?? '', tool: shortTool(str(g.meta?.tool)), label: pv.label, body: pv.body, cut: pv.cut, risk: str(g.meta?.risk) };
       c.state = 'wait';
     }
     out.push(c);
@@ -304,13 +304,15 @@ export function openChat(backend: Backend, chats: ChatView[], id: string) {
         const note = h('input', { type: 'text', placeholder: '반려할 때 남길 말 (선택)' }) as HTMLInputElement;
         const yes = h('button', { class: 'primary' }, '승인') as HTMLButtonElement;
         const no = h('button', {}, '반려') as HTMLButtonElement;
-        const decide = (ok: boolean, b: HTMLButtonElement) => {
+        const always = h('button', { title: `이 대화를 닫을 때까지 ${g.tool}을(를) 묻지 않습니다. 폴더 밖은 여전히 막힙니다.` }, `승인 · ${g.tool} 계속 허용`) as HTMLButtonElement;
+        const decide = (ok: boolean, b: HTMLButtonElement, keep = false) => {
           b.disabled = true;
-          void backend.roofDecide(g.id, ok, ok ? '' : note.value.trim()).catch((e) => (fail(e), (b.disabled = false)));
+          void backend.roofDecide(g.id, ok, ok ? '' : note.value.trim(), keep).catch((e) => (fail(e), (b.disabled = false)));
         };
         yes.onclick = () => decide(true, yes);
+        always.onclick = () => decide(true, always, true);
         no.onclick = () => decide(false, no);
-        gate.replaceChildren(h('div', { class: 'roof-gate' }, h('b', {}, `승인 요청 · ${g.tool}`), h('span', { class: 'quiet' }, g.label), h('pre', { class: 'roof-pre' }, g.body + (g.cut ? '\n…(잘림)' : '')), note, h('div', { class: 'buttons' }, yes, no)));
+        gate.replaceChildren(h('div', { class: 'roof-gate' }, h('b', {}, `승인 요청 · ${g.tool}`), h('span', { class: 'quiet rg-label', title: g.label }, g.label), h('pre', { class: 'roof-pre' }, g.body + (g.cut ? '\n…(잘림)' : '')), note, h('div', { class: 'buttons' }, ...(g.risk === 'high' ? [yes, no] : [yes, always, no]))));
       }
     }
     state.textContent = c.gate ? '승인을 기다립니다' : c.busy ? (c.state === 'tool' && c.tool ? `작업 중 · ${c.tool}` : '답을 쓰는 중…') : '';

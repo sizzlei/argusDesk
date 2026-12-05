@@ -74,6 +74,7 @@ type Team struct {
 	Policy            *gate.Policy      // nil = gate.DefaultPolicy()
 	Human             commmcp.HumanFunc // nil = calls that need a person are denied
 	Asker             commmcp.Asker     // nil = ask_user tells the agent to assume
+	Standing          *commmcp.Standing // approvals given for the rest of the run
 	LeadOnlyBroadcast bool
 	BaseEnv           []string                    // nil = os.Environ()
 	Tee               func(role string) io.Writer // raw stream per member (debug)
@@ -143,7 +144,7 @@ func (t *Team) Run(ctx context.Context) (Result, error) {
 		Asker:    t.Asker,
 		Roles:    func(string) []string { return roles },
 		Approver: &commmcp.PolicyApprover{
-			Policy: policy, Policies: perRole, Pub: t.Pub, Human: t.Human,
+			Policy: policy, Policies: perRole, Pub: t.Pub, Human: t.Human, Standing: t.Standing,
 			Guard: func(string) *workspace.Guard { return guard },
 		},
 	}

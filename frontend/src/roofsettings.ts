@@ -4,7 +4,7 @@
 
 import type { Backend } from './backend';
 import type { RoofSettings } from './roofmodel';
-import { errText, h } from './ui';
+import { errText, h, toast } from './ui';
 
 const MODELS: [string, string][] = [
   ['sonnet', 'Sonnet'],
@@ -19,7 +19,7 @@ export async function openRoofSettings(backend: Backend, saved: (s: RoofSettings
   try {
     cur = await backend.roofSettings();
   } catch (e) {
-    window.alert(`옥상 설정을 읽지 못했습니다: ${errText(e)}`);
+    toast(`옥상 설정을 읽지 못했습니다: ${errText(e)}`, 'error');
     return;
   }
   const dlg = h('dialog', { class: 'confirm roof-new roof-settings' }) as HTMLDialogElement;

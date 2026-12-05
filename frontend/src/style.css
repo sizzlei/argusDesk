@@ -6360,3 +6360,185 @@ dialog.confirm.roof-replay {
   background: #e6f4ea;
   color: #1e6b3a;
 }
+
+/* roof windows (a project): like the ticket windows, moved, resized, folded */
+.rw {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-width: 360px;
+  min-height: 200px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  overflow: hidden;
+  resize: both;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgb(31 42 68 / 16%);
+  pointer-events: auto;
+  font-size: 13px;
+}
+.rw.front {
+  border-color: #aab6d3;
+  box-shadow: 0 16px 44px rgb(31 42 68 / 26%);
+}
+.rw-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: #f6f8fb;
+  cursor: move;
+  user-select: none;
+}
+.rw-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 700;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rw-buttons {
+  display: inline-flex;
+  flex: none;
+}
+.rw-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px 16px;
+}
+.rw-body h4 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+}
+.rw.mini {
+  height: auto !important;
+  min-height: 0;
+  width: 320px !important;
+  resize: none;
+}
+.rw.mini .rw-body {
+  display: none;
+}
+.rw.mini .rw-head {
+  border-bottom: 0;
+}
+.rw .roof-pre {
+  max-height: 38vh;
+}
+.rw.big .roof-pre {
+  max-height: 55vh;
+}
+.rw .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.rw .roof-gate input,
+.rw .roof-send input {
+  flex: 1;
+  min-width: 0;
+}
+.rw .roof-send select {
+  flex: none;
+}
+.rw button.danger {
+  color: var(--old);
+}
+.roof-gate .rg-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
+/* a project window: the hive on the left, where it stands on the right */
+.rw-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 1fr);
+  gap: 18px;
+  height: 100%;
+  min-height: 0;
+}
+.rw-side {
+  min-height: 0;
+  overflow: auto;
+}
+.rw-body:has(.rw-split) {
+  overflow: hidden;
+}
+.rw-split > .rh,
+.rw-split > .rw-side {
+  overflow: auto;
+}
+.rh {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.rh h4 {
+  margin: 8px 0 6px;
+  font-size: 13px;
+}
+.rh-scene {
+  width: 100%;
+  height: auto;
+  flex: none;
+  border-radius: 10px;
+  background: #f4f8ef;
+}
+.rh-scene .rh-bee {
+  font-size: 10px;
+  font-weight: 700;
+}
+.rh-scene .rh-task {
+  font-size: 9.5px;
+  fill: #5b6475;
+}
+.rh-scene .rh-say {
+  font-size: 10.5px;
+  fill: #1f2a44;
+}
+.rh-log {
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rh-log li {
+  display: flex;
+  flex-direction: column;
+  max-width: 92%;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.rh-log li.me {
+  align-self: flex-end;
+  background: #e3ebfb;
+}
+.rh-log .rh-who {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--c);
+}
+.rh-log .rh-text {
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
