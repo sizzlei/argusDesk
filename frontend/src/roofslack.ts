@@ -1,7 +1,7 @@
-// The parasol table: every morning Claude reads yesterday's Slack and leaves
-// a summary there. It is a 1:1 chat (kind 'slack') with the Slack server of
-// the antenna and a daily message (app.Routine). Before it exists, the table
-// opens this setup: put Slack on the antenna, sign in, pick the time.
+// The AI office's printer: every morning Claude reads yesterday's Slack and
+// prints a summary. It is a 1:1 chat (kind 'slack') with the Slack server of
+// the comms rack and a daily message (app.Routine). Before it exists, the
+// printer opens this setup: put Slack on the rack, sign in, pick the time.
 
 import type { Backend } from './backend';
 import type { MCPServer } from './roofmodel';
@@ -116,7 +116,7 @@ export function openSlackSetup(backend: Backend, made: (id: string) => void) {
       close();
       const [hh, mm] = at.value.split(':').map(Number);
       const t = new Date();
-      toast(right ? '지금 요약하고 있습니다. 내일부터는 매일 ' + at.value + '에 받아 옵니다.' : t.getHours() * 60 + t.getMinutes() >= hh * 60 + mm ? '파라솔 테이블에 슬랙 요약을 놓았습니다. 오늘 몫을 곧 받아 옵니다.' : `파라솔 테이블에 슬랙 요약을 놓았습니다. 매일 ${at.value}에 받아 옵니다.`);
+      toast(right ? '지금 요약하고 있습니다. 내일부터는 매일 ' + at.value + '에 받아 옵니다.' : t.getHours() * 60 + t.getMinutes() >= hh * 60 + mm ? 'AI 사무실 프린터에 슬랙 요약을 연결했습니다. 오늘 몫을 곧 받아 옵니다.' : `AI 사무실 프린터에 슬랙 요약을 연결했습니다. 매일 ${at.value}에 받아 옵니다.`);
       made(id);
     } catch (e) {
       fail(e);
@@ -128,7 +128,7 @@ export function openSlackSetup(backend: Backend, made: (id: string) => void) {
 
   dlg.append(
     h('h3', {}, '아침 슬랙 요약'),
-    h('p', { class: 'quiet' }, '매일 아침 Claude가 전날 Slack을 읽고 파라솔 테이블에 요약을 놓아 둡니다. 읽기 전용이라 승인을 묻지 않습니다: 검색·채널·스레드 읽기만 하고, 메시지 보내기·반응처럼 바꾸는 도구는 묻지 않고 막습니다.'),
+    h('p', { class: 'quiet' }, '매일 아침 Claude가 전날 Slack을 읽고 AI 사무실 프린터로 요약을 뽑아 둡니다. 읽기 전용이라 승인을 묻지 않습니다: 검색·채널·스레드 읽기만 하고, 메시지 보내기·반응처럼 바꾸는 도구는 묻지 않고 막습니다.'),
     steps,
     error,
     h('div', { class: 'buttons' }, h('button', { onclick: close }, '취소'), now, go),

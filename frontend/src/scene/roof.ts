@@ -195,12 +195,12 @@ function projectSide(p: HiveView, v: RunView, done: number, gate: HTMLElement | 
   ];
 }
 
-/** The tickets the cargo lift brought up, and their results waiting to go back. */
+/** The mail counter's card: tickets handed over, and their results waiting to go back. */
 export function liftCard(e: FederatedPointerEvent, runs: RunView[]) {
   const state = (v: RunView) => (v.queued ? '대기' : !v.ended ? '진행 중' : v.ended !== 'done' ? (v.ended === 'canceled' ? '중지' : '오류') : v.posted ? '메모 올림' : v.result ? '결과 메모 대기' : '결과 없음');
   open(
     e,
-    h('h3', {}, '화물 리프트'),
+    h('h3', {}, '우편실 · 맡긴 티켓'),
     h('p', { class: 'quiet' }, '티켓 창 위쪽의 "AI 사무실에 맡기기"로 티켓을 Claude 팀에 맡깁니다. 끝나면 결과를 내부 메모 초안으로 보여 드립니다.'),
     runs.length
       ? h(
@@ -305,11 +305,11 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
   s.tag('화물 리프트 · AI 사무실로', 23, 2.8, 78, false);
   s.tag(`태양광 · 오늘 ${kTok(data.today)} 토큰`, 8.6, 1.4, 40, false);
 
-  // the parasol table: the morning Slack summary, or where to set it up
+  // the parasol table: the morning paper lies here too (it is printed in the office)
   const news = data.chats.find(isSlackChat);
   const fresh = !!news && news.ranDay === today(new Date(data.now)) && !news.busy && slackSeen() !== news.ranDay && openChatId() !== news.id;
   add(5.8, 2.6, (g) => parasol(g, 5.2, 2.0, !news || !news.lines.some((l) => l.who === 'bot') ? 'none' : fresh ? 'fresh' : 'read'), () => roofActions.slack());
-  s.tag(!news ? '파라솔 · 아침 슬랙 요약 만들기' : news.gate ? '슬랙 요약 · 승인 대기' : news.busy ? '슬랙 요약 · 읽는 중' : fresh ? '슬랙 요약 · 오늘 도착' : news.routine ? `슬랙 요약 · 매일 ${news.routine.at}` : '슬랙 요약', 5.8, 2.6, 80, fresh || !!news?.gate || (!news && data.ready));
+  s.tag(`파라솔 · 슬랙 요약은 ${floors}F 프린터로`, 5.8, 2.6, 80, false).alpha = 0.8;
 
   // the rest area: benches on the deck, where the robots of quiet chats sit in the sun
   const benches = [

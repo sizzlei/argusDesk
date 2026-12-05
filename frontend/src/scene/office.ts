@@ -12,8 +12,8 @@
 import { Graphics, type FederatedPointerEvent } from 'pixi.js';
 import type { Scene } from '../scene';
 import type { HiveView, RunView } from '../roofmodel';
-import { isSlackChat } from '../roofslack';
-import type { ChatView } from '../roofchat';
+import { isSlackChat, slackSeen } from '../roofslack';
+import { type ChatView, openChatId, today } from '../roofchat';
 import { grid, ROW_GAP, PAD, iso } from './grid';
 import { TAGS, shade, tint } from './palette';
 import { block, shadow, floorPoly, tree, plant, cooler } from './props';
@@ -105,9 +105,9 @@ export function drawOffice(s: Scene, floors: number, data: RoofData): (ms: numbe
 
   // ---- the back wall: the plant room, the comms rack, the notice board, the archive, the mail counter
   add(3.9, 0.0, (g) => plantRoom(g, 3.2, -0.62), () => roofActions.settings());
-  s.tag('설비실 · 설정', 3.6, 0.2, 40, data.ready);
+  s.tag('설비실 · 설정', 3.6, 0.2, 40, false);
   const rackG = add(5.9, 0.0, () => {}, () => roofActions.mcp());
-  s.tag('통신 랙 · MCP 서버', 5.9, 0.1, 86, data.ready);
+  s.tag('통신 랙 · MCP 서버', 5.9, 0.1, 86, false);
   moving.push((_ms, T) => commsRack(rackG, 5.3, -0.62, T));
   const waits = waitingOf(data);
   const boardG = add(9.2, 0.0, () => {}, (e) => boardCard(e, data));
@@ -123,14 +123,14 @@ export function drawOffice(s: Scene, floors: number, data: RoofData): (ms: numbe
 
   // ---- the left wall: the library, the binders, the org chart
   add(-0.3, 4.0, (g) => library(g, -0.62, 3.1), () => roofActions.skills());
-  s.tag('자료실 · 스킬', -0.3, 4.0, 74, data.ready);
+  s.tag('자료실 · 스킬', -0.3, 4.0, 74, false);
   add(-0.3, 6.2, (g) => binders(g, -0.62, 5.6), () => roofActions.guides());
-  s.tag('규정 바인더 · 지침', -0.3, 6.2, 56, data.ready);
+  s.tag('규정 바인더 · 지침', -0.3, 6.2, 56, false);
   add(-0.3, 8.6, (g) => orgChart(g, -0.66, 7.6, 9.6), () => roofActions.teams());
-  s.tag('조직도 · 팀 관리', -0.3, 8.6, 82, data.ready);
+  s.tag('조직도 · 팀 관리', -0.3, 8.6, 82, false);
 
   // ---- the open desks: one 1:1 chat each, a robot at work while it answers
-  const news = data.chats.find(isSlackChat); // the morning summary has the roof's parasol table
+  const news = data.chats.find(isSlackChat); // the morning summary comes out of the printer
   const desks = data.chats.filter((c) => c !== news);
   const shown = desks.slice(-DESKS);
   const filed = desks.slice(0, Math.max(0, desks.length - DESKS));
@@ -198,6 +198,13 @@ export function drawOffice(s: Scene, floors: number, data: RoofData): (ms: numbe
     s.tag(`대기 ${i + 1} · ${(v.title || '프로젝트').slice(0, 12)}`, gx, gy, ROBOT_H.sit + 14, false);
   });
   if (data.queued.length > 3) s.tag(`대기 +${data.queued.length - 3}`, 11.3, 13.3, 20, false);
+
+  // ---- the printer by the desks: the morning Slack summary comes out of it
+  const fresh = !!news && news.ranDay === today(new Date(data.now)) && !news.busy && slackSeen() !== news.ranDay && openChatId() !== news.id;
+  const paper = !news || !news.lines.some((l) => l.who === 'bot') ? 'none' : fresh ? 'fresh' : 'read';
+  const printerG = add(10.6, 4.0, () => {}, () => roofActions.slack());
+  moving.push((_ms, T) => printer(printerG, 10.15, 3.6, paper, !!news?.busy, T));
+  s.tag(!news ? '프린터 · 아침 슬랙 요약 만들기' : news.gate ? '슬랙 요약 · 승인 대기' : news.busy ? '슬랙 요약 · 인쇄 중' : fresh ? '슬랙 요약 · 오늘 도착' : news.routine ? `슬랙 요약 · 매일 ${news.routine.at}` : '슬랙 요약', 10.6, 4.0, 48, fresh || !!news?.gate || (!news && data.ready));
 
   // ---- the front: plants, a water cooler and a tree
   add(0.5, 13.3, (g) => tree(g, 0.2, 13.0));
@@ -587,6 +594,37 @@ function filer(g: Graphics, gx: number, gy: number) {
   for (let k = 0; k < 3; k++) {
     const up = 6 + k * 10;
     g.poly([a.x + 1, a.y - up, b.x - 1, b.y - up, b.x - 1, b.y - up - 8, a.x + 1, a.y - up - 8]).fill(0xc3cad6);
+  }
+}
+
+/** The printer: the morning Slack summary lies in its tray (fresh = not read yet, its lamp blinking); printing, a sheet slides out. */
+function printer(g: Graphics, gx: number, gy: number, paper: 'none' | 'fresh' | 'read', busy: boolean, T: number) {
+  g.clear();
+  shadow(g, gx, gy, 1.0, 0.8);
+  block(g, gx + 0.05, gy + 0.05, 0.9, 0.7, 12, 0x8a93a6); // the stand
+  block(g, gx, gy, 1.0, 0.8, 16, 0xeef1f5, 12); // the body
+  block(g, gx + 0.1, gy + 0.08, 0.8, 0.45, 3, 0x5b6475, 28); // the lid
+  const a = iso(gx, gy + 0.8);
+  const b = iso(gx + 1.0, gy + 0.8);
+  // the output slot on the front, and its lamp
+  g.poly([a.x + 6, a.y - 18, b.x - 14, b.y - 18, b.x - 14, b.y - 21, a.x + 6, a.y - 21]).fill(0x2b3550);
+  const blink = paper === 'fresh' && (CALM || Math.sin(T * 4) > 0);
+  g.circle(b.x - 8, b.y - 24, 2.2).fill(busy ? 0x3b82f6 : blink ? 0x5ce08a : 0x9aa3b5);
+  // a sheet: sliding out while it prints, lying in the tray once printed
+  const out = busy ? (CALM ? 0.5 : (T * 0.4) % 1) : paper === 'none' ? 0 : 1;
+  if (out > 0) {
+    const len = 0.45 * out;
+    block(g, gx + 0.2, gy + 0.8, 0.6, len, 1, 0xffffff, 17);
+    if (paper !== 'none' && !busy) {
+      const m0 = iso(gx + 0.2, gy + 0.8 + len * 0.3);
+      const m1 = iso(gx + 0.8, gy + 0.8 + len * 0.3);
+      g.moveTo(m0.x, m0.y - 18.2).lineTo(m1.x, m1.y - 18.2).stroke({ width: 2, color: paper === 'fresh' ? 0x7b3f8c : 0xa6a0b4 });
+      for (const v of [0.55, 0.75]) {
+        const l0 = iso(gx + 0.25, gy + 0.8 + len * v);
+        const l1 = iso(gx + 0.75, gy + 0.8 + len * v);
+        g.moveTo(l0.x, l0.y - 18.2).lineTo(l1.x, l1.y - 18.2).stroke({ width: 1, color: 0xc2c8d4 });
+      }
+    }
   }
 }
 

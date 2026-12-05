@@ -67,6 +67,25 @@ input:focus-visible {
   outline-offset: 2px;
 }
 
+/* text boxes in the app's own windows: a quiet frame, the accent when typed in */
+dialog.confirm textarea,
+.rw textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+dialog.confirm textarea:focus,
+.rw textarea:focus,
+dialog.confirm input[type='text']:focus,
+dialog.confirm input[type='time']:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
 button.primary {
   border-color: var(--accent);
   background: var(--accent);
@@ -1009,6 +1028,37 @@ dialog.confirm .buttons {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+dialog.confirm.choose .choose-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 14px;
+}
+dialog.confirm.choose .choose-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+dialog.confirm.choose .choose-item:hover,
+dialog.confirm.choose .choose-item:focus-visible {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+dialog.confirm.choose .choose-go {
+  color: var(--quiet);
+  font-size: 18px;
+  line-height: 1;
 }
 
 /* ---- floors: one per space ---- */

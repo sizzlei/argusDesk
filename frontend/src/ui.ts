@@ -214,16 +214,18 @@ export function confirmAction(title: string, detail: string, okLabel: string, da
 /** Asks which of a few ways to go. Resolves to the chosen value, or null when called off. */
 export function chooseAction(title: string, detail: string, options: { label: string; value: string }[]): Promise<string | null> {
   return new Promise((resolve) => {
-    const dlg = h('dialog', { class: 'confirm' });
+    const dlg = h('dialog', { class: 'confirm choose' });
     const done = (v: string | null) => {
       dlg.close();
       dlg.remove();
       resolve(v);
     };
+    // the choices one under another, however many: a row of them runs out of room
     dlg.append(
       h('h3', {}, title),
       h('p', {}, detail),
-      h('div', { class: 'buttons' }, h('button', { onclick: () => done(null) }, '취소'), ...options.map((o) => h('button', { class: 'primary', onclick: () => done(o.value) }, o.label))),
+      h('div', { class: 'choose-list', role: 'list' }, ...options.map((o) => h('button', { class: 'choose-item', role: 'listitem', onclick: () => done(o.value) }, h('span', {}, o.label), h('span', { class: 'choose-go', 'aria-hidden': 'true' }, '›')))),
+      h('div', { class: 'buttons' }, h('button', { onclick: () => done(null) }, '취소')),
     );
     dlg.addEventListener('cancel', (e) => (e.preventDefault(), done(null)));
     document.body.append(dlg);

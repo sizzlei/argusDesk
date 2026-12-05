@@ -162,7 +162,7 @@ export function renderHud(state: AppState, snap: Snapshot | null, space: number,
     snap && hooks.roof
       ? h(
           'button',
-          { class: space === -2 ? 'on roof' : 'roof', 'aria-pressed': String(space === -2), 'aria-label': '옥상', 'data-tip': '옥상 · 쉬는 곳, 아침 슬랙 요약', onclick: () => hooks.setSpace(-2) },
+          { class: space === -2 ? 'on roof' : 'roof', 'aria-pressed': String(space === -2), 'aria-label': '옥상', 'data-tip': '옥상 · 쉬는 곳', onclick: () => hooks.setSpace(-2) },
           h('b', {}, 'R'),
           h('span', { class: 'count' }, '옥상'),
         )
