@@ -4,6 +4,8 @@ Jira 서비스데스크를 작은 풀필먼트 센터로 보여주는 데스크�
 
 팀 서버인 Argus와 함께 씁니다. Argus가 로그인, 팀 설정, 휴가 같은 팀 공용 정보를 맡고, 티켓은 앱이 각자의 Jira 권한으로 직접 읽고 처리합니다.
 
+켜는 사람에게만 보이는 **AI 사무실** 층에서는 이 PC의 Claude Code로 1:1 대화, 정해진 시각에 도는 반복 작업, 여러 에이전트가 함께 하는 프로젝트를 맡깁니다. 위험한 도구 호출은 사람 승인을 받고, 기록은 이 PC에 암호화해 둡니다. 쓰는 법은 [사용 가이드](https://sizzlei.github.io/argusDesk/#ai)에 있습니다.
+
 ## 동작 방식
 
 - 시작은 Argus 로그인입니다. 앱에 Argus 주소를 입력하면 브라우저에서 로그인하고, 설정과 본인의 Jira API 토큰을 Argus에서 받아 옵니다.
@@ -59,8 +61,11 @@ internal/
   secret/    토큰 보관, 개인 설정
   update/    자동 업데이트
   model/     화면에 넘기는 데이터
+  claude/    AI 사무실의 코어: 대화·반복 작업·멀티 에이전트(app), Claude Code 실행(runtime/claudecode),
+             에이전트 사이 통신과 승인(commmcp, gate), MCP 서버 등록(mcpreg), 스킬(skills), 암호화 저장(store, crypto)
 frontend/src/
-  scene.ts   PixiJS로 그리는 센터
+  scene.ts   PixiJS로 그리는 센터 (scene/office.ts AI 사무실, scene/roof.ts 옥상)
+  roof*.ts   AI 사무실의 창: 대화, 반복 작업, 프로젝트, 통신 랙, 자료실, 조직도
   panel.ts   티켓 패널
   mock.ts    프로토타입용 가짜 데이터
 ```
