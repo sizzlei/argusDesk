@@ -178,7 +178,7 @@ export async function openMCP(backend: Backend) {
             : h(
                 'ul',
                 { class: 'roof-list' },
-                ...(d.tools ?? []).map((x) => h('li', {}, h('b', {}, x.name), h('span', { class: `quiet${x.risk === 'high' ? ' task-blocked' : ''}` }, `위험도 ${RISK[x.risk] ?? x.risk}${x.description ? ` · ${x.description}` : ''}`))),
+                ...(d.tools ?? []).map((x) => h('li', {}, h('b', {}, x.name), h('span', { class: `quiet rl-name${x.risk === 'high' ? ' task-blocked' : ''}`, title: x.description ?? '' }, `위험도 ${RISK[x.risk] ?? x.risk}${x.description ? ` · ${x.description}` : ''}`))),
               ),
         t ? h('p', { class: 'quiet small' }, `${t.toLocaleString('ko-KR')} 확인${d.auth === 'oauth' ? '' : ' · 위험도 높음은 역할에서 허용해도 항상 승인을 받습니다.'}`) : null,
       );

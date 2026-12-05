@@ -85,7 +85,7 @@ function shelfCard(e: FederatedPointerEvent, chats: ChatView[], now: number) {
     e,
     h('h3', {}, '모종 선반'),
     h('p', { class: 'quiet' }, `화분에 다 놓지 못한 대화 ${chats.length}개`),
-    h('ul', { class: 'roof-list' }, ...chats.map((c) => h('li', {}, h('button', { class: 'link', onclick: () => (shut(), roofActions.chat(c.id)) }, c.title), h('span', { class: 'quiet' }, `${folderName(c)} · ${ago(now - Date.parse(c.lastAt))}`)))),
+    h('ul', { class: 'roof-list' }, ...chats.map((c) => h('li', {}, h('button', { class: 'link rl-name', title: c.title, onclick: () => (shut(), roofActions.chat(c.id)) }, c.title), h('span', { class: 'quiet' }, `${folderName(c)} · ${ago(now - Date.parse(c.lastAt))}`)))),
   );
 }
 
@@ -186,7 +186,7 @@ function projectSide(p: HiveView, v: RunView, done: number, gate: HTMLElement | 
     h('h4', {}, '에이전트'),
     h('ul', { class: 'roof-list' }, ...p.agents.map((a) => h('li', {}, h('span', { class: `dot tag-${a.colour}` }), `${a.name}${a.lead ? ' (리드)' : ''}`, h('span', { class: 'quiet' }, BEE_TEXT[a.state])))),
     p.tasks.length ? h('h4', {}, 'Task') : null,
-    p.tasks.length ? h('ul', { class: 'roof-list' }, ...p.tasks.map((t) => h('li', {}, h('b', {}, t.code), t.title, h('span', { class: `quiet task-${t.state}` }, `${v.agents.find((a) => a.role === t.role)?.name ?? t.role} · ${TASK_TEXT[t.state]}`)))) : null,
+    p.tasks.length ? h('ul', { class: 'roof-list' }, ...p.tasks.map((t) => h('li', {}, h('b', {}, t.code), h('span', { class: 'rl-name', title: t.title }, t.title), h('span', { class: `quiet task-${t.state}` }, `${v.agents.find((a) => a.role === t.role)?.name ?? t.role} · ${TASK_TEXT[t.state]}`)))) : null,
     h('div', { class: 'buttons roof-send' }, to, msg, send),
     h('div', { class: 'buttons' }, stop),
   ];
@@ -208,7 +208,7 @@ function liftCard(e: FederatedPointerEvent, runs: RunView[]) {
             return h(
               'li',
               {},
-              h('b', {}, v.title || v.ticket || '티켓'),
+              h('b', { class: 'rl-name', title: v.title }, v.title || v.ticket || '티켓'),
               h('span', { class: `quiet${ready && !v.posted ? ' task-blocked' : ''}` }, `${state(v)} · ${v.template || '팀'} · ${clock(v.startedAt)}`),
               ready ? h('button', { class: 'link', onclick: () => (shut(), roofActions.handoff(v)) }, v.posted ? '메모 다시 보기' : '결과 메모 보기') : null,
             );
@@ -232,7 +232,7 @@ function storeCard(e: FederatedPointerEvent, done: RunView[]) {
         h(
           'li',
           {},
-          h('b', {}, v.title || '이름 없는 프로젝트'),
+          h('b', { class: 'rl-name', title: v.title }, v.title || '이름 없는 프로젝트'),
           h('span', { class: `quiet ${v.ended === 'done' ? '' : 'task-blocked'}` }, `${why[v.ended ?? ''] ?? v.ended} · ${clock(v.startedAt)} · ${kTok(v.tokens)} 토큰${v.ticket ? (v.posted ? ' · 메모 올림' : ' · 티켓') : ''}`),
           h(
             'span',

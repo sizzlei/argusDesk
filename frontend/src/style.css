@@ -6555,3 +6555,40 @@ dialog.confirm.roof-replay {
   position: absolute;
   inset: 0;
 }
+
+/* no Korean word split in the middle, and no button whose words stack up */
+body {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+button {
+  white-space: nowrap;
+}
+/* the roof's lists: one line per row; a long name ends in "…" (its full text on hover) */
+
+.roof-list li > .rp-links,
+.roof-list li > button {
+  flex: none;
+  white-space: nowrap;
+}
+.roof-list li > .quiet {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.roof-card {
+  width: min(460px, calc(100vw - 24px));
+}
+.roof-list .rp-links {
+  margin-left: 4px;
+}
+
+.roof-list li > .rl-name {
+  flex: 1 1 140px;
+  min-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
