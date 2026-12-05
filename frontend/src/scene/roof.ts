@@ -1,17 +1,16 @@
 // The roof: the rest area above the AI office (see office.ts). The robots of
-// chats nobody has used for a day sit on its benches, the parasol table holds
-// the morning Slack summary, and the solar panels count today's tokens. This
-// file also keeps what the office's cards and windows share: the data the
+// chats nobody has used for a day sit on its benches, and the solar panels
+// count today's tokens. This file also keeps what the office's cards and windows share: the data the
 // roof and the office draw (RoofData), the actions their buttons call, and
 // the project window.
 
 import { Graphics, type FederatedPointerEvent } from 'pixi.js';
 import type { Scene } from '../scene';
 import { type BeeState, type HiveView, type RunView, clock, kTok, nowLine } from '../roofmodel';
-import { type ChatView, folderName, openChatId, today } from '../roofchat';
-import { isSlackChat, slackSeen } from '../roofslack';
+import { type ChatView, folderName } from '../roofchat';
+import { isSlackChat } from '../roofslack';
 import { grid, ROW_GAP, PAD, STOREY, iso } from './grid';
-import { shade, tint } from './palette';
+import { shade } from './palette';
 import { block, shadow, floorPoly, tree, hedge, bench } from './props';
 import { robot } from './robot';
 import { resting } from './office';
@@ -305,11 +304,7 @@ export function drawRoof(s: Scene, floors: number, data: RoofData): (ms: number,
   s.tag('화물 리프트 · AI 사무실로', 23, 2.8, 78, false);
   s.tag(`태양광 · 오늘 ${kTok(data.today)} 토큰`, 8.6, 1.4, 40, false);
 
-  // the parasol table: the morning paper lies here too (it is printed in the office)
-  const news = data.chats.find(isSlackChat);
-  const fresh = !!news && news.ranDay === today(new Date(data.now)) && !news.busy && slackSeen() !== news.ranDay && openChatId() !== news.id;
-  add(5.8, 2.6, (g) => parasol(g, 5.2, 2.0, !news || !news.lines.some((l) => l.who === 'bot') ? 'none' : fresh ? 'fresh' : 'read'), () => roofActions.slack());
-  s.tag(`파라솔 · 슬랙 요약은 ${floors}F 프린터로`, 5.8, 2.6, 80, false).alpha = 0.8;
+  const news = data.chats.find(isSlackChat); // printed in the office: its robot never rests up here
 
   // the rest area: benches on the deck, where the robots of quiet chats sit in the sun
   const benches = [
@@ -462,29 +457,6 @@ export function planter(g: Graphics, gx: number, gy: number, done: boolean) {
 
 
 
-/** The parasol table; paper: the morning Slack summary lying on it (fresh = not read yet, with a coffee). */
-export function parasol(g: Graphics, gx: number, gy: number, paper: 'none' | 'fresh' | 'read' = 'none') {
-  shadow(g, gx, gy, 1.2, 1.2);
-  block(g, gx + 0.2, gy + 0.2, 0.8, 0.8, 4, 0xf4f6f9, 14);
-  block(g, gx + 0.55, gy + 0.55, 0.1, 0.1, 14, 0x8a93a6);
-  if (paper !== 'none') {
-    // the folded newspaper: white sheets, a coloured masthead and text lines
-    block(g, gx + 0.28, gy + 0.62, 0.46, 0.3, 1.5, 0xffffff, 18);
-    const a = iso(gx + 0.3, gy + 0.64);
-    const b = iso(gx + 0.72, gy + 0.64);
-    const d = iso(gx + 0.3, gy + 0.9);
-    const lift = 19.5;
-    const at = (u: number, v: number) => [a.x + (b.x - a.x) * u + (d.x - a.x) * v, a.y + (b.y - a.y) * u + (d.y - a.y) * v - lift];
-    g.poly([...at(0, 0), ...at(1, 0), ...at(1, 0.22), ...at(0, 0.22)]).fill(paper === 'fresh' ? 0x7b3f8c : 0xa6a0b4);
-    for (const v of [0.4, 0.6, 0.8]) g.moveTo(...(at(0.08, v) as [number, number])).lineTo(...(at(0.92, v) as [number, number])).stroke({ width: 1, color: 0xc2c8d4 });
-    if (paper === 'fresh') block(g, gx + 0.8, gy + 0.32, 0.14, 0.14, 5, 0xffffff, 18); // a coffee
-  }
-  const c = iso(gx + 0.6, gy + 0.6);
-  g.moveTo(c.x, c.y - 18).lineTo(c.x, c.y - 62).stroke({ width: 2, color: 0x8a93a6 });
-  g.poly([c.x - 46, c.y - 52, c.x, c.y - 74, c.x + 46, c.y - 52, c.x, c.y - 40]).fill(0xf08c3a);
-  g.poly([c.x - 46, c.y - 52, c.x, c.y - 74, c.x, c.y - 40]).fill(tint(0xf08c3a, 0.25));
-  for (const [dx, dy] of [[-34, 6], [34, 6]]) block(g, gx + 0.6 + dx / 64, gy + 0.6 + dy / 32, 0.35, 0.35, 10, 0x7f95c9);
-}
 
 
 

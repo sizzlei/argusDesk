@@ -29,7 +29,7 @@ export interface ChatView {
   guide: string; // the guideline's name ('' = none)
   skills: string[];
   mcp: string[]; // antenna servers it may use
-  kind: string; // 'slack' = the morning Slack summary at the parasol table
+  kind: string; // 'slack' = the morning Slack summary (the office's printer)
   readOnly: boolean; // only reads: anything else is refused without asking
   routine?: Routine; // sent by itself once a day
   ranDay: string; // the day the routine last ran (YYYY-MM-DD)
