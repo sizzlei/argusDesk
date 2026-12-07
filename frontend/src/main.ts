@@ -162,8 +162,13 @@ async function boot() {
       tooltip.hidden = !box;
       if (!box) return;
       tooltip.textContent = `${box.key} · ${box.summary} · ${box.assignee || '미배정'}`;
-      tooltip.style.left = `${x + 14}px`;
-      tooltip.style.top = `${y + 14}px`;
+      // beside the pointer, on the other side where the window ends
+      const w = tooltip.offsetWidth;
+      const h = tooltip.offsetHeight;
+      const left = x + 14 + w > window.innerWidth - 8 ? x - 14 - w : x + 14;
+      const top = y + 14 + h > window.innerHeight - 8 ? y - 14 - h : y + 14;
+      tooltip.style.left = `${Math.max(8, left)}px`;
+      tooltip.style.top = `${Math.max(8, top)}px`;
     },
   });
   scene.setMe(state.meId, state.me);
