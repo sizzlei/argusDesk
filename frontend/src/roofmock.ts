@@ -293,7 +293,7 @@ export function roofMock() {
       if (lost) throw new Error(`MCP 서버 "${lost}"가 통신 랙에 없습니다. 먼저 등록하세요`);
       if (sp.routine && !/^([01]\d|2[0-3]):[0-5]\d$/.test(sp.routine.at)) throw new Error('시각은 09:00처럼 적어 주세요');
       const g = sp.guide;
-      push(id, 'chat.started', 'user', { text: sp.title || '새 대화', meta: { dir: sp.dir || `~/.argusdesk/roof/chats/${id}`, scratch: !sp.dir, model: sp.model || settings.defaultModel, ...(sp.onlySkills ? { onlySkills: true, skills: sp.skills } : {}), ...(g ? { guideId: g, guide: guideName(g) } : {}), ...(sp.mcp.length ? { mcp: sp.mcp } : {}), ...(sp.kind ? { kind: sp.kind } : {}), ...(sp.readOnly ? { readOnly: true } : {}), ...(sp.ticket ? { ticket: sp.ticket } : {}) } });
+      push(id, 'chat.started', 'user', { text: sp.title || '새 대화', meta: { dir: sp.dir || `~/.argusdesk/roof/chats/${id}`, scratch: !sp.dir, model: sp.model || settings.defaultModel, ...(sp.onlySkills ? { onlySkills: true, skills: sp.skills } : {}), ...(g ? { guideId: g, guide: guideName(g) } : {}), ...(sp.mcp.length ? { mcp: sp.mcp } : {}), ...(sp.kind ? { kind: sp.kind } : {}), ...(sp.readOnly ? { readOnly: true } : sp.auto ? { auto: true } : {}), ...(sp.ticket ? { ticket: sp.ticket } : {}) } });
       if (sp.routine) {
         routines.set(id, sp.routine);
         jobTitle.set(id, sp.title || '반복 작업');

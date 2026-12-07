@@ -2,6 +2,7 @@ package claudecode
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -104,5 +105,31 @@ func TestLooseMCPDropsStrict(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(args, " "), "--strict-mcp-config") {
 		t.Fatalf("a member with a claude.ai connector runs without --strict-mcp-config: %v", args)
+	}
+}
+
+func TestAutoMode(t *testing.T) {
+	args, err := Spec{Prompt: "go", MCPConfigPath: "/tmp/mcp.json", Auto: true, AskTools: []string{"mcp__notes"}}.Args()
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := strings.Join(args, " ")
+	if !strings.Contains(j, "--permission-prompt-tool "+PermissionTool+" --permission-mode auto --settings ") {
+		t.Fatalf("auto keeps the prompt tool for what it does not approve: %v", args)
+	}
+	set := args[slices.Index(args, "--settings")+1]
+	var got struct {
+		Permissions map[string]any `json:"permissions"`
+	}
+	if err := json.Unmarshal([]byte(set), &got); err != nil {
+		t.Fatal(err)
+	}
+	p := got.Permissions
+	if p["blockWritesOutsideWorkingDirectories"] != true || p["blockReadsOutsideWorkingDirectories"] != true || fmt.Sprint(p["ask"]) != "[mcp__notes]" {
+		t.Fatalf("settings = %s", set)
+	}
+	plain, _ := Spec{Prompt: "go", MCPConfigPath: "/tmp/mcp.json"}.Args()
+	if j := strings.Join(plain, " "); strings.Contains(j, "--permission-mode") || strings.Contains(j, "--settings") {
+		t.Fatalf("no auto by default: %v", plain)
 	}
 }

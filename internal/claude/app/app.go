@@ -53,6 +53,7 @@ type queuedRun struct {
 	id, goal, model, dir string
 	title, ticket        string // shown name ("" = the goal); the ticket it came from
 	guide                string // the guideline's name, for display
+	auto                 bool   // Claude Code's auto mode
 	tpl                  roles.Template
 	members              []team.Member
 }
@@ -284,17 +285,18 @@ func (c *Controller) StartTeam(ctx context.Context, templateID, goal, model, dir
 // ProjectSpec is everything a project starts from.
 type ProjectSpec struct {
 	Template string `json:"template"`
-	Title    string `json:"title"`  // what the hive is called ("" = the goal)
-	Goal     string `json:"goal"`   // what the lead is told
-	Model    string `json:"model"`  // "" = each role's or the CLI's default
-	Dir      string `json:"dir"`    // the folder the agents work in
-	Ticket   string `json:"ticket"` // the ticket it came from (the cargo lift)
-	Guide    string `json:"guide"`  // the guideline every member follows ("" = none)
+	Title    string `json:"title"`          // what the hive is called ("" = the goal)
+	Goal     string `json:"goal"`           // what the lead is told
+	Model    string `json:"model"`          // "" = each role's or the CLI's default
+	Dir      string `json:"dir"`            // the folder the agents work in
+	Ticket   string `json:"ticket"`         // the ticket it came from (the cargo lift)
+	Guide    string `json:"guide"`          // the guideline every member follows ("" = none)
+	Auto     bool   `json:"auto,omitempty"` // Claude Code's auto mode: its classifier approves what it judges safe
 }
 
 // StartProject starts (or queues) a project.
 func (c *Controller) StartProject(ctx context.Context, p ProjectSpec) (string, error) {
-	return c.start(ctx, p.Template, strings.TrimSpace(p.Title), p.Goal, p.Model, p.Dir, strings.TrimSpace(p.Ticket), p.Guide)
+	return c.start(ctx, p.Template, strings.TrimSpace(p.Title), p.Goal, p.Model, p.Dir, strings.TrimSpace(p.Ticket), p.Guide, p.Auto)
 }
 
 // StartTicket starts a project for a ticket (the cargo lift): title is what
@@ -305,13 +307,13 @@ func (c *Controller) StartTicket(ctx context.Context, templateID, ticket, title,
 	if ticket == "" {
 		return "", errors.New("티켓이 없습니다")
 	}
-	return c.start(ctx, templateID, strings.TrimSpace(title), goal, model, dir, ticket, "")
+	return c.start(ctx, templateID, strings.TrimSpace(title), goal, model, dir, ticket, "", false)
 }
 
 // MaxGoalChars caps a goal (a ticket's text can be long).
 const MaxGoalChars = 12000
 
-func (c *Controller) start(ctx context.Context, templateID, title, goal, model, dir, ticket, guideID string) (string, error) {
+func (c *Controller) start(ctx context.Context, templateID, title, goal, model, dir, ticket, guideID string, auto bool) (string, error) {
 	if utf8.RuneCountInString(goal) > MaxGoalChars {
 		return "", fmt.Errorf("목표는 %d자까지입니다", MaxGoalChars)
 	}
@@ -355,7 +357,7 @@ func (c *Controller) start(ctx context.Context, templateID, title, goal, model, 
 			_ = os.RemoveAll(c.pluginDir(runID))
 		}
 	}()
-	q := &queuedRun{id: runID, goal: strings.TrimSpace(goal), title: title, ticket: ticket, guide: guide.Name, model: model, dir: filepath.Clean(dir), tpl: tpl, members: members}
+	q := &queuedRun{id: runID, goal: strings.TrimSpace(goal), title: title, ticket: ticket, guide: guide.Name, model: model, dir: filepath.Clean(dir), tpl: tpl, members: members, auto: auto}
 
 	c.mu.Lock()
 	if n := len(members); n > c.settings.MaxAgents {
@@ -389,6 +391,9 @@ func (c *Controller) start(ctx context.Context, templateID, title, goal, model, 
 	if q.guide != "" {
 		e.Meta["guide"] = q.guide
 	}
+	if q.auto {
+		e.Meta["auto"] = true
+	}
 	e.Payload = []byte(q.name())
 	if _, err := c.bus.Publish(ctx, e); err != nil {
 		return "", err
@@ -410,13 +415,16 @@ func (c *Controller) launchLocked(q *queuedRun) {
 	if q.guide != "" {
 		extra["guide"] = q.guide
 	}
+	if q.auto {
+		extra["auto"] = true
+	}
 	tm := &team.Team{
 		RunID: q.id, Title: q.name(), Template: q.tpl.Name, Lead: q.tpl.Lead, Extra: extra,
 		Dir: q.dir, ClaudeBin: c.settings.ClaudeBin, Model: q.model,
 		Members: q.members,
 		Pub:     c.bus, Events: c.store, Human: c.broker.Human, Asker: c.broker,
 		LeadOnlyBroadcast: c.cfg.LeadOnlyBroadcast, Standing: c.standingLocked(q.id),
-		AutoWrite: c.settings.AutoWrite, SafeShell: c.settings.SafeShell,
+		AutoWrite: c.settings.AutoWrite, SafeShell: c.settings.SafeShell, Auto: q.auto,
 	}
 	go func() {
 		defer close(rs.done)

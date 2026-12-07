@@ -84,9 +84,9 @@ export type MCPServer = {
 /** A project guideline (internal/claude/app.Guide): rules every member follows. */
 export type Guide = { id: string; name: string; body: string; updatedAt?: string };
 /** What a project starts from (internal/claude/app.ProjectSpec). */
-export type ProjectSpec = { template: string; title: string; goal: string; model: string; dir: string; ticket: string; guide: string };
+export type ProjectSpec = { template: string; title: string; goal: string; model: string; dir: string; ticket: string; guide: string; auto?: boolean };
 /** What a chat is opened with (internal/claude/app.ChatSpec). */
-export type ChatSpec = { title: string; dir: string; model: string; onlySkills: boolean; skills: string[]; guide: string; mcp: string[]; kind?: string; readOnly?: boolean; ticket?: string; routine?: { at: string; prompt: string; save?: boolean; saveDir?: string; days?: number[] } };
+export type ChatSpec = { title: string; dir: string; model: string; onlySkills: boolean; skills: string[]; guide: string; mcp: string[]; kind?: string; readOnly?: boolean; auto?: boolean; ticket?: string; routine?: { at: string; prompt: string; save?: boolean; saveDir?: string; days?: number[] } };
 
 /** One of my Claude Code skills (internal/claude/skills). */
 export type SkillInfo = { name: string; title: string; description: string; files: number; modified: string; problem?: string };
@@ -157,6 +157,7 @@ export type RunView = {
   pct: number;
   ticket?: string; // the Jira ticket it was handed over from (the cargo lift)
   guide?: string; // the guideline it followed, by name
+  auto?: boolean; // under Claude Code's auto mode
   mcpIssues?: string[]; // MCP servers an agent could not use ("name · state"), from its start
   result?: string; // its final result: the lead's post to the board, or its last answer
   posted?: boolean; // the result went onto the ticket as an internal note
@@ -267,6 +268,7 @@ export function buildRuns(items: Iterable<Item>): RunView[] {
         }
         if (m.ticket) v.ticket = str(m.ticket);
         if (m.guide) v.guide = str(m.guide);
+        if (m.auto) v.auto = true;
         v.roles = str(m.roles).split(",").filter(Boolean);
         v.roles.forEach((x) => agent(r, x));
         break;

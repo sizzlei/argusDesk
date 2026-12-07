@@ -57,6 +57,7 @@ type chatState struct {
 	kind                    string    // what the roof draws it as ("" = a planter)
 	routine                 *Routine  // a message sent by itself once a day, nil = none
 	readOnly                bool      // only reads: everything else is refused, nobody is asked
+	auto                    bool      // Claude Code's auto mode (not with readOnly)
 	ran                     string    // the day the routine last ran (2006-01-02)
 	until                   time.Time // where the last routine run's time range ended
 	title                   string
@@ -75,6 +76,7 @@ type ChatSpec struct {
 	Kind       string   `json:"kind,omitempty"`     // e.g. "slack": the roof draws it as the parasol table
 	Routine    *Routine `json:"routine,omitempty"`  // nil = it only answers me
 	ReadOnly   bool     `json:"readOnly,omitempty"` // only reads: writing, the shell and changing MCP tools are refused without asking
+	Auto       bool     `json:"auto,omitempty"`     // Claude Code's auto mode: its classifier approves what it judges safe
 	Ticket     string   `json:"ticket,omitempty"`   // the Jira ticket it was handed over from: its answer can go back as an internal note
 }
 
@@ -217,7 +219,8 @@ func (c *Controller) loadChats(ctx context.Context) error {
 			kind, _ := it.Meta["kind"].(string)
 			ro, _ := it.Meta["readOnly"].(bool)
 			ro = ro || kind == "slack" // the morning summary only reads (also one made before readOnly existed)
-			chats[it.RunID] = &chatState{id: it.RunID, dir: dir, model: model, scratch: scratch, onlySkills: only, skills: strList(it.Meta["skills"]), guide: guide, mcp: strList(it.Meta["mcp"]), kind: kind, readOnly: ro, title: it.Text}
+			auto, _ := it.Meta["auto"].(bool)
+			chats[it.RunID] = &chatState{id: it.RunID, dir: dir, model: model, scratch: scratch, onlySkills: only, skills: strList(it.Meta["skills"]), guide: guide, mcp: strList(it.Meta["mcp"]), kind: kind, readOnly: ro, auto: auto && !ro, title: it.Text}
 		case string(domain.EventChatRoutine):
 			if ch := chats[it.RunID]; ch != nil {
 				ch.routine = routineOf(it)
@@ -332,6 +335,8 @@ func (c *Controller) ChatOpen(ctx context.Context, sp ChatSpec) (string, error) 
 	}
 	if sp.ReadOnly {
 		meta["readOnly"] = true
+	} else if sp.Auto {
+		meta["auto"] = true
 	}
 	if t := strings.TrimSpace(sp.Ticket); t != "" {
 		if len(t) > 40 || strings.ContainsAny(t, " \t\r\n") {
@@ -350,7 +355,7 @@ func (c *Controller) ChatOpen(ctx context.Context, sp ChatSpec) (string, error) 
 		}
 	}
 	c.mu.Lock()
-	c.chats[id] = &chatState{id: id, dir: dir, model: model, scratch: scratch, onlySkills: onlySkills, skills: names, guide: guide.ID, mcp: servers, kind: sp.Kind, routine: routine, readOnly: sp.ReadOnly, title: title}
+	c.chats[id] = &chatState{id: id, dir: dir, model: model, scratch: scratch, onlySkills: onlySkills, skills: names, guide: guide.ID, mcp: servers, kind: sp.Kind, routine: routine, readOnly: sp.ReadOnly, auto: sp.Auto && !sp.ReadOnly, title: title}
 	c.mu.Unlock()
 	return id, nil
 }
@@ -452,7 +457,7 @@ func (c *Controller) chatSend(ctx context.Context, id, text, shown string, run *
 		ClaudeBin: c.settings.ClaudeBin, Model: ch.model, Members: []team.Member{member},
 		Pub: c.bus, Events: c.store, Human: c.broker.Human, Asker: c.broker,
 		Standing:  c.standingLocked(id), // kept across turns until the chat is closed
-		AutoWrite: c.settings.AutoWrite, SafeShell: c.settings.SafeShell,
+		AutoWrite: c.settings.AutoWrite, SafeShell: c.settings.SafeShell, Auto: ch.auto,
 	}
 	go func() {
 		defer close(rs.done)

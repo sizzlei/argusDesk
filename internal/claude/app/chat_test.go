@@ -556,3 +556,39 @@ func TestRoutineWeekdays(t *testing.T) {
 	}
 	_ = id
 }
+
+func TestChatAutoMode(t *testing.T) {
+	bin, log := mcpClaude(t)
+	c, s, _, _ := newController(t, bin)
+	defer c.Close()
+	ctx := context.Background()
+	if _, err := c.SaveMCPServer(ctx, mcpreg.Server{ID: "slack", Name: "Slack", Transport: "http", URL: "https://mcp.slack.com/mcp", Auth: mcpreg.AuthConnector}, nil); err != nil {
+		t.Fatal(err)
+	}
+	turn := func(sp ChatSpec) string {
+		t.Helper()
+		_ = os.Remove(log)
+		id, err := c.ChatOpen(ctx, sp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.ChatSend(ctx, id, "안녕"); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, func() bool { return len(c.Status().Chatting) == 0 && countTurns(s, id) == 2 })
+		b, _ := os.ReadFile(log)
+		return string(b)
+	}
+	if got := turn(ChatSpec{Auto: true}); !strings.Contains(got, "--permission-mode auto") || !strings.Contains(got, "blockWritesOutsideWorkingDirectories") {
+		t.Fatalf("an auto chat runs in auto mode, the folder kept by Claude Code: %s", got)
+	}
+	if got := turn(ChatSpec{}); strings.Contains(got, "--permission-mode") {
+		t.Fatalf("not without asking: %s", got)
+	}
+	if got := turn(ChatSpec{Auto: true, ReadOnly: true}); strings.Contains(got, "--permission-mode") {
+		t.Fatalf("a read-only chat keeps the gate: %s", got)
+	}
+	if got := turn(ChatSpec{Auto: true, MCP: []string{"slack"}}); strings.Contains(got, "--permission-mode") {
+		t.Fatalf("a chat with claude.ai connectors keeps the gate: %s", got)
+	}
+}

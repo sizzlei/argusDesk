@@ -182,7 +182,7 @@ function projectBody(p: HiveView): (HTMLElement | null)[] {
 
 function projectSide(p: HiveView, v: RunView, done: number, gate: HTMLElement | null, ask: HTMLElement | null, to: HTMLElement, msg: HTMLElement, send: HTMLElement, stop: HTMLElement): (HTMLElement | null)[] {
   return [
-    h('p', { class: 'quiet' }, `${p.template || '팀'}${v.guide ? ` · 지침 ${v.guide}` : ''} · Task ${done}/${p.tasks.length} · 예산 ${Math.round(p.budget * 100)}% · ${clock(v.startedAt)} 시작`),
+    h('p', { class: 'quiet' }, `${p.template || '팀'}${v.guide ? ` · 지침 ${v.guide}` : ''}${v.auto ? ' · Auto 승인' : ''} · Task ${done}/${p.tasks.length} · 예산 ${Math.round(p.budget * 100)}% · ${clock(v.startedAt)} 시작`),
     h('p', {}, nowLine(v)),
     v.mcpIssues?.length ? h('p', { class: 'task-blocked' }, `MCP 서버를 쓰지 못하는 에이전트가 있습니다: ${v.mcpIssues.join(', ')}. 통신 랙에서 로그인이나 연결을 확인하세요.`) : null,
     gate,

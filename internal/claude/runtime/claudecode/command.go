@@ -36,8 +36,23 @@
 // init line lists the plugin's skills and none of ~/.claude/skills.
 // --disable-slash-commands turns plugin skills off too, so it is not used.
 //
+// Auto approvals (설비실 "승인 방식: Auto"), checked with `claude --help` of
+// 2.1.337 on 2026-12-07 and https://code.claude.com/docs/en/permission-modes:
+//
+//	--permission-mode auto       a classifier approves what it judges safe;
+//	                             those calls never reach the prompt tool.
+//	                             Critical-path rm is denied in -p runs.
+//	--settings <file-or-json>    more settings for this process; we pass
+//	                             permissions.ask (an explicit ask rule is
+//	                             never auto-approved in any mode, so those
+//	                             tools still reach the prompt tool) and
+//	                             permissions.blockWritesOutsideWorkingDirectories
+//	                             / blockReadsOutsideWorkingDirectories, the
+//	                             folder rule the gate cannot see any more.
+//	                             Both keys found in the 2.1.337 binary.
+//
 // Also available, not used yet: -w/--worktree (git worktree per session),
-// --add-dir, --permission-mode.
+// --add-dir.
 package claudecode
 
 import (
@@ -73,6 +88,11 @@ type Spec struct {
 	// "": then no skills but the work folder's own .claude/skills).
 	OnlySkills bool
 	PluginDir  string
+	// Auto runs under --permission-mode auto (see the package comment): the
+	// work folder is enforced by Claude Code's own settings, and AskTools
+	// (the member's MCP servers, as "mcp__<name>") keep going to the gate.
+	Auto     bool
+	AskTools []string
 	// LooseMCP leaves out --strict-mcp-config, for a member that uses a
 	// connector of the Claude account: under it claude.ai connectors are not
 	// loaded (2.1.337, "MCP servers are restricted to explicitly passed
@@ -100,6 +120,17 @@ func (s Spec) Args() ([]string, error) {
 		args = append(args, "--strict-mcp-config")
 	}
 	args = append(args, "--permission-prompt-tool", PermissionTool)
+	if s.Auto {
+		perm := map[string]any{"blockWritesOutsideWorkingDirectories": true, "blockReadsOutsideWorkingDirectories": true}
+		if len(s.AskTools) > 0 {
+			perm["ask"] = s.AskTools
+		}
+		b, err := json.Marshal(map[string]any{"permissions": perm})
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--permission-mode", "auto", "--settings", string(b))
+	}
 	if s.OnlySkills {
 		args = append(args, "--setting-sources", "project,local")
 	}

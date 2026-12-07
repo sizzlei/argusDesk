@@ -104,7 +104,7 @@ export async function openRoofSettings(backend: Backend, saved: (s: RoofSettings
     h('h4', {}, '승인 줄이기'),
     h('label', { class: 'rs-check' }, autoWrite, '작업 폴더 안의 파일 쓰기는 묻지 않음'),
     h('label', { class: 'rs-check' }, safeShell, '읽기만 하는 셸 명령은 묻지 않음 (ls, cat, grep, find, git status · log · diff 등)'),
-    h('p', { class: 'quiet' }, '역할에서 "승인 필요"로 둔 것에만 적용됩니다. 폴더 밖은 항상 막히고, 지우기 · 덮어쓰기 · 설치 같은 셸 명령은 계속 묻습니다. 새로 시작하는 프로젝트와 대화부터 바뀝니다.'),
+    h('p', { class: 'quiet' }, '직접 승인으로 도는 대화·프로젝트에서, 역할이 "승인 필요"로 둔 것에만 적용됩니다. 폴더 밖은 항상 막히고, 지우기 · 덮어쓰기 · 설치 같은 셸 명령은 계속 묻습니다. 새로 시작하는 프로젝트와 대화부터 바뀝니다. 승인을 더 줄이려면 대화·프로젝트를 만들 때 승인 방식을 Auto로 고르세요.'),
     h('h4', {}, '승인과 알림'),
     row('승인 기다림', 'rs-wait', wait, '분 · 지나면 거절로 처리'),
     h('label', { class: 'rs-check' }, gate, '승인 요청이 오면 OS 알림'),

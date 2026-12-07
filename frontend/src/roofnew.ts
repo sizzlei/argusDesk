@@ -7,6 +7,7 @@ import { errText, h } from './ui';
 import { openTeams } from './roofteams';
 import { type LiftTicket, ticketGoal } from './roofticket';
 import { guidePicker, keepGuide, openGuides } from './roofguides';
+import { approvalPicker } from './roofapproval';
 
 export type { LiftTicket };
 
@@ -32,6 +33,7 @@ export async function openNewProject(backend: Backend, started: (id: string) => 
   const pick = h('button', { type: 'button' }, '폴더 고르기') as HTMLButtonElement;
   const model = h('select', { id: 'rn-model' }, ...MODELS.map(([v, n]) => h('option', { value: v }, n))) as HTMLSelectElement;
   const guide = guidePicker(backend, 'rn-guide');
+  const approval = approvalPicker('rn-approval');
   const error = h('p', { class: 'error', hidden: true });
   const go = h('button', { class: 'primary', disabled: true }, '시작') as HTMLButtonElement;
   const ready = () => (go.disabled = !tpl.value || !goal.value.trim() || !dir);
@@ -55,6 +57,7 @@ export async function openNewProject(backend: Backend, started: (id: string) => 
         dir,
         ticket: ticket?.key ?? '',
         guide: guide.sel.value,
+        auto: approval.auto(),
       });
       keepGuide(guide.sel.value);
       close();
@@ -79,7 +82,10 @@ export async function openNewProject(backend: Backend, started: (id: string) => 
     goal,
     h('label', {}, '작업 폴더'),
     h('div', { class: 'rn-row' }, pick, where),
-    h('p', { class: 'quiet' }, '에이전트는 이 폴더 안에서만 파일을 읽고 씁니다. 셸 명령, 파일 쓰기 같은 위험한 일은 승인을 받습니다.'),
+    h('p', { class: 'quiet' }, '에이전트는 이 폴더 안에서만 파일을 읽고 씁니다.'),
+    h('label', { for: 'rn-approval' }, '승인 방식'),
+    approval.sel,
+    approval.note,
     h('label', { for: 'rn-model' }, '모델'),
     model,
     h('label', { for: 'rn-guide' }, '지침'),

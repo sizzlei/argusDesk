@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -72,12 +73,18 @@ type Team struct {
 	Pub    commmcp.Publisher
 	Events commmcp.EventReader
 
-	Policy            *gate.Policy      // nil = gate.DefaultPolicy()
-	Human             commmcp.HumanFunc // nil = calls that need a person are denied
-	Asker             commmcp.Asker     // nil = ask_user tells the agent to assume
-	Standing          *commmcp.Standing // approvals given for the rest of the run
-	AutoWrite         bool              // writes inside the folder pass without asking
-	SafeShell         bool              // read-only shell commands pass without asking
+	Policy    *gate.Policy      // nil = gate.DefaultPolicy()
+	Human     commmcp.HumanFunc // nil = calls that need a person are denied
+	Asker     commmcp.Asker     // nil = ask_user tells the agent to assume
+	Standing  *commmcp.Standing // approvals given for the rest of the run
+	AutoWrite bool              // writes inside the folder pass without asking
+	SafeShell bool              // read-only shell commands pass without asking
+	// Auto runs members under Claude Code's auto mode (claudecode.Spec.Auto):
+	// what its classifier approves runs without the gate. Not for a member
+	// that only reads (its gate refuses quietly already) or that loads the
+	// claude.ai connectors (LooseMCP): their tools cannot all be named, so
+	// they would escape the gate.
+	Auto              bool
 	LeadOnlyBroadcast bool
 	BaseEnv           []string                    // nil = os.Environ()
 	Tee               func(role string) io.Writer // raw stream per member (debug)
@@ -225,6 +232,8 @@ func (t *Team) Run(ctx context.Context) (Result, error) {
 				OnlySkills:      m.OnlySkills,
 				PluginDir:       m.PluginDir,
 				LooseMCP:        m.LooseMCP,
+				Auto:            t.autoFor(m),
+				AskTools:        askTools(m),
 			},
 		}
 		if t.Tee != nil {
@@ -294,6 +303,28 @@ func disallowed(chat bool, own []string) []string {
 		return append(append([]string(nil), CommTools...), own...)
 	}
 	return own
+}
+
+// autoFor tells whether m runs under auto mode.
+func (t *Team) autoFor(m Member) bool {
+	if !t.Auto || m.LooseMCP {
+		return false
+	}
+	if m.Policy != nil && m.Policy.ReadOnly {
+		return false
+	}
+	return t.Policy == nil || !t.Policy.ReadOnly
+}
+
+// askTools are the member's own MCP servers: under auto mode an ask rule
+// sends their tools to the gate as before (reads pass, writes are asked).
+func askTools(m Member) []string {
+	var out []string
+	for name := range m.MCPServers {
+		out = append(out, "mcp__"+name)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (t *Team) publish(ctx context.Context, typ domain.EventType, meta map[string]any) error {
