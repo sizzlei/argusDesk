@@ -3899,6 +3899,9 @@ button.deploy-btn .n {
 
 .act.sched input[type='date'],
 .act.sched input[type='datetime-local'] {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
   padding: 5px 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -5266,9 +5269,32 @@ button.deploy-btn .n {
 
 .related button .meta {
   grid-column: 2;
+  display: flex;
+  min-width: 0;
   color: var(--quiet);
   font-size: 11px;
-  overflow-wrap: anywhere;
+}
+
+/* a long database name gives way; the status and the date always show */
+.related button .meta .db,
+.related button .meta .rest {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.related button .meta .db {
+  flex: 0 100 auto; /* gives way long before the status does */
+}
+
+.related button .meta .rest {
+  flex: 0 1 auto;
+}
+
+.related button .meta .rest::before {
+  content: '·';
+  margin: 0 5px;
 }
 
 .related button .meta em {

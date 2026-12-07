@@ -295,7 +295,7 @@ export function mockBackend(): Backend {
     if (i % 4 === 2) b.note = '일정 미정';
   });
   // the databases each works on (made-up names); a few go out the same day on the same one
-  const DBS = ['order_db', 'member_db', 'stock_db', 'pay_db', 'coupon_db', 'delivery_db', 'review_db'];
+  const DBS = ['order_db', 'member_db', 'stock_db', 'pay_db', 'coupon_db', 'delivery_db', 'shop-cms [cluster-0A1B2C3D4E5F6G7H8J9K0L1M]'];
   boxes.filter((b) => b.space === boxes[0].space).forEach((b, i) => {
     b.targets = i % 5 === 4 ? [DBS[i % 7], DBS[(i + 3) % 7]] : [DBS[i % 7]];
   });

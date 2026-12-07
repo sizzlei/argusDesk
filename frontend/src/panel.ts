@@ -1408,7 +1408,12 @@ function relatedList(b: Box, snap: Snapshot) {
             { type: 'button', class: clash.has(l.box.key) ? 'clash' : '', title: `${l.box.key} 열기`, onclick: () => opener?.(l.box.key) },
             h('b', {}, l.box.key),
             h('span', { class: 'sum' }, l.box.summary),
-            h('span', { class: 'meta' }, l.dbs.join(', '), ' · ', l.box.status, l.box.deploy ? ` · 배포 ${dateTime(l.box.deploy)}` : '', clash.has(l.box.key) ? h('em', {}, ' · 같은 날 배포') : null),
+            h(
+              'span',
+              { class: 'meta', title: l.dbs.join('\n') },
+              h('span', { class: 'db' }, l.dbs.join(', ')),
+              h('span', { class: 'rest' }, l.box.status, l.box.deploy ? ` · 배포 ${dateTime(l.box.deploy)}` : '', clash.has(l.box.key) ? h('em', {}, ' · 같은 날 배포') : null),
+            ),
           ),
         ),
       ),
