@@ -6,7 +6,7 @@
 
 import type { ChatSpec, Guide, Item, MCPServer, PendingReq, ProjectSpec, SkillDetail, SkillInfo, SkillVersion, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
 import type { Routine } from './roofchat';
-import type { AppState, BoardError, BoardEvent, CreateForm, GameStats, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
+import type { AppState, BoardError, BoardEvent, CreateForm, EditForm, GameStats, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
 
 export interface Backend {
   mock: boolean;
@@ -46,6 +46,10 @@ export interface Backend {
   /** mode: internal / public for a service desk request, plain elsewhere */
   createForm(space: string, type: string): Promise<CreateForm>;
   createTicket(space: string, type: string, values: Record<string, string | string[]>, assignee: string): Promise<string>;
+  /** The form a ticket of mine is changed in. */
+  ticketEditForm(key: string): Promise<EditForm>;
+  /** Writes what changed in that form (an empty value clears the field). */
+  updateTicket(key: string, values: Record<string, string | string[]>): Promise<void>;
   addComment(key: string, text: string, mode: 'internal' | 'public' | 'plain', mentioned: { id: string; name: string }[]): Promise<void>;
   /** Changes one of my comments (its whole text, as the comment box writes it). */
   editComment(key: string, id: string, text: string, mentioned: { id: string; name: string }[]): Promise<void>;
@@ -191,6 +195,8 @@ async function real(): Promise<Backend> {
     answerApproval: (key, id, approve) => call('AnswerApproval', key, id, approve),
     createForm: (space, type) => call('CreateForm', space, type),
     createTicket: (space, type, values, assignee) => call('CreateTicket', space, type, values, assignee),
+    ticketEditForm: (key) => call('TicketEditForm', key),
+    updateTicket: (key, values) => call('UpdateTicket', key, values),
     addComment: (key, text, mode, mentioned) => call('AddComment', key, text, mode, mentioned),
     editComment: (key, id, text, mentioned) => call('EditComment', key, id, text, mentioned),
     deleteComment: (key, id) => call('DeleteComment', key, id),

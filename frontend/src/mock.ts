@@ -65,6 +65,7 @@ const approverPicks = new Map<string, string[]>(); // approver fields changed in
 const chosenOf = (key: string, field: string, first: string[]) => approverPicks.get(`${key}|${field}`) ?? first;
 const directory = new Map<string, string>([['u1', '김하늘'], ['u2', '이도윤'], ['u3', '박서준'], ['u4', '최지우'], ['u8', '오세린 내부통제'], ['u9', '한지우 인프라'], ['u10', '한서연 플랫폼'], ['u11', '정민서 커머스'], ['u12', '문가은 데이터']]);
 const attached = new Map<string, TicketFile[]>(); // files added in this session, by ticket
+const edits = new Map<string, string>(); // descriptions changed in this session, by ticket
 const types2: [string, string][] = [
   ['[INT] 내부 업무', 'navy'],
   ['[INT] 작업 계획', 'teal'],
@@ -294,6 +295,8 @@ export function mockBackend(): Backend {
     b.deploy = d.toISOString();
     if (i % 4 === 2) b.note = '일정 미정';
   });
+  // the internal floor's tickets are the team's own: those I wrote can be changed from their window
+  boxes.filter((b) => b.space === 'internal').forEach((b, i) => i % 2 === 0 && ((b.reporter = '김하늘'), (b.reporterId = 'u1')));
   // the databases each works on (made-up names); a few go out the same day on the same one
   const DBS = ['order_db', 'member_db', 'stock_db', 'pay_db', 'coupon_db', 'delivery_db', 'shop-cms [cluster-0A1B2C3D4E5F6G7H8J9K0L1M]'];
   boxes.filter((b) => b.space === boxes[0].space).forEach((b, i) => {
@@ -764,6 +767,29 @@ export function mockBackend(): Backend {
       const missing = type === types2[1][0] ? ['검토 결과'] : [];
       return { space, type, fields: blocked.length ? [] : fields, missing, auto: [], blocked, jiraUrl: 'https://example.atlassian.net/secure/CreateIssue.jspa' };
     },
+    ticketEditForm: async (key) => {
+      await pause();
+      const b = find(key);
+      if (b.reporterId !== 'u1') throw new Error('내가 만든 티켓만 앱에서 고칠 수 있습니다');
+      return {
+        key,
+        fields: [
+          { id: 'summary', name: '요약', required: true, hasDefault: false, kind: 'text', default: b.summary },
+          { id: 'description', name: '설명', required: false, hasDefault: false, kind: 'long', default: edits.get(key) ?? '- 대상: 예시 DB\n- 일정: 이번 주 안' },
+          { id: 'cf-kind', name: '내부 작업 구분', required: false, hasDefault: false, kind: 'option', default: '1', options: [{ id: '1', name: '운영' }, { id: '2', name: '개선' }] },
+          { id: 'cf-start', name: '시작 날짜', required: false, hasDefault: false, kind: 'date', default: '' },
+        ],
+        kept: ['내부 작업 내용'],
+      };
+    },
+    updateTicket: async (key, values) => {
+      await pause();
+      const b = find(key);
+      if (typeof values.summary === 'string') b.summary = values.summary;
+      if (typeof values.description === 'string') edits.set(key, values.description);
+      b.updated = new Date(now + ++stamp).toISOString();
+      publish([{ kind: 'updated', key }]);
+    },
     createTicket: async (_space, type, values, assignee) => {
       await pause();
       const b = make('i-wait', 0, Date.now());
@@ -774,6 +800,7 @@ export function mockBackend(): Backend {
       [b.type, b.tag] = types2.find(([name]) => name === type) ?? types2[0];
       b.workflow = 'internal';
       b.reporter = '김하늘';
+      b.reporterId = 'u1';
       const who = assignee === 'me' ? people[0] : people.find(([id]) => id === assignee);
       if (who) [b.assigneeId, b.assignee] = who;
       b.mine = b.assigneeId === 'u1';

@@ -89,7 +89,7 @@ func Assemble(in Input) *model.Snapshot {
 
 			b := model.Box{
 				Key: t.Key, Summary: t.Summary, Type: t.Type, StatusID: t.StatusID, Status: t.Status,
-				Priority: t.Priority, AssigneeID: t.AssigneeID, Assignee: t.Assignee, Reporter: t.Reporter,
+				Priority: t.Priority, AssigneeID: t.AssigneeID, Assignee: t.Assignee, Reporter: t.Reporter, ReporterID: t.ReporterID,
 				Created: t.Created, Updated: t.Updated, Space: sp.ID, Zone: zoneID,
 				Mine: in.Me != "" && t.AssigneeID == in.Me,
 			}

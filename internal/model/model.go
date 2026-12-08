@@ -58,6 +58,7 @@ type Box struct {
 	AssigneeID string     `json:"assigneeId"`
 	Assignee   string     `json:"assignee"`
 	Reporter   string     `json:"reporter"`
+	ReporterID string     `json:"reporterId"`
 	Created    time.Time  `json:"created"`
 	Updated    time.Time  `json:"updated"`
 	URL        string     `json:"url"`

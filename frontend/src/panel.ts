@@ -7,6 +7,7 @@ import { filesOf, sendFiles, sizeText } from './attach';
 import { mentions, type Who } from './mention';
 import { clashText, related, sameDayClashes } from './targets';
 import { emojiButton } from './emoji';
+import { openTicketEdit } from './ticketedit';
 import { codeBlock, confirmAction, copyButton, dateTime, errText, fill, h, limitText, span, toast } from './ui';
 
 // Details are read from Jira when a ticket is opened and kept only in memory,
@@ -1192,6 +1193,7 @@ function draw(w: Win, snap: Snapshot, backend: Backend) {
       copyButton(() => b.key),
       copyButton(() => b.url, '링크 복사'),
       h('button', { class: 'copy', type: 'button', onclick: () => backend.openUrl(b.url) }, 'Jira에서 열기'),
+      mineMade(b, snap) ? h('button', { class: 'copy', type: 'button', title: '제목, 내용과 이 유형의 항목을 고칩니다', onclick: () => void editTicket(b, snap, backend) }, '수정') : null,
       w.cancelEl,
     ),
     h('h2', {}, b.summary),
@@ -1239,6 +1241,19 @@ function draw(w: Win, snap: Snapshot, backend: Backend) {
   paintViewers(w);
   w.body.scrollTop = scroll;
   [read, todo].forEach((c, i) => (c.scrollTop = scrolls[i] ?? 0));
+}
+
+/** A ticket I made: it can be changed from its window. */
+const mineMade = (b: Box, snap: Snapshot) => {
+  const me = snap.members.find((m) => m.me)?.id;
+  return !!me && b.reporterId === me;
+};
+
+function editTicket(b: Box, snap: Snapshot, backend: Backend) {
+  const me = snap.members.find((m) => m.me);
+  const people = snap.members.filter((m) => !m.me && m.space === b.space).filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i).map((m) => ({ id: m.id, name: m.name }));
+  const tickets = snap.boxes.filter((x) => x.space === b.space && x.key !== b.key).map((x) => ({ key: x.key, summary: x.summary }));
+  void openTicketEdit(backend, b, { me: me?.name ?? '나', people, tickets, find: (q) => backend.findPeople(q) });
 }
 
 /** The line under the title: where the box is and what is due, always in sight. */

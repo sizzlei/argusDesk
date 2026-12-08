@@ -16,6 +16,7 @@ export interface Box {
   assigneeId: string;
   assignee: string;
   reporter: string;
+  reporterId?: string; // who made it: a ticket of mine can be changed from its window
   created: string;
   updated: string;
   url: string;
@@ -96,6 +97,13 @@ export interface CreateField {
 }
 
 /** The waybill for one kind of ticket. */
+/** What a ticket of mine can be changed in (desk.EditForm): each field holds what the ticket has now. */
+export interface EditForm {
+  key: string;
+  fields: CreateField[];
+  kept: string[]; // fields left to Jira: rich text the form would lose
+}
+
 export interface CreateForm {
   space: string;
   type: string;

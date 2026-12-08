@@ -11,19 +11,19 @@ import { errText, h, toast } from './ui';
 const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 const plain = (type: string) => type.replace(/^\[[^\]]+\]\s*/, '');
 
-interface Who {
+export interface Who {
   id: string;
   name: string;
 }
 
-interface Ctx {
+export interface Ctx {
   me: string;
   people: Who[];
   find(query: string): Promise<Who[]>;
   tickets: { key: string; summary: string }[];
 }
 
-type Value = string | string[];
+export type Value = string | string[];
 
 /**
  * A person field: type a part of a name and Jira is searched, as in Jira's
@@ -119,7 +119,7 @@ function personPicker(f: CreateField, ctx: Ctx, id: string): { el: HTMLElement; 
 }
 
 /** The control for one field, and how to read its value back. `extra` holds what travels beside it. */
-function control(f: CreateField, ctx: Ctx): { el: HTMLElement; value: () => Value; extra?: () => Record<string, Value> } {
+export function control(f: CreateField, ctx: Ctx): { el: HTMLElement; value: () => Value; extra?: () => Record<string, Value> } {
   const id = `wb-${f.id}`;
   const preset = (f.default ?? '').split(',');
   switch (f.kind) {
