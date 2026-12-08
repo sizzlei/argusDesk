@@ -22,7 +22,10 @@ func argsClaude(t *testing.T) (bin, log string) {
 	}
 	dir := t.TempDir()
 	bin, log = filepath.Join(dir, "claude"), filepath.Join(dir, "args.log")
-	script := "#!/bin/sh\necho \"CALL $*\" >> " + log + "\n" +
+	// Team members run at once: a long line is written in pieces (macOS), so
+	// one call at a time takes the log (mkdir is atomic).
+	script := "#!/bin/sh\nuntil mkdir " + log + ".lock 2>/dev/null; do sleep 0.01; done\n" +
+		"echo \"CALL $*\" >> " + log + "\nrmdir " + log + ".lock\n" +
 		`echo '{"type":"system","subtype":"init","session_id":"sess-1"}'` + "\n" +
 		`echo '{"type":"result","subtype":"success","result":"안녕하세요","num_turns":1}'` + "\n"
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
