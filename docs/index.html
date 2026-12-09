@@ -33,6 +33,7 @@ kbd{display:inline-block;min-width:1.7em;text-align:center;padding:.05em .45em;b
 .logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
 .logo svg{width:28px;height:28px}
 .ver{font-size:12px;font-weight:700;color:var(--brand-ink);background:var(--brand-soft);border-radius:99px;padding:2px 10px}
+.ver:hover{text-decoration:none;background:#dbe4ff}
 .top .sp{flex:1}
 .top a.btn{font-size:14px}
 .btn{display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:9px 16px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--ink)}
@@ -146,7 +147,7 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
 
 <div class="top"><div class="in">
   <a class="logo" href="#"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 56 19v26L32 58 8 45V19z" fill="#d9a066"/><path d="M32 6 56 19 32 32 8 19z" fill="#ecc08e"/><path d="M32 32v26" stroke="#b57d45" stroke-width="3"/><path d="M20 13l24 13" stroke="#3b5bdb" stroke-width="5"/></svg>Argus Desk</a>
-  <span class="ver">v1.0.22</span>
+  <a class="ver" href="releases.html" title="최신 버전 · 릴리스 노트" data-latest hidden></a>
   <span class="sp"></span>
   <a class="btn" href="./#require">시작 조건</a>
   <a class="btn" href="settings.html">설정 가이드</a>
@@ -789,7 +790,7 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
 </div>
 
 <footer><div class="in">
-  <span>Argus Desk 사용 가이드 · 기준 버전 1.0.22 · 화면의 이름과 티켓은 모두 가짜 데이터입니다.</span>
+  <span>Argus Desk 사용 가이드 · 화면의 이름과 티켓은 모두 가짜 데이터입니다.</span>
   <span><a href="https://github.com/sizzlei/argusDesk">github.com/sizzlei/argusDesk</a> · <a href="releases.html">릴리스 노트</a></span>
 </div></footer>
 
@@ -806,6 +807,23 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
   var links=[].slice.call(document.querySelectorAll('nav.toc a')), secs=links.map(function(a){return document.querySelector(a.getAttribute('href'));});
   function spy(){var y=window.scrollY+120,i=0;secs.forEach(function(s,k){if(s&&s.offsetTop<=y)i=k;});links.forEach(function(a,k){a.classList.toggle('on',k===i);});}
   window.addEventListener('scroll',spy,{passive:true});spy();
+})();
+</script>
+<script>
+/* the version badge: the latest release, read from GitHub (kept for an hour in this tab) */
+(function(){
+  var els = document.querySelectorAll('[data-latest]'); if (!els.length) return;
+  var K = 'argusdesk.latest', v = null;
+  try { var c = JSON.parse(sessionStorage.getItem(K) || 'null'); if (c && Date.now() - c.at < 36e5) v = c.v; } catch (e) {}
+  function put(t){ [].forEach.call(els, function(e){ e.textContent = t; e.hidden = false; }); }
+  if (v) return put(v);
+  fetch('https://api.github.com/repos/sizzlei/argusDesk/releases/latest')
+    .then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function(j){
+      if (!j || !j.tag_name) return;
+      put(j.tag_name);
+      try { sessionStorage.setItem(K, JSON.stringify({ v: j.tag_name, at: Date.now() })); } catch (e) {}
+    }, function(){ /* no badge rather than a wrong one */ });
 })();
 </script>
 </body>

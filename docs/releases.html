@@ -187,6 +187,7 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
     var latest = rels.find(function(r){ return !r.prerelease; }) || rels[0];
     var ver = document.getElementById('ver');
     ver.textContent = latest.tag_name; ver.hidden = false;
+    try { sessionStorage.setItem('argusdesk.latest', JSON.stringify({ v: latest.tag_name, at: Date.now() })); } catch (e) {}
     var head = document.getElementById('latest');
     head.innerHTML = '<span>최신 <b>' + esc(latest.tag_name) + '</b> · ' + day(latest.published_at) + '</span>' +
       '<a class="btn pri" href="' + esc(latest.html_url) + '">이 버전 내려받기</a>';
