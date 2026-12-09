@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Argus Desk 릴리스 노트</title>
+<meta name="description" content="Argus Desk 버전별 바뀐 점. GitHub 릴리스에서 바로 읽어 옵니다.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6 56 19v26L32 58 8 45V19z' fill='%23d9a066'/%3E%3Cpath d='M32 6 56 19 32 32 8 19z' fill='%23ecc08e'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#f6f7fb; --card:#fff; --ink:#1c2233; --sub:#5a6378; --mute:#8a93a6; --line:#e3e7ef;
+  --brand:#3b5bdb; --brand-2:#5c7cfa; --brand-soft:#edf2ff; --brand-ink:#2b3fa0;
+  --red:#e03131; --red-soft:#fff0f0; --green:#2f9e44; --green-soft:#ebfbee;
+  --radius:14px; --shadow:0 1px 2px rgba(20,30,60,.05),0 6px 24px rgba(20,30,60,.07);
+  --font:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:84px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 var(--font);-webkit-font-smoothing:antialiased;word-break:keep-all}
+a{color:var(--brand);text-decoration:none}
+a:hover{text-decoration:underline}
+code{font-family:var(--mono);font-size:.86em;background:#eef1f7;border-radius:5px;padding:.1em .4em;color:#3a4256;overflow-wrap:anywhere}
+pre{font-family:var(--mono);font-size:13px;background:#1f2533;color:#e8ebf2;border-radius:10px;padding:12px 14px;overflow-x:auto}
+pre code{background:none;color:inherit;padding:0}
+/* top bar */
+.top{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.86);backdrop-filter:saturate(1.6) blur(12px);border-bottom:1px solid var(--line)}
+.top .in{max-width:1280px;margin:0 auto;display:flex;align-items:center;gap:14px;height:60px;padding:0 24px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
+.logo:hover{text-decoration:none}
+.logo svg{width:28px;height:28px}
+.ver{font-size:12px;font-weight:700;color:var(--brand-ink);background:var(--brand-soft);border-radius:99px;padding:2px 10px}
+.top .sp{flex:1}
+.top a.btn{font-size:14px}
+.btn{display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:9px 16px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.btn:hover{text-decoration:none;border-color:#c5cde0}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.pri:hover{background:var(--brand-ink)}
+button.btn{font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.state .btn{font-size:14px}
+/* head */
+.head{background:radial-gradient(1200px 400px at 70% -10%,#dfe7ff 0,transparent 60%),linear-gradient(180deg,#fff 0,var(--bg) 100%);border-bottom:1px solid var(--line)}
+.head .in{max-width:1280px;margin:0 auto;padding:44px 24px 36px}
+.eyebrow{font-size:13px;font-weight:800;letter-spacing:.08em;color:var(--brand)}
+.head h1{font-size:36px;letter-spacing:-.02em;margin:6px 0 8px}
+.head p{color:var(--sub);margin:0;max-width:760px}
+.head .latest{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:18px}
+/* layout */
+.wrap{max-width:1280px;margin:0 auto;padding:32px 24px 64px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:40px}
+nav.toc{position:sticky;top:84px;align-self:start;max-height:calc(100vh - 100px);overflow-y:auto}
+nav.toc h2{font-size:12px;letter-spacing:.06em;color:var(--mute);margin:0 0 8px}
+nav.toc a{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:8px;color:var(--sub);font-size:14px}
+nav.toc a:hover{background:#fff;text-decoration:none}
+nav.toc a.on{background:var(--brand-soft);color:var(--brand-ink);font-weight:700}
+nav.toc a small{color:var(--mute);font-size:12px}
+/* releases */
+article.rel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:26px 30px;margin-bottom:22px}
+.rel>header{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 14px;margin-bottom:6px}
+.rel>header h2{font-size:24px;margin:0;letter-spacing:-.01em}
+.rel>header .date{color:var(--mute);font-size:14px}
+.rel>header .tag{font-size:12px;font-weight:700;border-radius:99px;padding:2px 10px}
+.tag.new{background:var(--green-soft);color:var(--green)}
+.tag.pre{background:#fff6e5;color:#b25e00}
+.rel>header .gh{margin-left:auto;font-size:14px}
+.rel .body h3{font-size:18px;margin:22px 0 8px;padding-top:14px;border-top:1px dashed var(--line)}
+.rel .body h3:first-child{margin-top:8px;padding-top:0;border-top:0}
+.rel .body h4{font-size:16px;margin:18px 0 6px;color:var(--brand-ink)}
+.rel .body p{margin:8px 0}
+.rel .body ul{margin:6px 0;padding-left:22px}
+.rel .body li{margin:4px 0}
+.rel .body li>ul{margin:2px 0}
+.rel .files{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.rel .files a{font-size:13px;border:1px solid var(--line);border-radius:8px;padding:4px 10px;color:var(--ink)}
+.rel .files a:hover{border-color:#c5cde0;text-decoration:none}
+.state{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:28px 30px;color:var(--sub)}
+.state.err{border-color:#f3c2c2;background:var(--red-soft);color:#8a1f1f}
+.skel{height:14px;border-radius:7px;background:linear-gradient(90deg,#eef1f7 0,#f6f8fc 50%,#eef1f7 100%);background-size:200% 100%;animation:sk 1.2s infinite;margin:12px 0}
+@keyframes sk{to{background-position:-200% 0}}
+.more{text-align:center;margin-top:8px}
+footer{border-top:1px solid var(--line);background:#fff}
+footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);font-size:14px;display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+@media (max-width:900px){
+  .wrap{grid-template-columns:1fr;gap:20px}
+  nav.toc{position:static;max-height:none;display:flex;flex-wrap:wrap;gap:4px}
+  nav.toc h2{width:100%}
+  .top .btn:not(.pri){display:none}
+  article.rel{padding:20px}
+}
+</style>
+</head>
+<body>
+<div class="top"><div class="in">
+  <a class="logo" href="./"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 56 19v26L32 58 8 45V19z" fill="#d9a066"/><path d="M32 6 56 19 32 32 8 19z" fill="#ecc08e"/><path d="M32 32v26" stroke="#b57d45" stroke-width="3"/><path d="M20 13l24 13" stroke="#3b5bdb" stroke-width="5"/></svg>Argus Desk</a>
+  <span class="ver" id="ver" hidden></span>
+  <span class="sp"></span>
+  <a class="btn" href="./">사용 가이드</a>
+  <a class="btn" href="settings.html">설정 가이드</a>
+  <a class="btn" href="https://github.com/sizzlei/argusDesk">GitHub</a>
+  <a class="btn pri" href="https://github.com/sizzlei/argusDesk/releases/latest">내려받기</a>
+</div></div>
+
+<header class="head"><div class="in">
+  <div class="eyebrow">RELEASE NOTES</div>
+  <h1>릴리스 노트</h1>
+  <p>버전마다 바뀐 점입니다. 앱은 켜질 때 새 버전을 확인하고, 업데이트 뒤 첫 실행에 이 내용을 보여 줍니다.</p>
+  <div class="latest" id="latest" hidden></div>
+</div></header>
+
+<div class="wrap">
+  <nav class="toc" id="toc" aria-label="버전"><h2>버전</h2></nav>
+  <main id="list" aria-live="polite">
+    <div class="state" id="loading"><div class="skel" style="width:30%"></div><div class="skel"></div><div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div></div>
+  </main>
+</div>
+
+<footer><div class="in">
+  <span>Argus Desk 릴리스 노트 · GitHub 릴리스에서 읽어 옵니다.</span>
+  <span><a href="https://github.com/sizzlei/argusDesk">github.com/sizzlei/argusDesk</a> · <a href="https://github.com/sizzlei/argusDesk/releases">GitHub 릴리스</a></span>
+</div></footer>
+
+<script>
+(function(){
+  var REPO = 'sizzlei/argusDesk';
+  var API = 'https://api.github.com/repos/' + REPO + '/releases?per_page=40';
+  var list = document.getElementById('list'), toc = document.getElementById('toc');
+
+  function esc(s){ return s.replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+  // **bold**, `code`, [text](https://…) and bare https links, on escaped text
+  function inline(s){
+    var parts = s.split('`'), out = '';
+    if (parts.length % 2 === 0) parts = [s];
+    parts.forEach(function(p, i){
+      if (i % 2) { out += '<code>' + esc(p) + '</code>'; return; }
+      var t = esc(p);
+      t = t.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+      t = t.replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" rel="noopener">$1</a>');
+      t = t.replace(/(^|[\s(])(https:\/\/[^\s<)]+)/g, '$1<a href="$2" rel="noopener">$2</a>');
+      out += t;
+    });
+    return out;
+  }
+
+  // the release notes' Markdown: headings, nested lists, paragraphs, code blocks
+  function md(src){
+    var lines = (src || '').replace(/\r/g, '').split('\n'), html = '', stack = [], para = [], fence = null;
+    function closeLists(to){ while (stack.length > to) { html += '</li></ul>'; stack.pop(); } }
+    function flush(){ if (para.length) { html += '<p>' + inline(para.join(' ')) + '</p>'; para = []; } }
+    lines.forEach(function(line){
+      if (fence !== null) {
+        if (/^\s*```/.test(line)) { html += '<pre><code>' + esc(fence.join('\n')) + '</code></pre>'; fence = null; }
+        else fence.push(line);
+        return;
+      }
+      if (/^\s*```/.test(line)) { flush(); closeLists(0); fence = []; return; }
+      var h = /^(#{1,4})\s+(.*)$/.exec(line);
+      if (h) { flush(); closeLists(0); var lv = h[1].length <= 2 ? 3 : 4; html += '<h' + lv + '>' + inline(h[2]) + '</h' + lv + '>'; return; }
+      var li = /^(\s*)[-*]\s+(.*)$/.exec(line);
+      if (li) {
+        flush();
+        var depth = Math.floor(li[1].replace(/\t/g, '  ').length / 2) + 1;
+        if (depth > stack.length + 1) depth = stack.length + 1;
+        if (depth > stack.length) { html += '<ul><li>'; stack.push(depth); }
+        else { closeLists(depth); html += '</li><li>'; }
+        html += inline(li[2]);
+        return;
+      }
+      if (!line.trim()) { flush(); return; }
+      if (stack.length && /^\s+\S/.test(line)) { html += ' ' + inline(line.trim()); return; } // a list item going on
+      closeLists(0);
+      para.push(line.trim());
+    });
+    if (fence !== null) html += '<pre><code>' + esc(fence.join('\n')) + '</code></pre>';
+    flush(); closeLists(0);
+    return html;
+  }
+
+  function day(iso){
+    var d = new Date(iso);
+    return isNaN(d) ? '' : d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+  }
+  function size(n){ return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB'; }
+
+  function show(rels){
+    rels = rels.filter(function(r){ return !r.draft; });
+    if (!rels.length) { list.innerHTML = '<div class="state">아직 릴리스가 없습니다.</div>'; return; }
+    var latest = rels.find(function(r){ return !r.prerelease; }) || rels[0];
+    var ver = document.getElementById('ver');
+    ver.textContent = latest.tag_name; ver.hidden = false;
+    var head = document.getElementById('latest');
+    head.innerHTML = '<span>최신 <b>' + esc(latest.tag_name) + '</b> · ' + day(latest.published_at) + '</span>' +
+      '<a class="btn pri" href="' + esc(latest.html_url) + '">이 버전 내려받기</a>';
+    head.hidden = false;
+    var html = '', nav = '<h2>버전</h2>';
+    rels.forEach(function(r){
+      var id = r.tag_name.replace(/[^\w-]/g, '-'); // v1.0.36 → v1-0-36
+      var tag = r === latest ? '<span class="tag new">최신</span>' : r.prerelease ? '<span class="tag pre">미리보기</span>' : '';
+      var files = (r.assets || []).filter(function(a){ return !/\.(sig|sha256|blockmap|ya?ml)$/i.test(a.name); }).map(function(a){
+        return '<a href="' + esc(a.browser_download_url) + '">' + esc(a.name) + ' <span style="color:var(--mute)">' + size(a.size) + '</span></a>';
+      }).join('');
+      html += '<article class="rel" id="' + id + '"><header><h2>' + esc(r.name || r.tag_name) + '</h2>' + tag +
+        '<span class="date">' + day(r.published_at) + '</span><a class="gh" href="' + esc(r.html_url) + '">GitHub에서 보기</a></header>' +
+        '<div class="body">' + (r.body && r.body.trim() ? md(r.body) : '<p style="color:var(--mute)">적어 둔 내용이 없습니다.</p>') + '</div>' +
+        (files ? '<div class="files">' + files + '</div>' : '') + '</article>';
+      nav += '<a href="#' + id + '">' + esc(r.tag_name) + '<small>' + day(r.published_at).replace(/^\d+년 /, '') + '</small></a>';
+    });
+    if (rels.length >= 40) html += '<p class="more"><a class="btn" href="https://github.com/' + REPO + '/releases">이전 버전은 GitHub에서</a></p>';
+    list.innerHTML = html;
+    toc.innerHTML = nav;
+    spy();
+    if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+  }
+
+  function fail(why){
+    list.innerHTML = '<div class="state err"><b>릴리스 노트를 읽지 못했습니다.</b> ' + esc(why) +
+      '<p style="margin:12px 0 0"><button class="btn" type="button" id="retry">다시 시도</button> <a class="btn" href="https://github.com/' + REPO + '/releases">GitHub에서 보기</a></p></div>';
+    document.getElementById('retry').onclick = load;
+  }
+
+  function load(){
+    list.innerHTML = document.getElementById('loading') ? list.innerHTML : '<div class="state"><div class="skel"></div><div class="skel" style="width:70%"></div></div>';
+    fetch(API, { headers: { Accept: 'application/vnd.github+json' } })
+      .then(function(res){
+        if (res.status === 403 || res.status === 429) throw new Error('GitHub 요청 한도를 넘었습니다. 잠시 뒤 다시 시도하세요.');
+        if (!res.ok) throw new Error('GitHub 응답 ' + res.status);
+        return res.json();
+      })
+      .then(show, function(e){ fail(e.message || String(e)); });
+  }
+
+  // the version in view is marked in the list
+  function spy(){
+    var links = [].slice.call(toc.querySelectorAll('a')), y = window.scrollY + 120, on = 0;
+    links.forEach(function(a, k){ var s = document.getElementById(a.getAttribute('href').slice(1)); if (s && s.offsetTop <= y) on = k; });
+    links.forEach(function(a, k){ a.classList.toggle('on', k === on); });
+  }
+  window.addEventListener('scroll', spy, { passive: true });
+  load();
+})();
+</script>
+</body>
+</html>
