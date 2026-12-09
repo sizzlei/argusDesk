@@ -7,11 +7,13 @@ import type { Backend } from './backend';
 import { SERVER_NEEDS } from './hud';
 import type { AppState } from './types';
 import { errText, h, openDiagnostics } from './ui';
+import { openWizard } from './wizard';
 
 let draft = ''; // a server address typed but not yet confirmed
 let waiting = false; // the browser sign-in is under way
 let start = false; // the address was just confirmed: go straight to the sign-in
 let localWay = false; // "Argus 없이 시작" was chosen
+let wizard = false; // the settings wizard is open
 
 /** Shows the page the state calls for; resolves to false when nothing is missing. */
 export function renderSetup(state: AppState, backend: Backend, done: (next: AppState) => void): boolean {
@@ -28,6 +30,11 @@ export function renderSetup(state: AppState, backend: Backend, done: (next: AppS
   const again = () => renderSetup(state, backend, done);
 
   if (state.server || draft) return serverPage(host, state, backend, done, error, fail, again);
+  if (wizard) {
+    if (!host.querySelector('.wizard'))
+      openWizard(host, state, backend, (next) => ((wizard = false), done(next)), () => ((wizard = false), again()));
+    return true;
+  }
   if (state.local || localWay) return localPage(host, state, backend, done, error, fail, again);
 
   const address = h('input', { id: 'server', placeholder: 'argus.example.com', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off' });
@@ -99,6 +106,7 @@ function localPage(host: HTMLElement, state: AppState, backend: Backend, done: (
         h('p', {}, '1. 팀의 설정 파일(YAML)을 고릅니다. 층 · 구역 · 상태 · 유형이 들어 있는 파일로, 운영자가 나눠 준 것을 씁니다.'),
         state.configError ? h('pre', { class: 'error' }, state.configError) : null,
         h('div', { class: 'row' }, choose),
+        h('div', { class: 'setup-alt' }, h('p', { class: 'quiet' }, '설정 파일이 없다면 마법사가 Jira의 프로젝트와 상태를 읽어 첫 설정을 만들어 드립니다.'), h('button', { onclick: () => ((wizard = true), again()) }, '마법사로 만들기')),
         error,
         back,
       ),

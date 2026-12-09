@@ -629,6 +629,182 @@ button.close {
   margin-top: 8px;
 }
 
+/* the settings wizard: a wider card */
+.card.wizard {
+  width: min(760px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
+.wizard h3 {
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+
+.wz-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+
+.wz-steps .on {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.wz-steps .done {
+  color: #2f9e44;
+}
+
+.wz-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 16px;
+}
+
+.wz-two > div {
+  display: grid;
+  gap: 4px;
+}
+
+.wizard select,
+.wizard input[type='search'] {
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;
+  font: inherit;
+}
+
+.wz-projects {
+  display: grid;
+  gap: 4px;
+  max-height: 300px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.wz-projects li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.wz-projects li.on {
+  border-color: var(--accent);
+  background: #f3f6ff;
+}
+
+.wz-pick {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.wz-pick b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wz-own {
+  flex: none;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.wz-table {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.wz-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.wz-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.wz-table td:last-child {
+  width: 140px;
+}
+
+.wz-table select {
+  width: 100%;
+}
+
+.wz-cat {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: #eef1f6;
+  color: var(--quiet);
+  font-size: 11px;
+}
+
+.wz-cat.cat-indeterminate {
+  background: #e7efff;
+  color: #2b4fb8;
+}
+
+.wz-cat.cat-done {
+  background: #e6f6ea;
+  color: #2f7a41;
+}
+
+.wz-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.wz-types label {
+  margin: 0;
+  font-weight: 400;
+}
+
+.wz-unit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wz-unit input {
+  width: 90px;
+}
+
+.wz-yaml {
+  max-height: 340px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border-radius: 8px;
+  background: #1f2533;
+  color: #e8ebf2;
+  font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre;
+}
+
 /* the way in without Argus, under the Argus sign-in */
 .setup-alt {
   display: grid;

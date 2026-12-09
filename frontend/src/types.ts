@@ -97,6 +97,37 @@ export interface CreateField {
 }
 
 /** The waybill for one kind of ticket. */
+/** The settings wizard (internal/desk/wizard.go). */
+export interface WizardProject {
+  key: string;
+  name: string;
+  serviceDesk: boolean;
+}
+export interface WizardFloor {
+  key: string;
+  name: string;
+  statuses: { id: string; name: string; category: string; zone: string; types: string[] }[];
+  types: string[];
+  dates: { id: string; name: string; kind: string }[];
+}
+export interface WizardFloorSpec {
+  key: string;
+  name: string;
+  create: boolean;
+  statusNames: Record<string, string>;
+  statusZones: Record<string, string>;
+  types: string[];
+  deployField: string;
+  staleField: string;
+  workDays: number;
+  reviewHours: number;
+}
+export interface WizardSpec {
+  name: string;
+  weekStart: string;
+  floors: WizardFloorSpec[];
+}
+
 /** What a ticket of mine can be changed in (desk.EditForm): each field holds what the ticket has now. */
 export interface EditForm {
   key: string;

@@ -525,6 +525,37 @@ export function mockBackend(): Backend {
       return state;
     },
     chooseConfigFile: async () => '/Users/me/Documents/dba-center.yaml',
+    chooseSaveConfig: async () => '/Users/me/Documents/argusdesk-settings.yaml',
+    wizardConnect: async (site, email) => {
+      await new Promise((r) => setTimeout(r, 500));
+      Object.assign(state, { site: site || state.site, email, signedIn: true, authError: '' });
+      return state;
+    },
+    wizardProjects: async () => {
+      await new Promise((r) => setTimeout(r, 400));
+      return [
+        { key: 'REQ', name: '요청 접수', serviceDesk: true },
+        { key: 'OPS', name: '운영 업무', serviceDesk: false },
+        { key: 'MKT', name: '마케팅 캘린더', serviceDesk: false },
+      ];
+    },
+    wizardFloor: async (key) => {
+      await new Promise((r) => setTimeout(r, 500));
+      const st = (id: string, name: string, category: string, zone: string) => ({ id, name, category, zone, types: ['작업 요청', '계정 요청'] });
+      return {
+        key,
+        name: key === 'REQ' ? '요청 접수' : '운영 업무',
+        statuses: [st('1', '요청부서 승인 필요', 'new', 'approval'), st('2', '검토 진행중', 'indeterminate', 'review'), st('3', '작업 대기', 'new', 'lobby'), st('4', '작업 진행', 'indeterminate', 'work'), st('5', '작업 완료', 'done', 'done'), st('6', '요청 취소', 'done', 'returns')],
+        types: ['작업 요청', '계정 요청', '하위 작업'],
+        dates: [{ id: 'duedate', name: '기한', kind: 'date' }, { id: 'customfield_1', name: '작업완료요청일시', kind: 'datetime' }],
+      };
+    },
+    wizardBuild: async (spec) => `# argusDesk 설정 (목업)\nname: "${spec.name}"\nspaces:\n${spec.floors.map((f) => `  - id: ${f.key.toLowerCase()}\n    project: "${f.key}"`).join('\n')}\n`,
+    wizardSave: async (path) => {
+      await new Promise((r) => setTimeout(r, 400));
+      Object.assign(state, { server: '', local: true, configPath: path, configLoaded: true });
+      return state;
+    },
     forgetServer: async () => {
       Object.assign(state, { server: '', serverNeeds: '', configLoaded: !first, signedIn: !first });
       return state;

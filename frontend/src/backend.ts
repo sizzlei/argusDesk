@@ -6,7 +6,7 @@
 
 import type { ChatSpec, Guide, Item, MCPServer, PendingReq, ProjectSpec, SkillDetail, SkillInfo, SkillVersion, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
 import type { Routine } from './roofchat';
-import type { AppState, BoardError, BoardEvent, CreateForm, EditForm, GameStats, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
+import type { AppState, BoardError, BoardEvent, CreateForm, EditForm, GameStats, WizardFloor, WizardProject, WizardSpec, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
 
 export interface Backend {
   mock: boolean;
@@ -25,6 +25,14 @@ export interface Backend {
   forgetConfigFile(): Promise<AppState>;
   /** Asks for a settings file (YAML); '' when nothing was picked. */
   chooseConfigFile(): Promise<string>;
+  /** Asks where to save a settings file; '' when cancelled. */
+  chooseSaveConfig(): Promise<string>;
+  /** The settings wizard: sign in to Jira before there are settings, read projects, write and save the file. */
+  wizardConnect(site: string, email: string, token: string): Promise<AppState>;
+  wizardProjects(): Promise<WizardProject[]>;
+  wizardFloor(key: string): Promise<WizardFloor>;
+  wizardBuild(spec: WizardSpec): Promise<string>;
+  wizardSave(path: string, text: string): Promise<AppState>;
   onServer(cb: (state: AppState) => void): void;
   serverFeed(): Promise<ServerFeed | null>;
   onFeed(cb: (feed: ServerFeed) => void): void;
@@ -185,6 +193,12 @@ async function real(): Promise<Backend> {
     useConfigFile: (path) => call('UseConfigFile', path),
     signInJira: (site, email, token) => call('SignInJira', site, email, token),
     forgetConfigFile: () => call('ForgetConfigFile'),
+    chooseSaveConfig: async () => (await Dialogs.SaveFile({ Title: '설정 파일 저장', Filename: 'argusdesk-settings.yaml', CanCreateDirectories: true, Filters: [{ DisplayName: '설정 (YAML)', Pattern: '*.yaml;*.yml' }] })) ?? '',
+    wizardConnect: (site, email, token) => call('WizardConnect', site, email, token),
+    wizardProjects: () => call('WizardProjects'),
+    wizardFloor: (key) => call('WizardFloor', key),
+    wizardBuild: (spec) => call('WizardBuild', spec),
+    wizardSave: (path, text) => call('WizardSave', path, text),
     chooseConfigFile: async () => {
       const r = await Dialogs.OpenFile({ Title: '설정 파일 고르기', CanChooseFiles: true, CanChooseDirectories: false, Filters: [{ DisplayName: '설정 (YAML)', Pattern: '*.yaml;*.yml' }] });
       return (Array.isArray(r) ? r[0] : r) ?? '';
