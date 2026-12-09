@@ -188,8 +188,8 @@ export function renderHud(state: AppState, snap: Snapshot | null, space: number,
         ),
       )
       .reverse(),
-    // the basement: the lodge where teammates on holiday rest
-    snap
+    // the basement: the lodge where teammates on holiday rest (holidays come from Argus)
+    snap && state.server
       ? h(
           'button',
           { class: space === -1 ? 'on' : '', 'aria-pressed': String(space === -1), 'aria-label': '지하 숙소', 'data-tip': '숙소 · 휴가 중인 사람', onclick: () => hooks.setSpace(-1) },

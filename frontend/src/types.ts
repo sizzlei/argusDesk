@@ -205,6 +205,9 @@ export interface AppState {
   serverBusy: boolean; // waiting for the browser sign-in
   serverNeeds: '' | 'login' | 'jira' | 'config' | 'forbidden' | 'disabled' | 'locked' | 'site';
   serverProblem: string; // the last thing that went wrong with the server
+  /** Working without Argus, from a settings file and a Jira token: team features stay hidden. */
+  local?: boolean;
+  configPath?: string; // the settings file picked (local)
 }
 
 export interface Release {

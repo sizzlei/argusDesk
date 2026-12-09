@@ -105,6 +105,12 @@ type AppState struct {
 	ServerBusy    bool   `json:"serverBusy"`    // waiting for the browser sign-in
 	ServerNeeds   string `json:"serverNeeds"`   // "" | login | jira | config | forbidden | disabled
 	ServerProblem string `json:"serverProblem"` // the last thing that went wrong with the server
+
+	// Local: working without Argus, from a settings file and a Jira token
+	// typed into the app. Team features (holidays, the team calendar,
+	// sharing where one is, Argus notices) are hidden until Argus is connected.
+	Local      bool   `json:"local"`
+	ConfigPath string `json:"configPath"` // the settings file picked (Local)
 }
 
 // BoardEvent carries a fresh snapshot and what changed since the last one.
@@ -130,11 +136,16 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 	go a.watchWeather(ctx)
 	a.prefs, _ = secret.LoadPrefs()
 	a.note("시작: 버전 %s", argusdesk.Version)
-	if a.prefs.Server == "" {
-		a.note("기억해 둔 Argus 없음: 첫 화면에서 주소를 묻습니다")
-		return nil // nothing to pick up: the first page asks for the server
+	switch {
+	case a.prefs.Server != "":
+		a.restoreServer() // the settings and the Jira key come from the team server
+	case a.prefs.ConfigPath != "":
+		a.note("Argus 없이 시작: 설정 파일 %s", filepath.Base(a.prefs.ConfigPath))
+		a.restoreLocal()
+	default:
+		a.note("기억해 둔 Argus도 설정 파일도 없음: 첫 화면에서 묻습니다")
+		return nil // nothing to pick up: the first page asks
 	}
-	a.restoreServer() // the settings and the Jira key come from the team server
 	if a.prefs.Site != "" && a.prefs.Email != "" {
 		token, err := secret.LoadToken(a.prefs.Site, a.prefs.Email)
 		if err != nil {
@@ -186,6 +197,8 @@ func (a *App) stateLocked() *AppState {
 		ServerBusy:    a.srv.busy,
 		ServerNeeds:   a.srv.needs,
 		ServerProblem: a.srv.problem,
+		Local:         a.prefs.Server == "" && a.prefs.ConfigPath != "",
+		ConfigPath:    a.prefs.ConfigPath,
 	}
 	if a.cfg != nil {
 		s.ConfigLoaded, s.ConfigName, s.ConfigVersion, s.PollSeconds = true, a.cfg.Name, a.cfg.Version, a.cfg.PollSeconds
@@ -211,8 +224,12 @@ func (a *App) stateLocked() *AppState {
 func (a *App) ReloadConfig() (*AppState, error) {
 	a.mu.Lock()
 	if a.prefs.Server == "" {
+		path := a.prefs.ConfigPath
 		a.mu.Unlock()
-		return nil, errors.New("먼저 Argus에 로그인해 주세요")
+		if path == "" {
+			return nil, errors.New("먼저 Argus에 로그인하거나 설정 파일을 고르세요")
+		}
+		return a.UseConfigFile(path) // the picked file, read again
 	}
 	a.srv.cfgTag = ""
 	a.mu.Unlock()
@@ -250,6 +267,13 @@ func (a *App) signIn(site, email, token string) error {
 // Logout signs out of the team server and forgets the Jira key that came
 // from it. The server's address is kept for the next sign-in.
 func (a *App) Logout() (*AppState, error) {
+	a.mu.Lock()
+	local := a.prefs.Server == ""
+	a.mu.Unlock()
+	if local {
+		a.logoutLocal() // without Argus: the token typed in goes, the settings file stays
+		return a.State(), nil
+	}
 	a.dropServer(false)
 	return a.State(), nil
 }
@@ -936,7 +960,16 @@ func (a *App) refreshGame(ctx context.Context, snap *model.Snapshot, changes []m
 func (a *App) teamState(ctx context.Context, me *jira.User) ([]game.Away, map[string]int) {
 	away, avatars, ok := a.serverTeam(ctx, me)
 	if !ok {
-		return nil, map[string]int{}
+		away, avatars = nil, map[string]int{}
+	}
+	// my own look as chosen here stands in until the server has one (and without Argus)
+	a.mu.Lock()
+	look := a.prefs.Avatar
+	a.mu.Unlock()
+	if me != nil && look > 0 {
+		if _, has := avatars[me.AccountID]; !has {
+			avatars[me.AccountID] = look - 1
+		}
 	}
 	return away, avatars
 }
@@ -950,17 +983,16 @@ func (a *App) SetAvatar(n int) error {
 	a.mu.Lock()
 	server := a.srv.client
 	a.mu.Unlock()
-	if server == nil {
-		return errors.New("먼저 Argus에 로그인해 주세요")
+	if server != nil { // shared with the team; without Argus it is kept on this computer only
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := server.SetMe(ctx, "", &n); err != nil {
+			return fmt.Errorf("Argus에 아바타를 저장하지 못했습니다: %w", err)
+		}
+		a.mu.Lock()
+		a.srv.teamTag = ""
+		a.mu.Unlock()
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	if err := server.SetMe(ctx, "", &n); err != nil {
-		return fmt.Errorf("Argus에 아바타를 저장하지 못했습니다: %w", err)
-	}
-	a.mu.Lock()
-	a.srv.teamTag = ""
-	a.mu.Unlock()
 	a.mu.Lock()
 	a.prefs.Avatar = n + 1
 	_ = secret.SavePrefs(a.prefs)

@@ -87,6 +87,7 @@ type Prefs struct {
 	Avatar          int    `json:"avatar"`       // chosen look + 1; 0 = not chosen
 	ServerConfig    int    `json:"serverConfig"` // the server's version of the settings kept from last time; 0 = none
 	Server          string `json:"server"`       // team server address ("" = none: settings file and Jira token)
+	ConfigPath      string `json:"configPath"`   // without Argus: the settings file the user picked ("" = none)
 }
 
 // Dir is the folder argusDesk keeps its own files in.

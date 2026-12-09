@@ -176,6 +176,8 @@ func (a *App) ConnectServer(addr string) (*AppState, error) {
 	if old := a.prefs.Server; old != "" && old != base {
 		_ = secret.DeleteServerToken(old) // another server: nothing of the old one is kept
 	}
+	// working from a settings file: if this sign-in does not go through, it goes on as it was
+	fromLocal := a.prefs.Server == "" && a.prefs.ConfigPath != ""
 	a.prefs.Server = base
 	_ = secret.SavePrefs(a.prefs)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -194,6 +196,10 @@ func (a *App) ConnectServer(addr string) (*AppState, error) {
 		cancel()
 		a.mu.Lock()
 		a.srv.busy, a.srv.cancel, a.srv.needs, a.srv.problem = false, nil, needLogin, err.Error()
+		if fromLocal {
+			a.prefs.Server, a.srv.needs, a.srv.problem = "", "", ""
+			_ = secret.SavePrefs(a.prefs)
+		}
 		a.mu.Unlock()
 		return nil, err
 	}
@@ -213,6 +219,10 @@ func (a *App) ConnectServer(addr string) (*AppState, error) {
 			err = errors.New("로그인을 취소했습니다")
 		}
 		a.srv.problem = err.Error()
+		if fromLocal {
+			a.prefs.Server, a.srv.needs, a.srv.problem = "", "", ""
+			_ = secret.SavePrefs(a.prefs)
+		}
 		a.mu.Unlock()
 		return nil, err
 	}
@@ -377,6 +387,7 @@ func (a *App) syncServer(force bool) {
 				_ = os.WriteFile(good, []byte(got.YAML), 0o600)
 			}
 			a.prefs.ServerConfig = got.Version // known at the next start, before the server has answered
+			a.prefs.ConfigPath = ""            // the settings come from Argus now, not a file
 			_ = secret.SavePrefs(a.prefs)
 		}
 		if a.srv.needs == needConfig {

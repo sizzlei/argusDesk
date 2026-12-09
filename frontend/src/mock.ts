@@ -338,7 +338,7 @@ export function mockBackend(): Backend {
     pollSeconds: 60,
     notify: true,
     notifyProblem: '프로토타입에서는 알림을 보내지 않습니다',
-    server: '',
+    server: 'https://argus.example.com',
     serverBusy: false,
     serverNeeds: '',
     serverProblem: '',
@@ -492,7 +492,9 @@ export function mockBackend(): Backend {
   setInterval(tick, 3500);
 
   const first = new URLSearchParams(location.search).has('first');
-  if (first) Object.assign(state, { configLoaded: false, signedIn: false });
+  // "?first": the first-run pages; "?local": working without Argus (team features hidden)
+  if (first) Object.assign(state, { configLoaded: false, signedIn: false, server: '' });
+  if (new URLSearchParams(location.search).has('local')) Object.assign(state, { server: '', local: true, configPath: '/Users/me/Documents/dba-center.yaml', configVersion: '2026-11-25.1' });
   const nothing = async () => state;
   return {
     mock: true,
@@ -508,19 +510,37 @@ export function mockBackend(): Backend {
     },
     cancelServerLogin: async () => {},
     syncServer: nothing,
+    useConfigFile: async (path) => {
+      await new Promise((r) => setTimeout(r, 400));
+      Object.assign(state, { server: '', local: true, configPath: path, configLoaded: true });
+      return state;
+    },
+    signInJira: async (site, email) => {
+      await new Promise((r) => setTimeout(r, 600));
+      Object.assign(state, { site: site || state.site, email, signedIn: true, authError: '' });
+      return state;
+    },
+    forgetConfigFile: async () => {
+      Object.assign(state, { local: false, configPath: '', configLoaded: false, signedIn: false });
+      return state;
+    },
+    chooseConfigFile: async () => '/Users/me/Documents/dba-center.yaml',
     forgetServer: async () => {
       Object.assign(state, { server: '', serverNeeds: '', configLoaded: !first, signedIn: !first });
       return state;
     },
     onServer: () => {},
     // made-up notices from a team server, to show where they appear (fixed times: read ones stay read)
-    serverFeed: async (): Promise<ServerFeed> => ({
-      notices: mockNotices,
-      total: mockNotices.length,
-      system: 'warn',
-      systemUrl: 'https://argus.example.com/system-status',
-      allUrl: 'https://argus.example.com/notifications',
-    }),
+    serverFeed: async (): Promise<ServerFeed | null> =>
+      state.server
+        ? {
+            notices: mockNotices,
+            total: mockNotices.length,
+            system: 'warn',
+            systemUrl: 'https://argus.example.com/system-status',
+            allUrl: 'https://argus.example.com/notifications',
+          }
+        : null, // without Argus there are no notices
     onFeed: () => {},
     onTray: () => {},
     // presence: teammates wander between rooms now and then; one has the app closed

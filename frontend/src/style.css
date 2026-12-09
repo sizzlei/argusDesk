@@ -619,6 +619,26 @@ button.close {
   background: #fff;
 }
 
+/* without Argus: the Jira sign-in, one field under another */
+.card form.stack {
+  display: grid;
+  gap: 6px;
+}
+
+.card form.stack .row {
+  margin-top: 8px;
+}
+
+/* the way in without Argus, under the Argus sign-in */
+.setup-alt {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
 .error {
   color: var(--old);
 }

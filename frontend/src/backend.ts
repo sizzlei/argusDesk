@@ -17,6 +17,14 @@ export interface Backend {
   cancelServerLogin(): Promise<void>;
   syncServer(): Promise<AppState>;
   forgetServer(): Promise<AppState>;
+  /** Without Argus: the settings file to work from, read and kept. */
+  useConfigFile(path: string): Promise<AppState>;
+  /** Without Argus: sign in to Jira with an API token typed in (site '' = the settings' site). */
+  signInJira(site: string, email: string, token: string): Promise<AppState>;
+  /** Leaves the settings file: the first page asks again how to start. */
+  forgetConfigFile(): Promise<AppState>;
+  /** Asks for a settings file (YAML); '' when nothing was picked. */
+  chooseConfigFile(): Promise<string>;
   onServer(cb: (state: AppState) => void): void;
   serverFeed(): Promise<ServerFeed | null>;
   onFeed(cb: (feed: ServerFeed) => void): void;
@@ -174,6 +182,13 @@ async function real(): Promise<Backend> {
     cancelServerLogin: () => call('CancelServerLogin'),
     syncServer: () => call('SyncServer'),
     forgetServer: () => call('ForgetServer'),
+    useConfigFile: (path) => call('UseConfigFile', path),
+    signInJira: (site, email, token) => call('SignInJira', site, email, token),
+    forgetConfigFile: () => call('ForgetConfigFile'),
+    chooseConfigFile: async () => {
+      const r = await Dialogs.OpenFile({ Title: '설정 파일 고르기', CanChooseFiles: true, CanChooseDirectories: false, Filters: [{ DisplayName: '설정 (YAML)', Pattern: '*.yaml;*.yml' }] });
+      return (Array.isArray(r) ? r[0] : r) ?? '';
+    },
     onServer: (cb) => void Events.On('server:state', (ev: { data: AppState }) => cb(ev.data)),
     serverFeed: () => call('ServerFeed'),
     onFeed: (cb) => void Events.On('server:feed', (ev: { data: ServerFeed }) => cb(ev.data)),

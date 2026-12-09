@@ -1,6 +1,7 @@
-// First-run pages. The way in is Argus: type its address, sign in there in
-// the browser, and the settings and the Jira key come from it. Nothing about
-// Jira is asked here.
+// First-run pages. The usual way in is Argus: type its address, sign in there
+// in the browser, and the settings and the Jira key come from it. Without
+// Argus, a settings file is picked and a Jira API token typed in; what Argus
+// shares with the team stays hidden until it is connected (settings › Argus).
 
 import type { Backend } from './backend';
 import { SERVER_NEEDS } from './hud';
@@ -10,6 +11,7 @@ import { errText, h, openDiagnostics } from './ui';
 let draft = ''; // a server address typed but not yet confirmed
 let waiting = false; // the browser sign-in is under way
 let start = false; // the address was just confirmed: go straight to the sign-in
+let localWay = false; // "Argus 없이 시작" was chosen
 
 /** Shows the page the state calls for; resolves to false when nothing is missing. */
 export function renderSetup(state: AppState, backend: Backend, done: (next: AppState) => void): boolean {
@@ -26,6 +28,7 @@ export function renderSetup(state: AppState, backend: Backend, done: (next: AppS
   const again = () => renderSetup(state, backend, done);
 
   if (state.server || draft) return serverPage(host, state, backend, done, error, fail, again);
+  if (state.local || localWay) return localPage(host, state, backend, done, error, fail, again);
 
   const address = h('input', { id: 'server', placeholder: 'argus.example.com', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off' });
   const where = h('p', { class: 'quiet' }, 'Argus 주소를 입력하면 브라우저에서 Argus 로그인 화면이 열립니다.');
@@ -55,10 +58,93 @@ export function renderSetup(state: AppState, backend: Backend, done: (next: AppS
       ),
       where,
       error,
+      h('div', { class: 'setup-alt' }, h('p', { class: 'quiet' }, 'Argus가 없다면 설정 파일과 Jira API 토큰으로 시작할 수 있습니다. 휴가 · 팀 캘린더 · 위치 공유 · Argus 알림은 나중에 Argus를 연결하면 나타납니다.'), h('button', { onclick: () => ((localWay = true), again()) }, 'Argus 없이 시작')),
       h('button', { class: 'link', onclick: () => void openDiagnostics(() => backend.diagnostics()) }, '진단 정보 보기'),
     ),
   );
   address.focus();
+  return true;
+}
+
+/** Without Argus: pick the settings file, then sign in to Jira with an API token. */
+function localPage(host: HTMLElement, state: AppState, backend: Backend, done: (next: AppState) => void, error: HTMLElement, fail: (e: unknown) => void, again: () => void): boolean {
+  const back = h(
+    'button',
+    {
+      class: 'link',
+      onclick: () => {
+        localWay = false;
+        if (state.local) void backend.forgetConfigFile().then(done, fail);
+        else again();
+      },
+    },
+    'Argus로 시작하기',
+  );
+  const pick = async (btn: HTMLButtonElement) => {
+    const path = await backend.chooseConfigFile().catch(() => '');
+    if (!path) return;
+    btn.disabled = true;
+    error.textContent = '';
+    backend.useConfigFile(path).then(done, (e) => ((btn.disabled = false), fail(e)));
+  };
+  const file = (state.configPath || '').split(/[\\/]/).pop() || '';
+  if (!state.configLoaded) {
+    const choose = h('button', { class: 'primary' }, '설정 파일 고르기') as HTMLButtonElement;
+    choose.addEventListener('click', () => void pick(choose));
+    host.replaceChildren(
+      h(
+        'section',
+        { class: 'card' },
+        h('h1', {}, 'Argus 없이 시작'),
+        h('p', {}, '1. 팀의 설정 파일(YAML)을 고릅니다. 층 · 구역 · 상태 · 유형이 들어 있는 파일로, 운영자가 나눠 준 것을 씁니다.'),
+        state.configError ? h('pre', { class: 'error' }, state.configError) : null,
+        h('div', { class: 'row' }, choose),
+        error,
+        back,
+      ),
+    );
+    return true;
+  }
+  const site = h('input', { id: 'jira-site', value: state.site || '', placeholder: 'example.atlassian.net', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off' }) as HTMLInputElement;
+  const email = h('input', { id: 'jira-email', type: 'email', value: state.email || '', placeholder: 'me@example.com', autocomplete: 'username' }) as HTMLInputElement;
+  const token = h('input', { id: 'jira-token', type: 'password', autocomplete: 'current-password' }) as HTMLInputElement;
+  const go = h('button', { class: 'primary', type: 'submit' }, '시작') as HTMLButtonElement;
+  const change = h('button', { class: 'link', type: 'button' }, '다른 파일 고르기') as HTMLButtonElement;
+  change.addEventListener('click', () => void pick(change));
+  host.replaceChildren(
+    h(
+      'section',
+      { class: 'card' },
+      h('h1', {}, 'Jira에 연결'),
+      h('p', { class: 'quiet' }, `설정: ${state.configName || file}${state.configVersion ? ` (${state.configVersion})` : ''} · ${file} `, change),
+      h('p', {}, '2. 본인 Jira 계정의 API 토큰을 넣습니다. 토큰은 이 컴퓨터의 자격 증명 저장소(키체인)에만 보관됩니다.'),
+      h(
+        'form',
+        {
+          class: 'stack',
+          onsubmit: (e: Event) => {
+            e.preventDefault();
+            if (!email.value.trim() || !token.value.trim()) return fail('이메일과 API 토큰을 입력하세요');
+            go.disabled = true;
+            error.textContent = '';
+            backend.signInJira(site.value, email.value, token.value).then(done, (err) => ((go.disabled = false), fail(err)));
+          },
+        },
+        h('label', { for: 'jira-site' }, 'Jira 주소'),
+        site,
+        h('label', { for: 'jira-email' }, '이메일'),
+        email,
+        h('label', { for: 'jira-token' }, 'API 토큰'),
+        token,
+        h('div', { class: 'row' }, go, h('button', { type: 'button', onclick: () => backend.openUrl('https://id.atlassian.com/manage-profile/security/api-tokens') }, 'API 토큰 만들기')),
+      ),
+      state.authError ? h('p', { class: 'error' }, state.authError) : null,
+      error,
+      back,
+      h('button', { class: 'link', onclick: () => void openDiagnostics(() => backend.diagnostics()) }, '진단 정보 보기'),
+    ),
+  );
+  (email.value ? token : email).focus();
   return true;
 }
 

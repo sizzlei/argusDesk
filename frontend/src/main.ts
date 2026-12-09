@@ -39,7 +39,7 @@ import { deployPopupDue, deploysToday } from './deploy';
 import { WEATHER_NAME, setWeatherOn, weatherAt, weatherOn } from './weather';
 import { days, openAvatarPicker, openVacation } from './vacation';
 import { startTour, tourRunning, tourSeen } from './tour';
-import { chooseAction, confirmAction, errText, openDiagnostics, setNativeCopy, toast } from './ui';
+import { chooseAction, confirmAction, errText, h, openDiagnostics, setNativeCopy, toast } from './ui';
 import { openWaybill } from './waybill';
 import { type Filter, applyFilter, loadFilter, saveFilter, unassigned } from './view';
 
@@ -444,7 +444,8 @@ async function boot() {
     const mine = game?.away.filter((a) => a.me) ?? [];
     const next = mine[0];
     const list: (ProfileAction | false)[] = [
-      {
+      // holidays are shared through Argus (and its team calendar): without it there is nowhere to put them
+      !!state.server && {
         label: mine.length ? '휴가 관리' : '휴가 등록',
         note: next ? `${next.kind || '휴가'} ${days(next)}${next.cover ? ` · 대무자 ${next.cover}` : ''}${mine.length > 1 ? ` 외 ${mine.length - 1}건` : ''}` : undefined,
         run: () => {
@@ -501,14 +502,27 @@ async function boot() {
         title: '알림',
         items: [{ label: state.notify ? 'OS 알림 끄기' : 'OS 알림 켜기', run: () => setNotify(!state.notify), note: state.notify && state.notifyProblem ? `알림을 보낼 수 없습니다: ${state.notifyProblem}` : '새 상자, 내 상자의 이동, 승인 요청, 요청자 답변' }],
       },
-      {
-        title: 'Argus',
-        items: [
-          { label: 'Argus에서 설정 다시 받기', run: () => void backend.reloadConfig().then(apply, fail), note: state.configVersion ? `지금 설정 ${state.configVersion}` : undefined },
-          !!state.server && state.serverNeeds === 'login' && { label: 'Argus에 다시 로그인', run: () => argusLogin() },
-          !!state.server && { label: 'Argus 연결 끊기', run: () => void backend.forgetServer().then(apply, fail) },
-        ],
-      },
+      state.server
+        ? {
+            title: 'Argus',
+            items: [
+              { label: 'Argus에서 설정 다시 받기', run: () => void backend.reloadConfig().then(apply, fail), note: state.configVersion ? `지금 설정 ${state.configVersion}` : undefined },
+              state.serverNeeds === 'login' && { label: 'Argus에 다시 로그인', run: () => argusLogin() },
+              { label: 'Argus 연결 끊기', run: () => void backend.forgetServer().then(apply, fail) },
+            ],
+          }
+        : {
+            title: '설정 파일 · Argus',
+            items: [
+              { label: '설정 파일 다시 읽기', run: () => void backend.reloadConfig().then(apply, fail), note: state.configPath ? `${state.configPath}${state.configVersion ? ` · ${state.configVersion}` : ''}` : undefined },
+              {
+                label: '다른 설정 파일 고르기',
+                run: () =>
+                  void backend.chooseConfigFile().then((path) => void (path && backend.useConfigFile(path).then((next) => (apply(next), void toast(`설정 ${next.configName || ''}을(를) 읽었습니다.`)), fail)), fail),
+              },
+              { label: 'Argus 연결하기', run: () => void connectArgus(), note: '연결하면 설정과 Jira 연결을 Argus에서 받고, 휴가 · 팀 캘린더 · 위치 공유 · Argus 알림이 나타납니다.' },
+            ],
+          },
       {
         title: '도움말',
         items: [
@@ -732,7 +746,8 @@ async function boot() {
     const n = snap.spaces.length;
     const name = (i: number) => (i === ROOF ? 'R 옥상' : i === OFFICE ? `${n + 1}F AI 사무실` : i < 0 ? 'B1 숙소' : `${i + 1}F ${snap!.spaces[i].name}`);
     // the building bottom up: the lodge, the floors, then (when it is on) the AI office and the roof
-    const order = [-1, ...snap.spaces.map((_, i) => i), ...(roofOn ? [OFFICE, ROOF] : [])];
+    // (the lodge only with Argus: the holidays it shows come from there)
+    const order = [...(state.server ? [-1] : []), ...snap.spaces.map((_, i) => i), ...(roofOn ? [OFFICE, ROOF] : [])];
     const at = order.indexOf(space);
     if (what === 'lift') {
       if (!roofOn) return void toast('화물 리프트는 AI 사무실로 올라갑니다. 설정에서 AI 사무실을 켜면 티켓 창의 "AI 사무실에 맡기기"로 티켓을 1:1 대화나 프로젝트로 맡길 수 있습니다.');
@@ -900,6 +915,54 @@ async function boot() {
   function argusLogin() {
     toast('브라우저에서 Argus에 로그인해 주세요.');
     void backend.connectServer(state.server).then(apply, fail);
+  }
+
+  /** Working without Argus: asks for its address and signs in there; the centre goes on as it was if that does not go through. */
+  function connectArgus() {
+    const dlg = h('dialog', { class: 'confirm' }) as HTMLDialogElement;
+    const close = () => (dlg.close(), dlg.remove());
+    const address = h('input', { id: 'argus-address', placeholder: 'argus.example.com', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off' }) as HTMLInputElement;
+    const where = h('p', { class: 'quiet' }, '주소를 넣으면 브라우저에서 Argus 로그인 화면이 열립니다.');
+    const error = h('p', { class: 'error', hidden: true });
+    const go = h('button', { class: 'primary', type: 'submit' }, 'Argus로 로그인') as HTMLButtonElement;
+    address.addEventListener('input', () => {
+      const v = address.value.trim();
+      where.textContent = v ? `${(/^https?:\/\//i.test(v) ? v : `https://${v}`).replace(/\/+$/, '')} 에 로그인합니다. 주소가 맞는지 확인하세요.` : '주소를 넣으면 브라우저에서 Argus 로그인 화면이 열립니다.';
+    });
+    dlg.append(
+      h('h3', {}, 'Argus 연결하기'),
+      h('p', {}, '연결하면 설정과 Jira 연결을 Argus에서 받습니다. 휴가 · 팀 캘린더 · 위치 공유 · Argus 알림이 나타납니다.'),
+      h(
+        'form',
+        {
+          onsubmit: (e: Event) => {
+            e.preventDefault();
+            if (!address.value.trim()) return;
+            go.disabled = true;
+            error.hidden = true;
+            toast('브라우저에서 Argus에 로그인해 주세요.');
+            backend.connectServer(address.value.trim()).then(
+              (next) => (close(), apply(next), toast('Argus에 연결했습니다.')),
+              (err) => {
+                go.disabled = false;
+                error.textContent = `${errText(err)} · 설정 파일로 계속 씁니다.`;
+                error.hidden = false;
+                void backend.state().then(apply);
+              },
+            );
+          },
+        },
+        h('label', { for: 'argus-address' }, 'Argus 주소'),
+        address,
+        where,
+        error,
+        h('div', { class: 'buttons' }, h('button', { type: 'button', onclick: () => (void backend.cancelServerLogin(), close()) }, '닫기'), go),
+      ),
+    );
+    dlg.addEventListener('cancel', (e) => (e.preventDefault(), void backend.cancelServerLogin(), close()));
+    document.body.append(dlg);
+    dlg.showModal();
+    address.focus();
   }
 
   function apply(next: AppState) {
