@@ -34,6 +34,7 @@ type CreateForm struct {
 }
 
 type createMeta struct {
+	cfg    *config.Config // the settings it was read under: new settings read it again
 	typeID string
 	assign bool // the form takes an assignee; otherwise the ticket is assigned once made
 	fields []jira.CreateField
@@ -66,7 +67,7 @@ func (a *App) createMetaFor(ctx context.Context, spaceID, typeName string) (*cre
 	metaMu.Lock()
 	m := metaCache[id]
 	metaMu.Unlock()
-	if m != nil && time.Since(m.at) < 10*time.Minute {
+	if m != nil && m.cfg == cfg && time.Since(m.at) < 10*time.Minute {
 		return m, sp.Project, nil
 	}
 	types, err := client.IssueTypes(ctx, sp.Project)
@@ -86,7 +87,7 @@ func (a *App) createMetaFor(ctx context.Context, spaceID, typeName string) (*cre
 	if err != nil {
 		return nil, "", err
 	}
-	m = &createMeta{typeID: typeID, assign: assign, at: time.Now(), form: &CreateForm{Space: spaceID, Type: typeName, Fields: []jira.CreateField{}, Blocked: []string{}, Auto: []string{}, Missing: []string{}}}
+	m = &createMeta{cfg: cfg, typeID: typeID, assign: assign, at: time.Now(), form: &CreateForm{Space: spaceID, Type: typeName, Fields: []jira.CreateField{}, Blocked: []string{}, Auto: []string{}, Missing: []string{}}}
 	// The settings may name the fields of this kind: then the waybill asks
 	// for the title, the description and those marked create, in their order.
 	if listed := sp.Types[typeName].Fields; len(listed) > 0 {
@@ -329,6 +330,10 @@ func pickFields(screen []jira.CreateField, listed []config.TypeField, form *Crea
 		}
 		found := false
 		for _, f := range screen {
+			if used[f.ID] && match(f, want.Name) {
+				found = true // the same field named twice ("설명" and its id): asked once
+				break
+			}
 			if !used[f.ID] && match(f, want.Name) {
 				f.Required = f.Required || want.Required
 				out = append(out, f)

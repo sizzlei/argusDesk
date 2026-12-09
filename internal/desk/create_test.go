@@ -39,3 +39,17 @@ func TestPickFields(t *testing.T) {
 		t.Fatalf("missing: %v", form.Missing)
 	}
 }
+
+// A field named twice in the settings, by its name and by its id, is asked
+// once and is not reported missing.
+func TestPickFieldsNamedTwice(t *testing.T) {
+	screen := []jira.CreateField{
+		{ID: "summary", Name: "요약", Required: true, Kind: jira.KindText},
+		{ID: "customfield_21992", Name: "설명", Required: true, Kind: jira.KindLong},
+	}
+	form := &CreateForm{}
+	got := pickFields(screen, []config.TypeField{{Name: "설명", Create: true}, {Name: "customfield_21992", Create: true}}, form)
+	if len(got) != 2 || got[1].ID != "customfield_21992" || len(form.Missing) != 0 {
+		t.Fatalf("got %+v, missing %v", got, form.Missing)
+	}
+}
