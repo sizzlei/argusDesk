@@ -312,6 +312,9 @@ type Comment struct {
 type Answer struct {
 	Label string `json:"label"`
 	Value string `json:"value"`
+	// HTML is how Jira draws a rich text answer (a field of the ticket, not a
+	// form): code blocks, lists and tables as written. "" for the rest.
+	HTML string `json:"html,omitempty"`
 }
 
 // Form is a Jira form attached to a ticket, with its answers in form order.

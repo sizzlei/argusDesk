@@ -31,6 +31,7 @@ type Ticket struct {
 // another service desk; its status is told by Jira's category, which every
 // project shares, as the settings know only their own statuses.
 type Link struct {
+	ID       string `json:"id"` // the link itself, to take it away
 	Key      string `json:"key"`
 	Summary  string `json:"summary"`
 	Status   string `json:"status"`

@@ -6,7 +6,7 @@
 
 import type { ChatSpec, Guide, Item, MCPServer, PendingReq, ProjectSpec, SkillDetail, SkillInfo, SkillVersion, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
 import type { Routine } from './roofchat';
-import type { AppState, BoardError, BoardEvent, Box, CreateForm, EditForm, GameStats, WizardFloor, WizardProject, WizardSpec, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
+import type { AppState, BoardError, BoardEvent, Box, LinkKind, TicketLink, CreateForm, EditForm, GameStats, WizardFloor, WizardProject, WizardSpec, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
 
 export interface Backend {
   mock: boolean;
@@ -73,6 +73,14 @@ export interface Backend {
   deleteComment(key: string, id: string): Promise<void>;
   /** Tickets of the configured projects in Jira, finished ones too, by key or words (newest change first, 30 at most). */
   findTickets(query: string): Promise<Box[]>;
+  /** The kinds of link the Jira site has, worded from both ends. */
+  linkKinds(): Promise<LinkKind[]>;
+  /** Tickets of any project, by key or title, to link a ticket to (Jira's picker). */
+  pickTickets(key: string, query: string): Promise<{ key: string; summary: string }[]>;
+  /** Links ticket key to other; outward: key reads the kind's outward wording ("blocks"). Returns key's links now (null if not read). */
+  linkTicket(key: string, typeId: string, outward: boolean, other: string): Promise<TicketLink[] | null>;
+  /** Takes one of key's links away. Returns key's links now (null if not read). */
+  unlinkTicket(key: string, linkId: string): Promise<TicketLink[] | null>;
   /** People in Jira whose name holds the text, for the person fields of a waybill. */
   findPeople(query: string): Promise<{ id: string; name: string }[]>;
   /** The team, myself aside: those registered on Argus (without it, those with a ticket in the centre). */
@@ -232,6 +240,10 @@ async function real(): Promise<Backend> {
     editComment: (key, id, text, mentioned) => call('EditComment', key, id, text, mentioned),
     deleteComment: (key, id) => call('DeleteComment', key, id),
     findTickets: (query) => call('FindTickets', query),
+    linkKinds: () => call('LinkKinds'),
+    pickTickets: (key, query) => call('PickTickets', key, query),
+    linkTicket: (key, typeId, outward, other) => call('LinkTicket', key, typeId, outward, other),
+    unlinkTicket: (key, linkId) => call('UnlinkTicket', key, linkId),
     findPeople: (query) => call('FindPeople', query),
     teamPeople: () => call('TeamPeople'),
     findAssignable: (key, query) => call('FindAssignable', key, query),

@@ -260,15 +260,27 @@ func (c *Client) FieldAnswers(ctx context.Context, key string, fields []CreateFi
 		return out, nil
 	}
 	var now struct {
-		Fields map[string]json.RawMessage `json:"fields"`
+		Fields   map[string]json.RawMessage `json:"fields"`
+		Rendered map[string]json.RawMessage `json:"renderedFields"`
 	}
-	path := "/rest/api/3/issue/" + url.PathEscape(key) + "?fields=" + url.QueryEscape(strings.Join(ids, ","))
+	path := "/rest/api/3/issue/" + url.PathEscape(key) + "?fields=" + url.QueryEscape(strings.Join(ids, ",")) + "&expand=renderedFields"
 	if err := c.do(ctx, http.MethodGet, path, nil, &now); err != nil {
 		return nil, err
 	}
 	for _, f := range fields {
-		if v := answerText(now.Fields[f.ID], loc); v != "" {
-			out = append(out, Answer{Label: f.Name, Value: v})
+		raw := now.Fields[f.ID]
+		if v := answerText(raw, loc); v != "" {
+			a := Answer{Label: f.Name, Value: v}
+			// rich text is drawn as Jira draws it, so code shows as code only
+			// where it was written as code
+			var doc struct {
+				Type string `json:"type"`
+			}
+			var html string
+			if json.Unmarshal(raw, &doc) == nil && doc.Type == "doc" && json.Unmarshal(now.Rendered[f.ID], &html) == nil {
+				a.HTML = strings.TrimSpace(html)
+			}
+			out = append(out, a)
 		}
 	}
 	return out, nil

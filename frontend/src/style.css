@@ -7173,3 +7173,106 @@ dialog.confirm.roof-job {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* linking tickets from the window */
+.links h3 .link-add {
+  width: auto;
+  margin-left: auto;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.links li {
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
+}
+
+.links li > button:first-child {
+  flex: 1;
+}
+
+.links button.unlink {
+  flex: none;
+  justify-content: center;
+  width: 26px;
+  padding: 0;
+  color: var(--quiet);
+  font-size: 14px;
+}
+
+.links button.unlink:hover {
+  border-color: #d93025;
+  color: #d93025;
+}
+
+.links .none {
+  margin: 0;
+  font-size: 12px;
+}
+
+.link-form {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.link-form .link-row {
+  display: flex;
+  gap: 6px;
+}
+
+.link-form select,
+.link-form input {
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+}
+
+.link-form select {
+  flex: 1;
+}
+
+.links .link-form .link-row button.primary {
+  flex: none;
+  justify-content: center;
+  width: auto;
+  padding: 5px 14px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.links .link-form .link-row button.primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.link-picks {
+  max-height: 180px;
+  overflow: auto;
+}
+
+.link-picks:empty {
+  display: none;
+}
+
+.link-picks li.quiet,
+.link-picks li.error {
+  padding: 4px 2px;
+  font-size: 12px;
+}

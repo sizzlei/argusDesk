@@ -493,8 +493,18 @@ func toTicket(is jira.Issue) model.Ticket {
 // linksOf reads a ticket's issue links. Jira words each from both ends
 // ("blocks" / "is blocked by"); the end facing this ticket is kept. Links to
 // tickets the user may not see are not sent by Jira at all.
+// LinksOf reads a ticket's "issuelinks" field, as on the floor.
+func LinksOf(raw json.RawMessage) []model.Link {
+	out := linksOf(raw)
+	if out == nil {
+		out = []model.Link{}
+	}
+	return out
+}
+
 func linksOf(raw json.RawMessage) []model.Link {
 	var list []struct {
+		ID   string `json:"id"`
 		Type struct {
 			Name    string `json:"name"`
 			Inward  string `json:"inward"`
@@ -518,6 +528,7 @@ func linksOf(raw json.RawMessage) []model.Link {
 		}
 		blocks := strings.EqualFold(l.Type.Name, "Blocks") || strings.Contains(strings.ToLower(l.Type.Inward), "blocked") || strings.Contains(l.Type.Inward, "차단")
 		out = append(out, model.Link{
+			ID:       l.ID,
 			Key:      other.Key,
 			Summary:  other.Fields.Summary,
 			Status:   other.Fields.Status.Name,

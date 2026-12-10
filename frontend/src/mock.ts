@@ -319,12 +319,12 @@ export function mockBackend(): Backend {
     const st = (b: Box) => ({ key: b.key, summary: b.summary, status: b.status, category: 'indeterminate', type: b.type });
     if (open.length > 6) {
       open[2].links = [
-        { key: 'SEC-412', summary: '개인정보 컬럼 포함 DDL 보안 검토', status: '검토 중', category: 'indeterminate', relation: 'is blocked by', blocker: true, type: '보안 검토' },
-        { ...st(open[5]), relation: 'relates to', blocker: false },
+        { id: 'lk1', key: 'SEC-412', summary: '개인정보 컬럼 포함 DDL 보안 검토', status: '검토 중', category: 'indeterminate', relation: 'is blocked by', blocker: true, type: '보안 검토' },
+        { id: 'lk2', ...st(open[5]), relation: 'relates to', blocker: false },
       ];
       open[2].blocked = true;
-      open[5].links = [{ ...st(open[2]), relation: 'relates to', blocker: false }];
-      open[6].links = [{ key: 'INFRA-88', summary: '스테이지 RDS 파라미터 변경', status: '완료', category: 'done', relation: 'is blocked by', blocker: true, type: '작업' }];
+      open[5].links = [{ id: 'lk2', ...st(open[2]), relation: 'relates to', blocker: false }];
+      open[6].links = [{ id: 'lk3', key: 'INFRA-88', summary: '스테이지 RDS 파라미터 변경', status: '완료', category: 'done', relation: 'is blocked by', blocker: true, type: '작업' }];
     }
   }
   // a few requesters who answered and wait for the team to reply
@@ -652,7 +652,11 @@ export function mockBackend(): Backend {
             : [
                 { label: '내부 작업 구분', value: '운영' },
                 { label: '기한', value: '2026-12-10' },
-                { label: '내부 작업 내용', value: '백업 보관 주기를 점검하고 정리합니다.' },
+                {
+                  label: '내부 작업 내용',
+                  value: '백업 보관 주기를 점검하고 정리합니다.\n- 대상: sample-cluster-01\n- 보관: 7일 → 14일\nSET GLOBAL binlog_expire_logs_seconds = 1209600;',
+                  html: '<p>백업 보관 주기를 점검하고 <b>정리</b>합니다.</p><ul><li>대상: sample-cluster-01</li><li>보관: 7일 → 14일</li></ul><pre><code>SET GLOBAL binlog_expire_logs_seconds = 1209600;</code></pre>',
+                },
               ]
           : undefined,
       };
@@ -740,6 +744,47 @@ export function mockBackend(): Backend {
         .sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))
         .slice(0, 30)
         .map((b) => ({ ...b }));
+    },
+    linkKinds: async () => {
+      await pause();
+      return [
+        { id: '10000', name: 'Blocks', inward: 'is blocked by', outward: 'blocks' },
+        { id: '10001', name: 'Cloners', inward: 'is cloned by', outward: 'clones' },
+        { id: '10002', name: 'Duplicate', inward: 'is duplicated by', outward: 'duplicates' },
+        { id: '10003', name: 'Relates', inward: 'relates to', outward: 'relates to' },
+      ];
+    },
+    pickTickets: async (key, query) => {
+      await pause();
+      const q = query.trim().toLowerCase();
+      const outside = [{ key: 'SEC-501', summary: '신규 테이블 보안 검토' }, { key: 'INFRA-97', summary: 'RDS 파라미터 그룹 정리' }];
+      return [...[...boxes, ...archive].map((b) => ({ key: b.key, summary: b.summary })), ...outside]
+        .filter((p) => p.key !== key && `${p.key} ${p.summary}`.toLowerCase().includes(q))
+        .slice(0, 12);
+    },
+    linkTicket: async (key, typeId, outward, other) => {
+      await pause();
+      const kinds: Record<string, [string, string]> = { '10000': ['blocks', 'is blocked by'], '10001': ['clones', 'is cloned by'], '10002': ['duplicates', 'is duplicated by'], '10003': ['relates to', 'relates to'] };
+      const all = [...boxes, ...archive];
+      const me = all.find((b) => b.key === key);
+      const it = all.find((b) => b.key === other);
+      if (!me) throw new Error('티켓을 찾지 못했습니다');
+      if (me.links?.some((l) => l.key === other)) throw new Error('이미 연결된 티켓입니다');
+      const [out, inn] = kinds[typeId] ?? ['relates to', 'relates to'];
+      const id = `lk${Date.now()}`;
+      const relation = outward ? out : inn;
+      me.links = [...(me.links ?? []), { id, key: other, summary: it?.summary ?? '다른 팀 요청', status: it?.status ?? '진행 중', category: it?.zone === 'dock' ? 'done' : 'indeterminate', relation, blocker: relation === 'is blocked by', type: it?.type ?? '작업' }];
+      me.blocked = me.links.some((l) => l.blocker && l.category !== 'done');
+      if (it) it.links = [...(it.links ?? []), { id, key, summary: me.summary, status: me.status, category: 'indeterminate', relation: outward ? inn : out, blocker: outward && out === 'blocks', type: me.type }];
+      return me.links.map((l) => ({ ...l }));
+    },
+    unlinkTicket: async (key, linkId) => {
+      await pause();
+      const all = [...boxes, ...archive];
+      all.forEach((b) => b.links && (b.links = b.links.filter((l) => l.id !== linkId)));
+      const me = all.find((b) => b.key === key);
+      if (me) me.blocked = (me.links ?? []).some((l) => l.blocker && l.category !== 'done');
+      return (me?.links ?? []).map((l) => ({ ...l }));
     },
     findPeople: async (query) => {
       await pause();

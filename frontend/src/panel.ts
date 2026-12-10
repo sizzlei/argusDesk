@@ -2,7 +2,7 @@
 
 import type { Backend } from './backend';
 import { sanitize } from './sanitize';
-import type { Box, EditField, Snapshot, TicketActions, TicketComment, TicketDetail } from './types';
+import type { Box, EditField, LinkKind, Snapshot, TicketActions, TicketComment, TicketDetail } from './types';
 import { filesOf, sendFiles, sizeText } from './attach';
 import { mentions, type Who } from './mention';
 import { clashText, related, sameDayClashes } from './targets';
@@ -117,6 +117,7 @@ interface Win {
   // composes a syllable over several keys). While the box has the cursor, a
   // redraw waits here until the cursor leaves.
   pending: (() => void) | null;
+  linkForm: HTMLElement | null; // the open "link a ticket" form, kept across redraws
 }
 
 const wins = new Map<string, Win>();
@@ -144,7 +145,10 @@ const MAX_WINDOWS = 6;
 
 // Something is being written in the window: the comment, one of its code
 // blocks, or a comment being changed.
-const typing = (w: Win) => document.activeElement instanceof HTMLTextAreaElement && w.el.contains(document.activeElement);
+const typing = (w: Win) => {
+  const at = document.activeElement;
+  return (at instanceof HTMLTextAreaElement || (at instanceof HTMLInputElement && !!at.closest('.link-form'))) && w.el.contains(at);
+};
 function flush(w: Win) {
   // Later, so a click on a button next to the box lands before the redraw.
   setTimeout(() => {
@@ -870,11 +874,19 @@ function looksLikeCode(v: string) {
   return sql.test(v) || /;\s*$/m.test(v) || (/^(\s{2,}|\t)\S/m.test(v) && /[(){};=]/.test(v));
 }
 
-/** One answer of a form: short ones on a line, long ones full width, code in a block. */
-function answer(label: string, value: string) {
+/**
+ * One answer of a form or field: short ones on a line, long ones full width.
+ * A rich text field comes drawn by Jira (html) and is shown as written; a
+ * plain answer that looks like code goes in a code block.
+ */
+function answer(label: string, value: string, html?: string, backend?: Backend) {
   const wide = value.includes('\n') || value.length > 40;
   const name = h('dt', {}, label || '(이름 없는 항목)');
   if (!wide) return h('div', { class: 'answer' }, name, h('dd', {}, value));
+  if (html && backend) {
+    name.append(copyButton(() => value));
+    return h('div', { class: 'answer wide' }, name, h('dd', { class: 'plain' }, rich(html, backend)));
+  }
   if (looksLikeCode(value)) {
     const pre = h('pre', {}, value);
     return h('div', { class: 'answer wide' }, name, h('dd', { class: 'plain' }, codeBlock(pre)));
@@ -998,7 +1010,7 @@ function renderDetail(w: Win, backend: Backend) {
   const hasDescription = d.descriptionHtml.trim() !== '';
   // what was filled in when it was made: the fields of its create screen (no service desk form)
   const made = d.fields?.length
-    ? h('section', { class: 'form' }, h('h3', {}, '요청 항목'), h('dl', {}, ...d.fields.map((a) => answer(a.label, a.value))))
+    ? h('section', { class: 'form' }, h('h3', {}, '요청 항목'), h('dl', {}, ...d.fields.map((a) => answer(a.label, a.value, a.html, backend))))
     : null;
   fill(
     host,
@@ -1228,7 +1240,7 @@ function draw(w: Win, snap: Snapshot, backend: Backend) {
           ),
         )
       : null,
-    linksList(b, snap, backend),
+    linksList(w, snap, backend),
     relatedList(b, snap),
     w.detailEl,
   );
@@ -1325,17 +1337,30 @@ const CATEGORY: Record<string, string> = { new: '할 일', indeterminate: '진�
  * centre open their window, those elsewhere (another project or service
  * desk) open in Jira. Links outside the site are filled in with the detail.
  */
-function linksList(b: Box, snap: Snapshot, backend: Backend) {
+function linksList(w: Win, snap: Snapshot, backend: Backend) {
+  const b = w.box;
   const links = b.links ?? [];
   const inCentre = new Set(snap.boxes.map((x) => x.key));
   const groups = new Map<string, NonNullable<Box['links']>>();
   // blockers first, then by how Jira words the link
   for (const l of [...links].sort((x, y) => Number(y.blocker) - Number(x.blocker))) groups.set(l.relation, [...(groups.get(l.relation) ?? []), l]);
   const browse = (key: string) => b.url.replace(/[^/]+$/, encodeURIComponent(key));
+  const redraw = () => draw(w, snap, backend);
+  const add = h(
+    'button',
+    { type: 'button', class: 'link-add', 'aria-expanded': String(!!w.linkForm), disabled: w.busy || undefined, onclick: () => {
+      if (w.linkForm) w.linkForm = null;
+      else w.linkForm = linkForm(w, backend, redraw);
+      redraw();
+      w.linkForm?.querySelector<HTMLInputElement>('input')?.focus();
+    } },
+    w.linkForm ? '닫기' : '+ 연결',
+  );
   return h(
     'div',
-    { class: 'links', hidden: !links.length || undefined },
-    h('h3', {}, '연결된 티켓', h('span', { class: 'n' }, String(links.length))),
+    { class: 'links' },
+    h('h3', {}, '연결된 티켓', h('span', { class: 'n' }, String(links.length)), add),
+    w.linkForm,
     ...[...groups].map(([relation, list]) =>
       h(
         'div',
@@ -1363,13 +1388,121 @@ function linksList(b: Box, snap: Snapshot, backend: Backend) {
                 h('span', { class: 'sum' }, l.summary),
                 h('span', { class: `cat cat-${l.category}`, title: CATEGORY[l.category] ?? '' }, l.status),
               ),
+              l.id
+                ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      class: 'unlink',
+                      title: `${l.key} 연결 끊기`,
+                      'aria-label': `${l.key} 연결 끊기`,
+                      disabled: w.busy || undefined,
+                      onclick: async () => {
+                        if (!(await confirmAction('연결을 끊을까요?', `${b.key} ↔ ${l.key} (${RELATION[l.relation.toLowerCase()] ?? l.relation}) 연결을 Jira에서 지웁니다. 티켓은 그대로 남습니다.`, '끊기', true))) return;
+                        void act(w, `${l.key} 연결을 끊었습니다.`, async () => {
+                          const now = await backend.unlinkTicket(b.key, l.id!);
+                          if (now) w.box = { ...w.box, links: now };
+                        }, redraw);
+                      },
+                    },
+                    '×',
+                  )
+                : null,
             );
           }),
         ),
       ),
     ),
+    links.length ? null : w.linkForm ? null : h('p', { class: 'quiet none' }, '연결된 티켓이 없습니다.'),
     h('div', { class: 'remote' }),
   );
+}
+
+/** The kinds of link the site has, read once. */
+let linkKinds: Promise<LinkKind[]> | null = null;
+
+/**
+ * The form that links this ticket to another: how it stands to it (both
+ * wordings of each kind) and which ticket, picked from Jira as it is typed.
+ */
+function linkForm(w: Win, backend: Backend, redraw: () => void) {
+  const kind = h('select', { 'aria-label': '관계' }, h('option', { value: '' }, '관계 불러오는 중…'));
+  const input = h('input', { type: 'text', placeholder: '티켓 키나 제목 (예: REQ-12)', 'aria-label': '연결할 티켓', autocomplete: 'off', spellcheck: 'false' }) as HTMLInputElement;
+  const list = h('ul', { class: 'link-picks', role: 'listbox' });
+  const go = h('button', { type: 'button', class: 'primary', disabled: true }, '연결');
+  let picked = '';
+  let wait: ReturnType<typeof setTimeout> | undefined;
+  let asked = 0;
+  const ready = () => ((go as HTMLButtonElement).disabled = !kind.value || !picked);
+  const choose = (key: string, summary: string) => {
+    picked = key;
+    input.value = summary ? `${key} ${summary}` : key;
+    list.replaceChildren();
+    ready();
+  };
+  input.addEventListener('input', () => {
+    picked = /^[A-Za-z][A-Za-z0-9_]*-\d+$/.test(input.value.trim()) ? input.value.trim().toUpperCase() : '';
+    ready();
+    clearTimeout(wait);
+    const q = input.value.trim();
+    if (!q) return void list.replaceChildren();
+    const n = ++asked;
+    wait = setTimeout(() => {
+      backend.pickTickets(w.key, q).then(
+        (found) => {
+          if (n !== asked) return;
+          list.replaceChildren(
+            ...found.map((p) => h('li', {}, h('button', { type: 'button', onmousedown: (e: Event) => e.preventDefault(), onclick: () => choose(p.key, p.summary) }, h('b', {}, p.key), h('span', {}, p.summary)))),
+            ...(found.length ? [] : [h('li', { class: 'quiet' }, '맞는 티켓이 없습니다.')]),
+          );
+        },
+        (e) => n === asked && list.replaceChildren(h('li', { class: 'error' }, errText(e))),
+      );
+    }, 300);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter' && !(go as HTMLButtonElement).disabled) {
+      e.preventDefault();
+      (go as HTMLButtonElement).click();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      w.linkForm = null;
+      redraw();
+    }
+  });
+  input.addEventListener('blur', () => flush(w));
+  kind.addEventListener('change', ready);
+  go.addEventListener('click', () => {
+    const [id, side] = kind.value.split('|');
+    const target = picked;
+    void act(w, `${target} 연결을 만들었습니다.`, async () => {
+      const now = await backend.linkTicket(w.key, id, side === 'out', target);
+      if (now) w.box = { ...w.box, links: now };
+      w.linkForm = null;
+    }, redraw);
+  });
+  linkKinds ??= backend.linkKinds().catch((e) => {
+    linkKinds = null;
+    throw e;
+  });
+  linkKinds.then(
+    (kinds) => {
+      const opts: HTMLElement[] = [];
+      // the everyday one first, then each kind from both ends (once when both read the same)
+      for (const k of [...kinds].sort((a, b) => Number(b.name === 'Relates') - Number(a.name === 'Relates'))) {
+        // as this ticket stands to the other: "막힘 (선행 필요) · is blocked by"
+        const label = (x: string) => (RELATION[x.toLowerCase()] ? `${RELATION[x.toLowerCase()]} · ${x}` : x);
+        opts.push(h('option', { value: `${k.id}|out` }, label(k.outward)));
+        if (k.inward.toLowerCase() !== k.outward.toLowerCase()) opts.push(h('option', { value: `${k.id}|in` }, label(k.inward)));
+      }
+      kind.replaceChildren(...opts);
+      ready();
+    },
+    (e) => kind.replaceChildren(h('option', { value: '' }, `관계를 불러오지 못했습니다: ${errText(e)}`)),
+  );
+  return h('div', { class: 'link-form' }, h('div', { class: 'link-row' }, kind, go), input, list);
 }
 
 /** Links outside the Jira site, read with the ticket's detail, under the linked tickets. */
@@ -1572,7 +1705,7 @@ export function openTicket(b: Box, snap: Snapshot, backend: Backend, hooks: Tick
   const foot = h('footer', { class: 'tw-foot' }, h('div', { class: 'comment-slot' }));
   const edges = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map((d) => h('div', { class: `tw-edge ${d}`, 'data-edge': d, 'aria-hidden': 'true' }));
   const el = h('section', { class: 'tw', role: 'dialog', 'aria-label': `${b.key} ${b.summary}` }, head, body, foot, ...edges);
-  const win: Win = { key: b.key, box: b, el, body, actionsEl: null, detailEl: null, talkEl: null, cancelEl: null, claimEl: null, min: false, max: null, size: { w: '', h: '' }, text: null, commentBox: null, busy: false, commenting: false, attach: false, sending: 0, pending: null };
+  const win: Win = { key: b.key, box: b, el, body, actionsEl: null, detailEl: null, talkEl: null, cancelEl: null, claimEl: null, min: false, max: null, size: { w: '', h: '' }, text: null, commentBox: null, busy: false, commenting: false, attach: false, sending: 0, pending: null, linkForm: null };
   if (!snap.boxes.some((x) => x.key === b.key)) el.classList.add('gone'); // found in Jira, not on the floor
   w = win;
   wins.set(b.key, win);

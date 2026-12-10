@@ -277,6 +277,7 @@ export interface TicketComment {
 export interface FormAnswer {
   label: string;
   value: string;
+  html?: string; // a rich text field as Jira draws it (untrusted): code only where written as code
 }
 
 /** A Jira form attached to the ticket, with its answers in form order. */
@@ -422,6 +423,7 @@ export interface WeekFacts {
 
 /** A ticket another is linked to, as the one holding the link sees it ("is blocked by SEC-412"). */
 export interface TicketLink {
+  id?: string; // the link itself, to take it away
   key: string;
   summary: string;
   status: string;
@@ -429,6 +431,14 @@ export interface TicketLink {
   relation: string; // as Jira words it from this side: "is blocked by", "relates to"
   blocker: boolean; // it blocks this ticket
   type: string;
+}
+
+/** A kind of link between tickets, worded from both ends: "blocks" / "is blocked by". */
+export interface LinkKind {
+  id: string;
+  name: string;
+  inward: string;
+  outward: string;
 }
 
 /** A link from a ticket to something outside the Jira site. */
