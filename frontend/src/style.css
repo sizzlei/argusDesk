@@ -1073,6 +1073,12 @@ body.wrap-code .code-tools > button.wrap {
   background: none;
 }
 
+/* Jira's HTML between its tags has line breaks: in a plain answer's
+   pre-wrap they would show as blank lines */
+.form dd .rich {
+  white-space: normal;
+}
+
 .form .answer.wide dt {
   display: flex;
   align-items: center;

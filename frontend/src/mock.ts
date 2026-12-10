@@ -655,7 +655,7 @@ export function mockBackend(): Backend {
                 {
                   label: '내부 작업 내용',
                   value: '백업 보관 주기를 점검하고 정리합니다.\n- 대상: sample-cluster-01\n- 보관: 7일 → 14일\nSET GLOBAL binlog_expire_logs_seconds = 1209600;',
-                  html: '<p>백업 보관 주기를 점검하고 <b>정리</b>합니다.</p><ul><li>대상: sample-cluster-01</li><li>보관: 7일 → 14일</li></ul><pre><code>SET GLOBAL binlog_expire_logs_seconds = 1209600;</code></pre>',
+                  html: '<p>백업 보관 주기를 점검하고 <b>정리</b>합니다.</p>\n\n<ul>\n\t<li>대상: sample-cluster-01</li>\n\t<li>보관: 7일 → 14일</li>\n</ul>\n\n<pre><code>SET GLOBAL binlog_expire_logs_seconds = 1209600;</code></pre>',
                 },
               ]
           : undefined,
