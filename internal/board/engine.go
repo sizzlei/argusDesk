@@ -45,6 +45,8 @@ type Engine struct {
 	last atomic.Pointer[model.Snapshot]
 	// the field ids found when preparing, readable while a refresh is under way
 	ids atomic.Pointer[map[string]string]
+	// the status names found when preparing, readable the same way
+	names atomic.Pointer[map[string]string]
 	// progress hears how far a refresh is, from 0 to 1 (nil = nobody asks)
 	progress atomic.Pointer[func(float64)]
 }
@@ -156,6 +158,11 @@ func (e *Engine) prepare(ctx context.Context) error {
 			e.notes = append(e.notes, fmt.Sprintf("설정의 상태 ID가 %s 프로젝트에 없습니다: %s", sp.Project, strings.Join(missing, ", ")))
 		}
 	}
+	names := make(map[string]string, len(e.statusName))
+	for id, n := range e.statusName {
+		names[id] = n
+	}
+	e.names.Store(&names)
 	e.prepared = true
 	return nil
 }
@@ -207,10 +214,7 @@ func (e *Engine) Refresh(ctx context.Context) (*model.Snapshot, []model.Change, 
 	if err := e.prepare(ctx); err != nil {
 		return nil, nil, err
 	}
-	fields := []string{"summary", "status", "issuetype", "priority", "assignee", "reporter", "created", "updated", "duedate", "issuelinks"}
-	for _, id := range e.fieldID {
-		fields = append(fields, id)
-	}
+	fields := e.fields(e.fieldID)
 
 	tickets := map[string][]model.Ticket{}
 	alive := map[string]bool{}

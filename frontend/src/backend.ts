@@ -6,7 +6,7 @@
 
 import type { ChatSpec, Guide, Item, MCPServer, PendingReq, ProjectSpec, SkillDetail, SkillInfo, SkillVersion, RoofSettings, RoofStatus, RoofTemplate, ToolGroup } from './roofmodel';
 import type { Routine } from './roofchat';
-import type { AppState, BoardError, BoardEvent, CreateForm, EditForm, GameStats, WizardFloor, WizardProject, WizardSpec, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
+import type { AppState, BoardError, BoardEvent, Box, CreateForm, EditForm, GameStats, WizardFloor, WizardProject, WizardSpec, Presence, Release, WeatherNow, ServerFeed, Snapshot, TicketActions, TicketDetail, UpdateInfo, Vacations, WeekFacts } from './types';
 
 export interface Backend {
   mock: boolean;
@@ -71,6 +71,8 @@ export interface Backend {
   editComment(key: string, id: string, text: string, mentioned: { id: string; name: string }[]): Promise<void>;
   /** Takes one of my comments away for good. */
   deleteComment(key: string, id: string): Promise<void>;
+  /** Tickets of the configured projects in Jira, finished ones too, by key or words (newest change first, 30 at most). */
+  findTickets(query: string): Promise<Box[]>;
   /** People in Jira whose name holds the text, for the person fields of a waybill. */
   findPeople(query: string): Promise<{ id: string; name: string }[]>;
   /** The team, myself aside: those registered on Argus (without it, those with a ticket in the centre). */
@@ -229,6 +231,7 @@ async function real(): Promise<Backend> {
     addComment: (key, text, mode, mentioned) => call('AddComment', key, text, mode, mentioned),
     editComment: (key, id, text, mentioned) => call('EditComment', key, id, text, mentioned),
     deleteComment: (key, id) => call('DeleteComment', key, id),
+    findTickets: (query) => call('FindTickets', query),
     findPeople: (query) => call('FindPeople', query),
     teamPeople: () => call('TeamPeople'),
     findAssignable: (key, query) => call('FindAssignable', key, query),

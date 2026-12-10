@@ -7150,3 +7150,26 @@ dialog.confirm.roof-job {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
+
+/* the quick search's Jira part */
+#finder-list li.section {
+  margin: 6px 4px 2px;
+  padding: 6px 6px 2px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+#finder-list li.past b {
+  color: var(--quiet);
+}
+
+#finder-list li.none button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

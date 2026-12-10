@@ -209,6 +209,22 @@ func (c *Client) Search(ctx context.Context, jql string, fields []string) ([]Iss
 	return all, nil
 }
 
+// SearchFirst returns at most max hits of a query, in its own order: one
+// page, for a lookup that only shows the top of the list.
+func (c *Client) SearchFirst(ctx context.Context, jql string, fields []string, max int) ([]Issue, error) {
+	var res struct {
+		Issues []Issue `json:"issues"`
+	}
+	body := map[string]any{"jql": jql, "fields": fields, "maxResults": max}
+	if err := c.do(ctx, http.MethodPost, "/rest/api/3/search/jql", body, &res); err != nil {
+		return nil, err
+	}
+	if len(res.Issues) > max {
+		res.Issues = res.Issues[:max]
+	}
+	return res.Issues, nil
+}
+
 // LastPublicComment returns the author and time of the newest comment the
 // requester can see (internal notes of a service desk are passed over). ok
 // is false when there is none among the latest few.

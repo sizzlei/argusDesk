@@ -1076,7 +1076,15 @@ async function boot() {
     else hud();
   });
 
-  initFinder(() => snap, visit);
+  initFinder(
+    () => snap,
+    (box) => {
+      // a ticket Jira found that is not on the floor (finished, older): only its window
+      if (snap && !snap.boxes.some((b) => b.key === box.key)) openTicket(box, snap, backend, tickets);
+      else visit(box);
+    },
+    (query) => backend.findTickets(query),
+  );
   apply(state);
   const first = await backend.snapshot();
   if (first) {

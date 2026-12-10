@@ -282,6 +282,15 @@ export function mockBackend(): Backend {
   let loaded = false;
   let now = Date.now();
   const boxes = seed(now);
+  // tickets that left the centre long ago, for the quick search's Jira part: REQ-1 to REQ-99
+  const archive = Array.from({ length: 99 }, (_, i) => {
+    const b = make(i % 9 === 4 ? 'returns' : 'dock', 24 * (200 - i * 2), now);
+    b.key = `REQ-${i + 1}`;
+    b.url = `https://example.atlassian.net/browse/${b.key}`;
+    if (!b.assigneeId) [b.assigneeId, b.assignee] = people[i % people.length];
+    b.mine = b.assigneeId === 'u1';
+    return b;
+  }).reverse();
   // some work goes to production today, at an hour or just on the day
   boxes.filter((b) => b.zone === 'work' || b.zone === 'approval' || b.zone === 'dock').filter((_, i) => i % 4 === 0).forEach((b, i) => {
     const d = new Date(now);
@@ -718,6 +727,19 @@ export function mockBackend(): Backend {
       await pause();
       const agents = [...people.map(([id, name]) => ({ id, name })), { id: 'u5', name: '한지우' }, { id: 'u10', name: '한서연 플랫폼' }, { id: 'u13', name: '윤도현 인프라' }];
       return agents.filter((p) => p.name.toLowerCase().includes(query.toLowerCase()));
+    },
+    // Jira's text search, roughly: every word somewhere in the key, title, people or type, newest change first
+    findTickets: async (query) => {
+      await new Promise((r) => setTimeout(r, 600));
+      const q = query.trim().toLowerCase();
+      if (q === 'error') throw new Error('Jira가 응답하지 않습니다');
+      const words = q.split(/\s+/).filter(Boolean);
+      const key = /^\d+$/.test(q) ? `-${q}` : '';
+      return [...boxes, ...archive]
+        .filter((b) => (key && b.key.endsWith(key)) || words.every((w) => `${b.key} ${b.summary} ${b.reporter} ${b.assignee} ${b.type}`.toLowerCase().includes(w)))
+        .sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))
+        .slice(0, 30)
+        .map((b) => ({ ...b }));
     },
     findPeople: async (query) => {
       await pause();

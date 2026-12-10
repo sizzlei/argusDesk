@@ -1552,6 +1552,7 @@ export function openTicket(b: Box, snap: Snapshot, backend: Backend, hooks: Tick
   let w = wins.get(b.key);
   if (w) {
     w.box = b;
+    w.el.classList.toggle('gone', !snap.boxes.some((x) => x.key === b.key));
     setMin(w, false);
     front(w, hooks);
     draw(w, snap, backend);
@@ -1572,6 +1573,7 @@ export function openTicket(b: Box, snap: Snapshot, backend: Backend, hooks: Tick
   const edges = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map((d) => h('div', { class: `tw-edge ${d}`, 'data-edge': d, 'aria-hidden': 'true' }));
   const el = h('section', { class: 'tw', role: 'dialog', 'aria-label': `${b.key} ${b.summary}` }, head, body, foot, ...edges);
   const win: Win = { key: b.key, box: b, el, body, actionsEl: null, detailEl: null, talkEl: null, cancelEl: null, claimEl: null, min: false, max: null, size: { w: '', h: '' }, text: null, commentBox: null, busy: false, commenting: false, attach: false, sending: 0, pending: null };
+  if (!snap.boxes.some((x) => x.key === b.key)) el.classList.add('gone'); // found in Jira, not on the floor
   w = win;
   wins.set(b.key, win);
 

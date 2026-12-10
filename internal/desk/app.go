@@ -1144,3 +1144,18 @@ func (a *App) Start(app *application.App, win *application.WebviewWindow) {
 	a.app = app
 	a.tray = startTray(app, win, a)
 }
+
+// FindTickets looks tickets up in Jira by key or words, finished ones
+// included, for the quick search. Each comes back as a box of its floor, to
+// open in a ticket window like one on the floor.
+func (a *App) FindTickets(query string) ([]model.Box, error) {
+	a.mu.Lock()
+	e := a.engine
+	a.mu.Unlock()
+	if e == nil {
+		return nil, errors.New("먼저 로그인해 주세요")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return e.Find(ctx, query)
+}
