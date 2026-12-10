@@ -545,7 +545,7 @@ export function mockBackend(): Backend {
       return {
         key,
         name: key === 'REQ' ? '요청 접수' : '운영 업무',
-        statuses: [st('1', '요청부서 승인 필요', 'new', 'approval'), st('2', '검토 진행중', 'indeterminate', 'review'), st('3', '작업 대기', 'new', 'lobby'), st('4', '작업 진행', 'indeterminate', 'work'), st('5', '작업 완료', 'done', 'done'), st('6', '요청 취소', 'done', 'returns')],
+        statuses: [st('1', '승인 요청', 'new', 'approval'), st('2', '검토 중', 'indeterminate', 'review'), st('3', '대기', 'new', 'lobby'), st('4', '진행 중', 'indeterminate', 'work'), st('5', '완료', 'done', 'done'), st('6', '취소됨', 'done', 'returns')],
         types: ['작업 요청', '계정 요청', '하위 작업'],
         dates: [{ id: 'duedate', name: '기한', kind: 'date' }, { id: 'customfield_1', name: '작업완료요청일시', kind: 'datetime' }],
       };

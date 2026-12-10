@@ -202,13 +202,13 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
 
 <section class="sec" id="require">
   <header><span class="num" style="background:var(--red)">!</span><h2>시작 조건</h2></header>
-  <p class="intro">Argus Desk는 혼자 동작하는 앱이 아닙니다. <b>Argus 서버를 쓰는 팀</b>이 <b>Jira 서비스데스크로 업무를 받을 때</b> 쓰는 도구입니다. 아래가 모두 갖춰져야 시작 화면을 넘어갑니다.</p>
+  <p class="intro"><b>Jira Cloud로 업무를 받거나 만드는 팀</b>이 쓰는 도구입니다. 시작하는 길은 둘입니다. 팀이 <b>Argus</b>를 쓰면 Argus 로그인만으로 설정과 Jira 연결을 받고 휴가 · 위치 공유 같은 팀 기능까지 씁니다. Argus가 없으면 <b>설정 파일과 Jira API 토큰</b>으로 시작하고, 설정 파일이 없으면 <a href="#setup-wizard">설정 마법사</a>가 만들어 줍니다.</p>
   <div class="req">
-    <div class="card"><div class="ri">1</div><h3>Argus 서버</h3><p>팀이 Argus(argus-server)를 운영하고, 관리 화면에서 <b>ArgusDesk 연동</b>이 켜져 있어야 합니다. 로그인, 팀 설정 배포, Jira 토큰 보관, 휴가, 공지, 팀원 위치를 Argus가 맡습니다.</p></div>
-    <div class="card"><div class="ri">2</div><h3>Argus 관리자 계정</h3><p>Argus Desk에는 <b>Argus 관리자</b>만 로그인할 수 있습니다. 관리자가 아니면 “ArgusDesk는 서버 관리자만 쓸 수 있습니다”가 나옵니다.</p></div>
-    <div class="card"><div class="ri">3</div><h3>Jira 서비스데스크</h3><p>팀 업무가 <b>Jira Cloud의 서비스데스크(Jira Service Management) 프로젝트</b>로 들어와야 합니다. 프로젝트가 층, 상태가 방이 되고, 승인은 서비스데스크 승인 기능을 그대로 씁니다.</p></div>
-    <div class="card"><div class="ri">4</div><h3>각자의 Jira 권한</h3><p>Argus의 <b>나의 ArgusDesk</b>에 본인 Atlassian API 토큰을 등록합니다. 앱은 그 권한으로 Jira를 직접 읽고 쓰므로, 본인 Jira 계정에 해당 프로젝트를 볼 권한이 있어야 합니다.</p></div>
-    <div class="card"><div class="ri">5</div><h3>팀 설정 배포</h3><p>운영자가 층·구역·상태·유형을 적은 <b>설정 YAML</b>을 Argus에 올려 두어야 합니다. 쓰는 법은 <a href="settings.html">설정 가이드</a>에 있습니다.</p></div>
+    <div class="card"><div class="ri">1</div><h3>Argus 서버 <span class="tag">선택</span></h3><p>팀이 Argus(argus-server)를 운영하고, 관리 화면에서 <b>ArgusDesk 연동</b>이 켜져 있어야 합니다. 로그인, 팀 설정 배포, Jira 토큰 보관, 휴가, 공지, 팀원 위치를 Argus가 맡습니다.</p></div>
+    <div class="card"><div class="ri">2</div><h3>Argus 관리자 계정 <span class="tag">Argus로 쓸 때</span></h3><p>Argus로 시작할 때는 <b>Argus 관리자</b>만 로그인할 수 있습니다. 관리자가 아니면 “ArgusDesk는 서버 관리자만 쓸 수 있습니다”가 나옵니다.</p></div>
+    <div class="card"><div class="ri">3</div><h3>Jira Cloud 프로젝트</h3><p>팀 업무가 <b>Jira Cloud</b> 프로젝트(서비스데스크든 일반 프로젝트든)에 있어야 합니다. 프로젝트가 층, 상태가 방이 되고, 서비스데스크 승인은 그 기능을 그대로 씁니다.</p></div>
+    <div class="card"><div class="ri">4</div><h3>각자의 Jira 권한</h3><p>본인 Atlassian API 토큰이 필요합니다. Argus로 쓰면 Argus의 <b>나의 ArgusDesk</b>에 등록하고, Argus 없이 쓰면 앱 첫 화면에 넣습니다(이 PC 키체인에 보관). 앱은 그 권한으로 Jira를 직접 읽고 씁니다.</p></div>
+    <div class="card"><div class="ri">5</div><h3>팀 설정</h3><p>층·구역·상태·유형을 적은 <b>설정 YAML</b>이 필요합니다. Argus로 쓰면 운영자가 Argus에 올리고, Argus 없이 쓰면 파일을 고릅니다. 처음이라면 <a href="#setup-wizard">설정 마법사</a>로 만들고, 고치는 법은 <a href="settings.html">설정 가이드</a>에 있습니다.</p></div>
     <div class="card"><div class="ri">6</div><h3>macOS 또는 Windows</h3><p>macOS(유니버설)와 Windows(x64)용 파일을 <a href="https://github.com/sizzlei/argusDesk/releases/latest">Releases</a>에서 받습니다. Jira는 Cloud(<code>atlassian.net</code>) 기준입니다.</p></div>
   </div>
   <div class="note info"><b>Argus 없이 쓰기</b> 첫 화면의 <b>Argus 없이 시작</b>에서 팀의 설정 YAML 파일을 고르고 본인 Jira 이메일과 API 토큰을 넣으면 Argus 서버 없이도 센터를 씁니다(토큰은 이 PC의 키체인에만 보관). 휴가 · 팀 캘린더 · 지하 숙소 · 위치 공유 · Argus 알림처럼 팀과 나누는 기능은 숨겨지고, 아바타는 이 PC에서만 바뀝니다. 나중에 톱니바퀴 › <b>Argus 연결하기</b>로 연결하면 설정과 Jira 연결을 Argus에서 받고 숨긴 기능이 나타납니다. 설정 파일을 고친 뒤에는 톱니바퀴 › <b>설정 파일 다시 읽기</b>. 설정 파일이 없으면 <b>마법사로 만들기</b>가 Jira의 프로젝트와 상태를 읽어 첫 설정(층 · 구역 · 유형 · 배포 일시 · 묵은 상자 기준)을 만들어 줍니다.</div>
@@ -217,8 +217,11 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
 </section>
 
 <section class="sec" id="new">
-  <header><span class="num">★</span><h2>새로 생긴 기능 <span class="tag new">1.0.15 – 1.0.36</span></h2></header>
+  <header><span class="num">★</span><h2>새로 생긴 기능 <span class="tag new">1.0.15 – 1.0.37</span></h2></header>
   <div class="feat">
+    <a href="#setup-local"><small>시작</small><b>Argus 없이 쓰기</b><span>설정 파일과 Jira API 토큰만으로 시작, Argus는 나중에 연결</span></a>
+    <a href="#setup-wizard"><small>시작</small><b>설정 마법사</b><span>Jira의 프로젝트와 상태를 읽어 첫 설정 파일을 만들어 줍니다</span></a>
+    <a href="#start"><small>티켓</small><b>내가 만든 티켓 고치기</b><span>번호 옆 “수정”으로 제목 · 내용 · 유형 항목을 고칩니다</span></a>
     <a href="#ai"><small>AI</small><b>AI 사무실</b><span>내 Claude가 일하는 층: 대화 책상, 프로젝트 회의실, 알림판</span></a>
     <a href="#ai-jobs"><small>AI</small><b>반복 작업</b><span>프린터로 만들고 서류철에 쌓기: 슬랙 요약, 배포 점검, 주간 보고</span></a>
     <a href="#ai-ticket"><small>AI</small><b>티켓 맡기기</b><span>티켓을 1:1 대화나 프로젝트로 맡기고 결과를 내부 메모 초안으로</span></a>
@@ -238,7 +241,7 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
   <header><span class="num">1</span><h2>시작하기</h2></header>
   <div class="split">
     <div class="card">
-      <h3>설치와 첫 로그인</h3>
+      <h3>설치와 첫 로그인 (Argus로)</h3>
       <ol>
         <li><a href="https://github.com/sizzlei/argusDesk/releases/latest">GitHub Releases</a>에서 파일을 받아 압축을 풀고 실행합니다. macOS <code>ArgusDesk-macos-universal.zip</code>, Windows <code>ArgusDesk-windows-amd64.zip</code>.</li>
         <li><b>Argus 주소</b>를 넣습니다. <code>https://</code>로 시작하는 주소를 호스트까지만 넣습니다.</li>
@@ -259,6 +262,31 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
         <h3 style="margin-top:16px">로그인이 만료되면</h3>
         <p style="margin:0">“로그인” 버튼이 달린 알림이 한 번 뜨고 상단 바에 <b>Argus 로그인</b>이 남습니다. 그동안은 마지막 설정으로 계속 동작합니다.</p>
       </div>
+    </div>
+  </div>
+  <div class="split" style="margin-top:20px">
+    <div class="card" id="setup-local">
+      <h3>Argus 없이 시작 <span class="tag new">NEW</span></h3>
+      <ol>
+        <li>첫 화면 아래 <b>Argus 없이 시작</b>을 누릅니다.</li>
+        <li>팀의 <b>설정 파일(YAML)</b>을 고릅니다. 앱 폴더에 사본을 두므로 원본을 옮겨도 열립니다. 없으면 <b>마법사로 만들기</b>(오른쪽).</li>
+        <li>Jira 주소(설정에서 채워짐) · 이메일 · <a href="https://id.atlassian.com/manage-profile/security/api-tokens">API 토큰</a>을 넣고 <b>시작</b>. 토큰은 이 PC의 키체인에만 보관하고, 다음 실행부터는 바로 열립니다.</li>
+        <li>설정을 고친 뒤에는 톱니바퀴 › <b>설정 파일 다시 읽기</b>, 다른 파일은 <b>다른 설정 파일 고르기</b>.</li>
+        <li>나중에 톱니바퀴 › <b>Argus 연결하기</b>로 연결하면 설정과 Jira 연결을 Argus에서 받습니다. 로그인을 취소하거나 실패하면 설정 파일로 계속 씁니다.</li>
+      </ol>
+      <div class="note info"><b>Argus 없이 쓰는 동안 숨는 것</b> 휴가 등록 · 팀 캘린더, 지하 숙소(B1), 팀원 위치, Argus 알림. 아바타는 이 PC에서만 바뀝니다. 로그아웃하면 Jira 토큰만 지우고 설정 파일은 남깁니다.</div>
+    </div>
+    <div class="card" id="setup-wizard">
+      <h3>설정 마법사 <span class="tag new">NEW</span></h3>
+      <p>설정 파일이 없을 때, Jira에 연결해 볼 수 있는 프로젝트와 상태를 읽어 첫 설정을 만들어 줍니다.</p>
+      <ol>
+        <li><b>Jira 연결</b>: 주소 · 이메일 · API 토큰.</li>
+        <li><b>층 고르기</b>: 센터 이름, 한 주의 시작 요일, 층으로 쓸 프로젝트. 팀이 직접 만드는 프로젝트는 “직접 만들기”(송장)를 켭니다.</li>
+        <li><b>층 설정</b>: 상태마다 구역(대기 · 검토실 · 승인 데스크 · 작업장 · 완료 · 반송함)을 고릅니다. 상태 분류와 이름으로 미리 골라 둡니다. 보여 줄 유형, 운영 배포 일시 필드, 작업장 기준 날짜, 묵은 상자 기준도 정합니다.</li>
+        <li><b>확인</b>: 만들어진 YAML을 보고 저장하면 그 설정으로 바로 시작합니다.</li>
+      </ol>
+      <figure class="flat" style="margin:12px 0 0"><img src="img/wizard.webp" alt="설정 마법사의 층 설정: 상태마다 구역을 고르고 유형과 날짜 필드를 정함" data-z></figure>
+      <p class="quiet" style="margin:10px 0 0;color:var(--sub);font-size:14px">워크플로우 경로, 송장 항목, 승인자 · 대상 DB 필드는 묻지 않습니다. 저장한 파일에 직접 더합니다(<a href="settings.html">설정 가이드</a>).</p>
     </div>
   </div>
 </section>
