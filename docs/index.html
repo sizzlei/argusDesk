@@ -217,8 +217,9 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
 </section>
 
 <section class="sec" id="new">
-  <header><span class="num">★</span><h2>새로 생긴 기능 <span class="tag new">1.0.15 – 1.0.38</span></h2></header>
+  <header><span class="num">★</span><h2>새로 생긴 기능 <span class="tag new">1.0.15 – 1.0.39</span></h2></header>
   <div class="feat">
+    <a href="#start"><small>티켓</small><b>티켓 연결하기</b><span>티켓 창에서 다른 티켓과 연결하고 끊습니다</span></a>
     <a href="#search"><small>티켓</small><b>지난 티켓 찾기</b><span>상자 찾기에서 Jira의 끝난 티켓까지 찾아 창으로 엽니다</span></a>
     <a href="#code"><small>티켓</small><b>서식 툴바</b><span>굵게 · 기울임 · 코드 · 링크 · 목록을 버튼과 단축키로</span></a>
     <a href="#setup-local"><small>시작</small><b>Argus 없이 쓰기</b><span>설정 파일과 Jira API 토큰만으로 시작, Argus는 나중에 연결</span></a>
@@ -357,6 +358,7 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
         <li>네 변·모서리로 크기를 바꾸고 마지막 크기를 기억합니다. □ 또는 제목 두 번 클릭으로 크게 보기.</li>
         <li>최소화하면 제목줄만 남습니다. 창은 여러 개 띄울 수 있고 <kbd>Esc</kbd>는 맨 앞 창을 닫습니다.</li>
         <li><b>내가 만든 티켓</b>은 번호 옆 <b>수정</b>으로 제목, 내용, 그 유형의 항목(설정의 <code>fields</code>)을 고칩니다. 바꾼 항목만 Jira에 저장되고, Jira가 고치도록 허락한 항목만 나옵니다. 표·그림·멘션이 든 내용은 앱에서 고치면 서식이 사라지므로 Jira에서 고치도록 안내합니다. 일정과 승인자는 오른쪽 칸에서 바꿉니다.</li>
+        <li>요청 항목의 서식 있는 글(설명 · 작업 내용 같은 긴 글 필드)은 Jira에서 보이는 모양 그대로 보입니다. 코드는 코드 블록으로 쓴 부분만 코드로 보입니다.</li>
         <li>본문의 코드는 창 너비에 맞춰 줄바꿈됩니다. 한 줄로 보려면 코드 블록의 <b>줄바꿈</b> 버튼(선택은 기억됨).</li>
       </ul>
     </div>
@@ -369,6 +371,7 @@ footer .in{max-width:1280px;margin:0 auto;padding:28px 24px;color:var(--mute);fo
     <tr><td>승인</td><td>서비스데스크 승인이 나를 기다리면 승인 / 반려</td></tr>
     <tr><td>일정</td><td>운영 배포 일시와 요청 일자를 바로 고쳐 저장 (아래 “일정 바꾸기”)</td></tr>
     <tr><td>댓글</td><td>최신순. 내부(팀만) / 공개(요청자에게 보임), <code>@</code>멘션, 코드 블록</td></tr>
+    <tr><td>연결</td><td>왼쪽 칸 “연결된 티켓”의 <b>+ 연결</b>: 관계(막힘 · 막고 있음 · 관련 · 중복 …)와 티켓(키나 제목, 다른 프로젝트도)을 골라 연결. 각 연결 옆 ×로 끊기</td></tr>
     <tr><td>첨부</td><td><code>attach: true</code>인 층만 올리기(25MB까지). 받기는 다운로드 폴더(500MB까지)</td></tr>
     <tr><td>끌어다 놓기</td><td>상자를 다른 방에 놓으면 그 방으로 전환, 책상 줄에 놓으면 그 사람에게 배정. 항상 확인 창을 거칩니다</td></tr>
   </table>
