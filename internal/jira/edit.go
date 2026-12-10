@@ -15,7 +15,7 @@ import (
 // the order given: what Jira's edit screen offers, as the waybill's fields,
 // each holding what the ticket has now (Default for text, dates and option
 // ids, People for a person). Fields Jira does not offer, that the app cannot
-// fill in, or whose rich text the form would lose (tables, pictures, links)
+// fill in, or whose rich text the form would lose (tables, pictures, headings)
 // are left out; kept names those last ones.
 func (c *Client) EditForm(ctx context.Context, key string, ids []string, loc *time.Location) (fields []CreateField, kept []string, err error) {
 	var meta struct {
@@ -78,10 +78,11 @@ func current(f *CreateField, raw json.RawMessage, loc *time.Location) bool {
 			f.Default = s
 			return true
 		}
-		if !plainADF(raw) {
+		text, people, ok := commentText(raw)
+		if !ok || len(people) > 0 { // a mention would come back as plain text
 			return false
 		}
-		f.Default = adfText(raw)
+		f.Default = text
 	case KindDateTime:
 		var s string
 		if json.Unmarshal(raw, &s) == nil && s != "" {
@@ -115,43 +116,6 @@ func current(f *CreateField, raw json.RawMessage, loc *time.Location) bool {
 		}
 	}
 	return true
-}
-
-// plainADF tells rich text the form gives back unchanged: paragraphs,
-// bullet lists, bold and code, line breaks. Anything else (a table, a
-// picture, a link, a heading) would be lost by editing it here.
-func plainADF(raw json.RawMessage) bool {
-	type node struct {
-		Type    string            `json:"type"`
-		Content []json.RawMessage `json:"content"`
-		Marks   []struct {
-			Type string `json:"type"`
-		} `json:"marks"`
-	}
-	var walk func(json.RawMessage) bool
-	walk = func(r json.RawMessage) bool {
-		var n node
-		if json.Unmarshal(r, &n) != nil {
-			return false
-		}
-		switch n.Type {
-		case "doc", "paragraph", "bulletList", "listItem", "text", "hardBreak":
-		default:
-			return false
-		}
-		for _, m := range n.Marks {
-			if m.Type != "strong" && m.Type != "code" {
-				return false
-			}
-		}
-		for _, c := range n.Content {
-			if !walk(c) {
-				return false
-			}
-		}
-		return true
-	}
-	return walk(raw)
 }
 
 // UpdateIssue changes the given fields of a ticket. values holds the form by

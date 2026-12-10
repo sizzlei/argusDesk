@@ -287,49 +287,29 @@ func (c *Client) CreateFields(ctx context.Context, project, typeID string) (out 
 
 var bullet = regexp.MustCompile(`^(\s*)[-*•◦]\s+(.*)$`)
 
-// inline turns one line into text nodes: **bold** is the only mark.
-func inline(line string) []any {
-	// `code` first: nothing inside it is read as anything else
-	spans := strings.Split(line, "`")
-	if len(spans)%2 == 0 { // an unclosed ` is just text
-		spans = []string{line}
-	}
-	out := []any{}
-	for si, span := range spans {
-		if span == "" {
-			continue
-		}
-		if si%2 == 1 {
-			out = append(out, map[string]any{"type": "text", "text": span, "marks": []any{map[string]any{"type": "code"}}})
-			continue
-		}
-		parts := strings.Split(span, "**")
-		if len(parts)%2 == 0 { // an unclosed ** is just text
-			parts = []string{span}
-		}
-		for i, p := range parts {
-			if p == "" {
-				continue
-			}
-			n := map[string]any{"type": "text", "text": p}
-			if i%2 == 1 {
-				n["marks"] = []any{map[string]any{"type": "strong"}}
-			}
-			out = append(out, n)
-		}
-	}
-	return out
-}
+// inline turns one line into text nodes with their marks (inline.go).
+func inline(line string) []any { return adfInline(line) }
 
 type listLine struct {
-	level int
-	text  string
+	level   int
+	text    string
+	ordered bool // "1. " rather than "- "
 }
 
-// list builds a bullet list from lines[i:], all at least as deep as level.
+var numbered = regexp.MustCompile(`^(\s*)\d{1,3}[.)]\s+(.*)$`)
+
+// list builds a list from lines[i:], all at least as deep as level: numbered
+// when its first line is.
 func list(lines []listLine, i, level int) (map[string]any, int) {
+	kind, ordered := "bulletList", lines[i].ordered
+	if ordered {
+		kind = "orderedList"
+	}
 	items := []any{}
 	for i < len(lines) && lines[i].level >= level {
+		if lines[i].level == level && lines[i].ordered != ordered {
+			break // "- " after "1. " starts a list of its own
+		}
 		if lines[i].level > level && len(items) > 0 {
 			sub, next := list(lines, i, level+1)
 			last := items[len(items)-1].(map[string]any)
@@ -340,12 +320,13 @@ func list(lines []listLine, i, level int) (map[string]any, int) {
 		items = append(items, map[string]any{"type": "listItem", "content": []any{map[string]any{"type": "paragraph", "content": inline(lines[i].text)}}})
 		i++
 	}
-	return map[string]any{"type": "bulletList", "content": items}, i
+	return map[string]any{"type": kind, "content": items}, i
 }
 
 // adf turns typed text into the document format Jira wants for long texts.
 // A line is a paragraph; "- " starts a list item (two spaces deeper is a
-// list inside it), "---" is a rule, ``` fences code and **bold** is bold.
+// list inside it), "1. " a numbered item, "---" is a rule, ``` fences code;
+// the marks in a line are read by spans (inline.go).
 func adf(text string) map[string]any {
 	content := []any{}
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
@@ -371,20 +352,29 @@ func adf(text string) map[string]any {
 		case trimmed == "---":
 			content = append(content, map[string]any{"type": "rule"})
 			i++
-		case bullet.MatchString(line):
+		case bullet.MatchString(line) || numbered.MatchString(line):
 			var items []listLine
-			for ; i < len(lines) && bullet.MatchString(lines[i]); i++ {
-				m := bullet.FindStringSubmatch(lines[i])
+			for ; i < len(lines); i++ {
+				m, ordered := bullet.FindStringSubmatch(lines[i]), false
+				if m == nil {
+					m, ordered = numbered.FindStringSubmatch(lines[i]), true
+				}
+				if m == nil {
+					break
+				}
 				level := len(strings.ReplaceAll(m[1], "\t", "  ")) / 2
 				if n := len(items); n == 0 {
 					level = 0
 				} else if level > items[n-1].level+1 {
 					level = items[n-1].level + 1
 				}
-				items = append(items, listLine{level, m[2]})
+				items = append(items, listLine{level, m[2], ordered})
 			}
-			l, _ := list(items, 0, 0)
-			content = append(content, l)
+			for at := 0; at < len(items); {
+				var l map[string]any
+				l, at = list(items, at, 0)
+				content = append(content, l)
+			}
 		default:
 			p := map[string]any{"type": "paragraph"}
 			if line != "" {
@@ -463,6 +453,9 @@ func (n *adfNode) lines(depth int, out *[]string) {
 
 // adfText is the opposite of adf: a document as the text that makes it.
 func adfText(raw json.RawMessage) string {
+	if text, _, ok := commentText(raw); ok {
+		return text // everything it holds, marks included
+	}
 	var n adfNode
 	if json.Unmarshal(raw, &n) != nil {
 		return ""

@@ -7087,3 +7087,66 @@ dialog.confirm.roof-job {
   width: 100%;
   box-sizing: border-box;
 }
+
+/* the formatting bar over a text box that goes to Jira as rich text */
+.fmt-box {
+  display: grid;
+  min-width: 0;
+}
+
+.fmt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px 4px;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: #f6f7fa;
+}
+
+.fmt-bar.off {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.fmt-bar .fmt {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fmt-bar .fmt:hover {
+  border-color: var(--line);
+  background: #fff;
+}
+
+.fmt-bar .fmt-bold {
+  font-weight: 800;
+}
+
+.fmt-bar .fmt-italic {
+  font-style: italic;
+  font-family: Georgia, serif;
+}
+
+.fmt-bar .fmt-strike {
+  text-decoration: line-through;
+}
+
+.fmt-bar .fmt-code,
+.fmt-bar .fmt-fence {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+}
+
+.fmt-box > textarea {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}

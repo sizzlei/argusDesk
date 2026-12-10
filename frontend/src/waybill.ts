@@ -7,6 +7,7 @@ import type { Backend } from './backend';
 import { TAGS } from './scene';
 import type { CreateField, CreateForm, SpaceView } from './types';
 import { errText, h, toast } from './ui';
+import { withBar } from './textbar';
 
 const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 const plain = (type: string) => type.replace(/^\[[^\]]+\]\s*/, '');
@@ -127,7 +128,7 @@ export function control(f: CreateField, ctx: Ctx): { el: HTMLElement; value: () 
       const el = h('textarea', { id, rows: String(Math.min(12, Math.max(f.id === 'description' ? 5 : 3, (f.default ?? '').split('\n').length + 1))) });
       el.value = f.default ?? '';
       if (f.hasDefault && !f.default) el.placeholder = '비워 두면 Jira에 정해 둔 기본 양식이 들어갑니다.';
-      return { el, value: () => el.value };
+      return { el: withBar(el, { fence: true }), value: () => el.value };
     }
     case 'option': {
       const el = h('select', { id }, h('option', { value: '' }, f.required ? '선택하세요' : '없음'), ...(f.options ?? []).map((o) => h('option', { value: o.id }, o.name)));

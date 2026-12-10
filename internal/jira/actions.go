@@ -315,39 +315,15 @@ func wikiText(text string, people []Person) string {
 			out = append(out, line)
 			continue
 		}
+		prefix := ""
 		if m := bullet.FindStringSubmatch(line); m != nil {
 			depth := len(strings.ReplaceAll(m[1], "\t", "  "))/2 + 1
-			line = strings.Repeat("*", depth) + " " + m[2]
+			prefix, line = strings.Repeat("*", depth)+" ", m[2]
+		} else if m := numbered.FindStringSubmatch(line); m != nil {
+			depth := len(strings.ReplaceAll(m[1], "\t", "  "))/2 + 1
+			prefix, line = strings.Repeat("#", depth)+" ", m[2]
 		}
-		var b strings.Builder
-		spans := strings.Split(line, "`")
-		if len(spans)%2 == 0 {
-			spans = []string{line}
-		}
-		for si, span := range spans {
-			if si%2 == 1 {
-				b.WriteString("{{" + span + "}}")
-				continue
-			}
-			parts := strings.Split(span, "**")
-			if len(parts)%2 == 0 {
-				parts = []string{span}
-			}
-			for i, p := range parts {
-				if i%2 == 1 {
-					b.WriteString("*" + p + "*")
-					continue
-				}
-				for _, part := range splitMentions(p, people) {
-					if part.who != nil {
-						b.WriteString("[~accountid:" + part.who.ID + "]")
-					} else {
-						b.WriteString(part.text)
-					}
-				}
-			}
-		}
-		out = append(out, b.String())
+		out = append(out, prefix+wikiInline(line, people))
 	}
 	if inCode {
 		out = append(out, "{code}") // an unclosed fence closes at the end

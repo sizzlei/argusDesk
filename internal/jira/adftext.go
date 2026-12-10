@@ -2,6 +2,7 @@ package jira
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 )
 
@@ -23,11 +24,14 @@ func commentText(raw json.RawMessage) (text string, mentioned []Person, ok bool)
 }
 
 type node struct {
-	Type    string                  `json:"type"`
-	Text    string                  `json:"text"`
-	Attrs   json.RawMessage         `json:"attrs"`
-	Marks   []struct{ Type string } `json:"marks"`
-	Content []node                  `json:"content"`
+	Type  string          `json:"type"`
+	Text  string          `json:"text"`
+	Attrs json.RawMessage `json:"attrs"`
+	Marks []struct {
+		Type  string          `json:"type"`
+		Attrs json.RawMessage `json:"attrs"`
+	} `json:"marks"`
+	Content []node `json:"content"`
 }
 
 type adfWriter struct {
@@ -57,27 +61,31 @@ func (w *adfWriter) blocks(list []node, indent string) {
 			w.b.WriteString("\n```\n")
 		case "rule":
 			w.b.WriteString("---\n")
-		case "bulletList":
-			for _, item := range n.Content {
+		case "bulletList", "orderedList":
+			for k, item := range n.Content {
 				if item.Type != "listItem" {
 					w.ok = false
 					continue
 				}
+				mark := "- "
+				if n.Type == "orderedList" {
+					mark = strconv.Itoa(k+1) + ". "
+				}
 				for j, part := range item.Content {
 					switch {
 					case part.Type == "paragraph" && j == 0:
-						w.b.WriteString(indent + "- ")
+						w.b.WriteString(indent + mark)
 						w.inline(part.Content)
 						w.b.WriteString("\n")
-					case part.Type == "bulletList":
+					case part.Type == "bulletList" || part.Type == "orderedList":
 						w.blocks([]node{part}, indent+"  ")
 					default:
-						w.ok = false // more than one paragraph in a point, or another kind of list
+						w.ok = false // more than one paragraph in a point
 					}
 				}
 			}
 		default:
-			w.ok = false // heading, table, panel, quote, picture, numbered list...
+			w.ok = false // heading, table, panel, quote, picture...
 		}
 	}
 }
@@ -87,16 +95,21 @@ func (w *adfWriter) inline(list []node) {
 	for _, n := range list {
 		switch n.Type {
 		case "text":
-			text := n.Text
+			var marks []string
+			href := ""
 			for _, m := range n.Marks {
-				switch m.Type {
-				case "strong":
-					text = "**" + text + "**"
-				case "code":
-					text = "`" + text + "`"
-				default:
-					w.ok = false // a link, italics, colour...: lost as text
+				marks = append(marks, m.Type)
+				if m.Type == "link" {
+					var at struct {
+						Href string `json:"href"`
+					}
+					_ = json.Unmarshal(m.Attrs, &at)
+					href = at.Href
 				}
+			}
+			text, ok := textMarks(n.Text, marks, href)
+			if !ok {
+				w.ok = false // colour, underline...: lost as text
 			}
 			w.b.WriteString(text)
 		case "hardBreak":
